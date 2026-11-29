@@ -61,9 +61,9 @@ export async function payWithHitPay(token: string, checkoutUrl: string, hold: st
 // ── Pay a balance / add add-ons ──────────────────────────────────────────────
 
 /** Settles a booking's outstanding amount (server computes the amount). */
-export const startBookingPayment = (token: string, bookingId: string) =>
-  postJson<{ ok: true; checkout_url: string; hold_token: string; amount: number }>('payments-start', token, {
-    return_origin: returnOrigin, pay_booking_id: bookingId,
+export const startBookingPayment = (token: string, bookingId: string, useSavedCard = false) =>
+  postJson<{ ok: true; checkout_url: string; hold_token: string; amount: number; paid_by_card?: boolean }>('payments-start', token, {
+    return_origin: returnOrigin, pay_booking_id: bookingId, ...(useSavedCard ? { use_saved_card: true } : {}),
   });
 
 export interface AddonOption {
@@ -108,9 +108,9 @@ export function addonOptionPrices(o: AddonOptions, picked: string[]) {
 }
 
 /** Buys add-ons for an existing booking. `free` = nothing to pay (attached). */
-export const startAddonPayment = (token: string, bookingId: string, addonIds: string[]) =>
-  postJson<{ ok: true; checkout_url?: string; hold_token?: string; amount: number; free?: boolean }>('payments-start', token, {
-    return_origin: returnOrigin, add_addon_booking_id: bookingId, addon_ids: addonIds,
+export const startAddonPayment = (token: string, bookingId: string, addonIds: string[], useSavedCard = false) =>
+  postJson<{ ok: true; checkout_url?: string; hold_token?: string; amount: number; free?: boolean; by_card?: boolean; paid_by_card?: boolean }>('payments-start', token, {
+    return_origin: returnOrigin, add_addon_booking_id: bookingId, addon_ids: addonIds, ...(useSavedCard ? { use_saved_card: true } : {}),
   });
 
 // ── Photos ───────────────────────────────────────────────────────────────────
@@ -274,8 +274,10 @@ export interface ReloadConfig {
 }
 
 /** HitPay checkout for buying points; the bonus is worked out by the server. */
-export const startPointsReload = (token: string, amount: number) =>
-  postJson<{ ok: true; checkout_url: string; hold_token: string; bonus: number }>('points-reload-start', token, { return_origin: returnOrigin, amount });
+export const startPointsReload = (token: string, amount: number, useSavedCard = false) =>
+  postJson<{ ok: true; checkout_url: string; hold_token: string; bonus: number; paid_by_card?: boolean }>('points-reload-start', token, {
+    return_origin: returnOrigin, amount, ...(useSavedCard ? { use_saved_card: true } : {}),
+  });
 
 // ── Customer Service chat (general enquiry, web customer-support) ────────────
 

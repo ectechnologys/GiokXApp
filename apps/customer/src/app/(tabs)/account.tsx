@@ -5,6 +5,7 @@ import { Crosshair, Lock, MapPin, Plus, Save, Trash2, User } from 'lucide-react-
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { PaymentMethods } from '@/components/account/PaymentMethods';
 import { AddressSearchField } from '@/components/AddressSearchField';
 import { AppHeader } from '@/components/AppHeader';
 import { MapPinPicker } from '@/components/MapPinPicker';
@@ -201,6 +202,8 @@ export default function Account() {
                   <Text style={styles.hint}>{t('Phone changes go through customer support — contact us to swap your sign-in number.')}</Text>
                 </View>
               </InfoCard>
+
+              {session && <PaymentMethods token={session.token} />}
 
               {form.addresses.length === 0 && (
                 <View style={styles.emptyAddr}>

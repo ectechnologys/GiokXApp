@@ -77,7 +77,8 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   const doPay = async () => {
     setPaying(true); setPayMsg(null);
     try {
-      const out = await pay.run(() => startBookingPayment(token, b.id));
+      const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard), b.outstanding_amount);
+      if (out === 'cancelled') return;
       setPayMsg(out === 'done' ? t('Payment received — your booking is now marked paid.') : t("The payment didn't complete — nothing was charged."));
     } catch (e) {
       setPayMsg((e as Error).message);
@@ -334,6 +335,8 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
           </ScrollView>
         </View>
       </Modal>
+
+      {pay.dialog}
 
       {/* Waiting for HitPay */}
       <Modal visible={pay.waiting} transparent animationType="fade">

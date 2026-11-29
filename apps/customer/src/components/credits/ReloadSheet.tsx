@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
 import { usePayment } from '@/components/booking/Extras';
+import { PayMethodChoice } from '@/components/cards/SavedCardPay';
 import { startPointsReload, type ReloadConfig } from '@/lib/extras';
 import { useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -29,7 +30,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
   const insets = useSafeAreaInsets();
   const tierW = Math.floor((useWindowDimensions().width - 40 - 10) / 2);
   const { session } = useSession();
-  const pay = usePayment(session!.token);
+  const pay = usePayment(session!.token, { choiceShown: true });
   const [selected, setSelected] = useState<number | null>(cfg.tiers[0]?.amount ?? null);
   const [customText, setCustomText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,8 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
     if (!canPay) return;
     setBusy(true); setErr(null);
     try {
-      const out = await pay.run(() => startPointsReload(session!.token, amount));
+      const out = await pay.run(byCard => startPointsReload(session!.token, amount, byCard), amount);
+      if (out === 'cancelled') return;
       onResult(out === 'done'
         ? { tone: 'ok', text: `${fmtPts(credited)} ${pointsName} ${t('added')}.` }
         : { tone: 'warn', text: t("The reload payment didn't complete — nothing was charged and no {points} were added.", { points: pointsName }) });
@@ -178,12 +180,17 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
                   </View>
                 )}
 
+                {pay.card && amount > 0 && !belowMin && (
+                  <View style={{ marginBottom: 12 }}><PayMethodChoice card={pay.card} useCard={pay.useCard} onChange={pay.setUseCard} /></View>
+                )}
+                {pay.dialog}
+
                 {err && <Text style={styles.err}>{t(err)}</Text>}
 
                 <Pressable onPress={go} disabled={!canPay} style={({ pressed }) => [styles.payWrap, { opacity: !canPay ? 0.4 : pressed ? 0.9 : 1 }]}>
                   <LinearGradient colors={['#e6c66a', '#b18b2e']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.pay}>
                     {busy ? (
-                      <><ActivityIndicator size="small" color="#1c1917" /><Text style={styles.payText}>{t('Redirecting to payment…')}</Text></>
+                      <><ActivityIndicator size="small" color="#1c1917" /><Text style={styles.payText}>{pay.useCard ? t('Charging…') : t('Redirecting to payment…')}</Text></>
                     ) : amount > 0 ? (
                       <><Zap size={16} color="#1c1917" strokeWidth={2.5} /><Text style={styles.payText}>{t('Pay')} {fmtRm(amount)}</Text></>
                     ) : (

@@ -5,21 +5,27 @@ import * as WebBrowser from 'expo-web-browser';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { CardChargeConfirm, PayMethodChoice } from '@/components/cards/SavedCardPay';
 import { Notice, PrimaryButton } from '@/components/ui';
 import { SectionLabel, WCard } from '@/components/web';
 import { tenant } from '@/config/tenant';
-import type { CustomerBooking } from '@/lib/api';
+import { ApiError, type CustomerBooking } from '@/lib/api';
+import { paymentStatus } from '@/lib/booking';
+import { CARD_MIN, cardLabel, useSavedCard } from '@/lib/cards';
 import {
   addonOptionPrices, deleteBookingPhoto, getAddonOptions, isImageUrl, myReviews, payWithHitPay, pickPhoto, startAddonPayment,
   startBookingPayment, submitReview, uploadBookingPhoto, vanEta,
 } from '@/lib/extras';
 import { money, todayIso } from '@/lib/format';
+import { t } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import { accent, useColors } from '@/lib/theme';
 
 const refreshBooking = () => Promise.all([
   queryClient.invalidateQueries({ queryKey: ['bookings'] }),
   queryClient.invalidateQueries({ queryKey: ['coins'] }),
+  // Whether the only card may be removed depends on unpaid bookings.
+  queryClient.invalidateQueries({ queryKey: ['customer-cards'] }),
 ]);
 
 export function Card({ title, children }: { title: string; children: React.ReactNode }) {
@@ -31,24 +37,107 @@ export function Card({ title, children }: { title: string; children: React.React
   );
 }
 
-/** Runs a HitPay checkout and reports the outcome; one in flight at a time. */
-export function usePayment(token: string) {
+type StartResult = { checkout_url?: string; hold_token?: string; free?: boolean; paid_by_card?: boolean; by_card?: boolean };
+export type PayOutcome = 'done' | 'not-paid' | 'cancelled';
+
+/** Runs a payment and reports the outcome; one in flight at a time.
+ *  With a default saved card (web useCardCheckout) the card is pre-selected:
+ *  run() first asks "Charge RM x to Visa ••4242?" (render `dialog`), then
+ *  charges it with no payment page; "Pay another way" is the HitPay page.
+ *  `start(byCard)` calls the *-start API with use_saved_card = byCard.
+ *  `choiceShown`: the screen shows PayMethodChoice, so the confirm offers
+ *  "Pay another way" only after a declined card. */
+export function usePayment(token: string, opts: { choiceShown?: boolean } = {}) {
   const [waiting, setWaiting] = useState(false);
   const cancelled = useRef(false);
-  const run = async (start: () => Promise<{ checkout_url?: string; hold_token?: string; free?: boolean }>) => {
+  const card = useSavedCard(token);
+  const [pick, setPick] = useState(true);
+  const useCard = !!card && pick;
+  const [pending, setPending] = useState<null | {
+    amount: number | null; start: (byCard: boolean) => Promise<StartResult>;
+    resolve: (o: PayOutcome) => void; reject: (e: unknown) => void;
+  }>(null);
+  const [cardBusy, setCardBusy] = useState(false);
+  const [cardErr, setCardErr] = useState<string | null>(null);
+  const [noRetry, setNoRetry] = useState(false);
+
+  const viaHitPay = async (start: (byCard: boolean) => Promise<StartResult>): Promise<PayOutcome> => {
     cancelled.current = false;
-    const r = await start();
-    if (r.free || !r.checkout_url || !r.hold_token) { await refreshBooking(); return 'done' as const; }
+    const r = await start(false);
+    if (r.free || !r.checkout_url || !r.hold_token) { await refreshBooking(); return 'done'; }
     setWaiting(true);
     try {
       const s = await payWithHitPay(token, r.checkout_url, r.hold_token, () => cancelled.current);
       await refreshBooking();
-      return s.status === 'confirmed' ? ('done' as const) : ('not-paid' as const);
+      return s.status === 'confirmed' ? 'done' : 'not-paid';
     } finally {
       setWaiting(false);
     }
   };
-  return { waiting, run, cancel: () => { cancelled.current = true; } };
+
+  // The server charged the card and completed the payment before answering;
+  // payments-status confirms it the way it does after HitPay's page.
+  const viaCard = async (start: (byCard: boolean) => Promise<StartResult>): Promise<PayOutcome> => {
+    const r = await start(true);
+    if (!r.paid_by_card && r.checkout_url && r.hold_token) {
+      // Server sent the payment page after all — carry on there.
+      setWaiting(true);
+      try {
+        const s = await payWithHitPay(token, r.checkout_url, r.hold_token, () => cancelled.current);
+        await refreshBooking();
+        return s.status === 'confirmed' ? 'done' : 'not-paid';
+      } finally { setWaiting(false); }
+    }
+    if (r.hold_token) {
+      for (let i = 0; i < 5; i++) {
+        try { if ((await paymentStatus(token, r.hold_token)).status === 'confirmed') break; } catch { /* ask again */ }
+        await new Promise(res => setTimeout(res, 1200));
+      }
+    }
+    await refreshBooking();
+    return 'done';
+  };
+
+  const run = (start: (byCard: boolean) => Promise<StartResult>, amount: number | null = null): Promise<PayOutcome> => {
+    if (!useCard || (amount != null && amount < CARD_MIN)) return viaHitPay(start);
+    setCardErr(null); setNoRetry(false);
+    return new Promise((resolve, reject) => setPending({ amount, start, resolve, reject }));
+  };
+
+  const confirm = async () => {
+    if (!pending || cardBusy) return;
+    setCardBusy(true); setCardErr(null);
+    try {
+      const out = await viaCard(pending.start);
+      pending.resolve(out);
+      setPending(null);
+    } catch (e) {
+      setCardErr((e as Error)?.message ?? 'Could not take the payment. Please try again.');
+      // An unclear card answer: the money may have moved — never offer to pay again.
+      setNoRetry(e instanceof ApiError && e.code === 'card_unknown');
+    } finally {
+      setCardBusy(false);
+    }
+  };
+  const otherWay = () => {
+    const p = pending;
+    if (!p) return;
+    setPending(null);
+    viaHitPay(p.start).then(p.resolve, p.reject);
+  };
+  const close = () => {
+    if (cardBusy || !pending) return;
+    pending.resolve('cancelled');
+    setPending(null);
+  };
+
+  const dialog = card && pending ? (
+    <CardChargeConfirm amount={pending.amount} card={card} busy={cardBusy} error={cardErr}
+      onConfirm={confirm} onCancel={close}
+      onOtherWay={noRetry || (opts.choiceShown && !cardErr) ? undefined : otherWay} />
+  ) : null;
+
+  return { waiting, run, cancel: () => { cancelled.current = true; }, card, useCard, setUseCard: setPick, dialog };
 }
 
 function Waiting({ onCancel }: { onCancel: () => void }) {
@@ -74,7 +163,8 @@ export function PayBalance({ b, token }: { b: CustomerBooking; token: string }) 
   const go = async () => {
     setBusy(true); setMsg(null);
     try {
-      const out = await pay.run(() => startBookingPayment(token, b.id));
+      const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard), b.outstanding_amount);
+      if (out === 'cancelled') return;
       setMsg(out === 'done' ? { tone: 'ok', text: 'Payment received. Thank you!' } : { tone: 'warn', text: 'The payment was not completed.' });
     } catch (e) {
       setMsg({ tone: 'error', text: (e as Error).message });
@@ -88,6 +178,7 @@ export function PayBalance({ b, token }: { b: CustomerBooking; token: string }) 
       <Text style={{ color: '#c2410c', fontSize: 24, fontWeight: '800' }}>{money(b.outstanding_amount)}</Text>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {pay.waiting ? <Waiting onCancel={pay.cancel} /> : <PrimaryButton label="Pay now" busy={busy} onPress={go} />}
+      {pay.dialog}
       <Text style={{ color: c.muted, fontSize: 12 }}>Paid securely with HitPay.</Text>
     </Card>
   );
@@ -102,7 +193,7 @@ export function AddExtras({ b, token, startOpen, onDone }: { b: CustomerBooking;
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error' | 'warn'; text: string } | null>(null);
-  const pay = usePayment(token);
+  const pay = usePayment(token, { choiceShown: true });
   const q = useQuery({
     queryKey: ['addon-options', b.id],
     queryFn: () => getAddonOptions(token, b.id),
@@ -112,11 +203,21 @@ export function AddExtras({ b, token, startOpen, onDone }: { b: CustomerBooking;
 
   const { prices, rowPrice } = q.data ? addonOptionPrices(q.data, picked) : { prices: new Map<string, number>(), rowPrice: (a: { price: number }) => a.price };
   const total = Array.from(prices.values()).reduce((s, n) => s + n, 0);
+  // Unpaid booking: the add-ons are just added — paid with the booking (Pay
+  // button, staff, office, or the saved card after the job). Paid booking:
+  // paid now, saved card first (web 3c219c6 / 5693ce0).
+  const status = q.data?.payment_status ?? b.payment_status;
+  const addOnly = ['unpaid', 'partial'].includes(status);
+  const byCard = addOnly && b.pay_by_card === true;
+  const payNow = !addOnly && total > 0;
 
   const go = async () => {
     setBusy(true); setMsg(null);
     try {
-      const out = await pay.run(() => startAddonPayment(token, b.id, picked));
+      const out = payNow
+        ? await pay.run(useCard => startAddonPayment(token, b.id, picked, useCard), total)
+        : await pay.run(() => startAddonPayment(token, b.id, picked));
+      if (out === 'cancelled') return;
       if (out === 'done') { setPicked([]); setOpen(false); setMsg({ tone: 'ok', text: 'Extras added to your booking.' }); }
       else setMsg({ tone: 'warn', text: 'The payment was not completed, so nothing was added.' });
     } catch (e) {
@@ -160,10 +261,18 @@ export function AddExtras({ b, token, startOpen, onDone }: { b: CustomerBooking;
       {pay.waiting ? <Waiting onCancel={pay.cancel} /> : (
         <>
           {picked.length > 0 && <Text style={{ color: c.text, fontWeight: '700' }}>Extras total: {money(total)}</Text>}
-          {q.data && !['paid', 'cash'].includes(q.data.payment_status) && picked.length > 0 && (
-            <Text style={{ color: c.muted, fontSize: 12 }}>This booking isn’t paid yet, so checkout covers the booking and the extras together.</Text>
+          {picked.length > 0 && byCard && (
+            <Text style={{ color: c.muted, fontSize: 12 }}>{t('Charged to your saved card with this booking after the job.')}</Text>
           )}
-          <PrimaryButton label={total > 0 ? `Add and pay` : 'Add extras'} busy={busy} disabled={!picked.length} onPress={go} />
+          {picked.length > 0 && addOnly && !byCard && (
+            <Text style={{ color: c.muted, fontSize: 12 }}>{t('Added to this booking — pay it together with the booking.')}</Text>
+          )}
+          {pay.card && payNow && picked.length > 0 && (
+            <PayMethodChoice card={pay.card} useCard={pay.useCard} onChange={pay.setUseCard} />
+          )}
+          {pay.dialog}
+          <PrimaryButton label={payNow ? (pay.useCard ? t('Pay with {card}', { card: cardLabel(pay.card!) }) : 'Add and pay') : total > 0 ? `${t('Add')} · ${money(total)}` : 'Add extras'}
+            busy={busy} disabled={!picked.length} onPress={go} />
           <Pressable onPress={() => { setOpen(false); setPicked([]); setMsg(null); }} style={{ alignItems: 'center', padding: 6 }}>
             <Text style={{ color: c.muted }}>Cancel</Text>
           </Pressable>

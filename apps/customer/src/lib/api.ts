@@ -143,6 +143,8 @@ export interface CustomerBooking {
   total_amount: number;
   redeemed_amount: number;
   outstanding_amount: number;
+  /** "Charge my saved card after the job" booking (web pay_by_card). */
+  pay_by_card?: boolean;
   unit_number: string;
   address: string;
   postcode: string;

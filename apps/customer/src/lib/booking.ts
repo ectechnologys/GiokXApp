@@ -263,6 +263,8 @@ export interface CreateBookingPayload {
   address_lng?: number | null;
   lobby_note?: string;
   requested_maid_id?: string | null;
+  /** Charge the default saved card after the job (no payment now). */
+  pay_by_card?: boolean;
 }
 
 export interface BookedVisit {
@@ -311,8 +313,8 @@ export const createBooking = (token: string, p: CreateBookingPayload) =>
 /** Payment tenants: HitPay checkout URL, or paid_in_full when points cover it.
  *  HitPay returns the browser tab to the app (lib/payReturn.ts); the app polls
  *  payments-status for its own screen. */
-export const startPayment = (token: string, p: CreateBookingPayload & { redeem_points?: boolean; redeem_points_amount?: number; multi_bookings?: MultiBookingItem[] }) =>
-  post<BookingSuccess & { ok: true; checkout_url?: string; hold_token?: string; paid_in_full?: boolean; redeemed_amount?: number }>(
+export const startPayment = (token: string, p: CreateBookingPayload & { redeem_points?: boolean; redeem_points_amount?: number; multi_bookings?: MultiBookingItem[]; use_saved_card?: boolean }) =>
+  post<BookingSuccess & { ok: true; checkout_url?: string; hold_token?: string; paid_in_full?: boolean; redeemed_amount?: number; paid_by_card?: boolean }>(
     'payments-start', token, { return_origin: paymentReturnOrigin, ...p },
   );
 

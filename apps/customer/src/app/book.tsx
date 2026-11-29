@@ -23,7 +23,9 @@ import { formatBookingId, line2, redeemCap, redeemClamp, StepHead, Stepper } fro
 import { DetailsStep, type AddrDraft } from '@/components/bookflow/DetailsStep';
 import { applyVisitAddons, MULTI_MAX, MultiAddonPrompt, type MultiPick } from '@/components/bookflow/multi';
 import { ClosedStep, ServiceStep, SuspendedNote, TimesPanel, type ServiceCard, type TimeRow } from '@/components/bookflow/pickers';
+import { PayChoice, type PayPick } from '@/components/bookflow/PayChoice';
 import { ConfirmStep, PayingStep, PaymentFailedStep, SuccessStep } from '@/components/bookflow/ResultSteps';
+import { CardChargeConfirm } from '@/components/cards/SavedCardPay';
 import { SummaryCard } from '@/components/bookflow/SummaryCard';
 import { MonthCalendar } from '@/components/MonthCalendar';
 import { Notice, PrimaryButton } from '@/components/ui';
@@ -34,6 +36,7 @@ import {
   memberOn, paymentStatus, priceAddons, serviceSlotKeys, serviceTimes, slotKey, slotMinutes, startPayment,
   windowDays, type AddonRow, type BookingSuccess, type CreateBookingPayload, type MultiBookingItem, type ServiceRow,
 } from '@/lib/booking';
+import { CARD_MIN, cardLabel, useCards } from '@/lib/cards';
 import { fmtDate, todayIso } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { queryClient, useProfile } from '@/lib/queries';
@@ -311,7 +314,18 @@ export default function Book() {
   })();
 
   // ── Points (web redeemCap / redeemClamp) ──────────────────────────────────
-  const pointsOn = !!cfg?.paymentEnabled && !!cfg?.pointsRedemptionEnabled && !!coinsQ.data?.enabled;
+  // ── Saved card (web PayChoice): pay now with it, another way, or after the job.
+  const cardsQ = useCards(cfg?.paymentEnabled ? token : null);
+  const cardsOn = !!cfg?.paymentEnabled && !!cardsQ.data?.enabled;
+  const defaultCard = cardsOn ? (cardsQ.data!.cards.find(c => c.is_default) ?? null) : null;
+  const [payPickRaw, setPayPick] = useState<PayPick>('card');
+  const payPick: PayPick = defaultCard ? payPickRaw : 'other';
+  const payByCard = payPick === 'after';
+  const [cardAsk, setCardAsk] = useState<{ amount: number; err: string | null; noRetry: boolean } | null>(null);
+  const [cardBusy, setCardBusy] = useState(false);
+
+  // Points are redeemed against a payment taken NOW, so they belong to "Pay now".
+  const pointsOn = !!cfg?.paymentEnabled && !!cfg?.pointsRedemptionEnabled && !!coinsQ.data?.enabled && !payByCard;
   const balance = Math.max(0, Number(coinsQ.data?.balance ?? 0));
   const total = multiOn ? multiTotals?.tax.total ?? 0 : price?.tax.total ?? 0;
   const whole = !!cfg?.pointsRedeemWhole;
@@ -378,6 +392,7 @@ export default function Book() {
     address_lat: pinLat ?? null,
     address_lng: pinLng ?? null,
     lobby_note: addr.lobby.trim() || undefined,
+    ...(payByCard ? { pay_by_card: true } : {}),
   });
   const payload = (): CreateBookingPayload => ({
     service_id: service!.id,
@@ -410,40 +425,82 @@ export default function Book() {
     setStep(5);
     queryClient.invalidateQueries({ queryKey: ['bookings'] });
     queryClient.invalidateQueries({ queryKey: ['coins'] });
+    queryClient.invalidateQueries({ queryKey: ['customer-cards'] });
   };
 
   const onError = (e: unknown) => {
     const code = e instanceof ApiError ? e.code : '';
     if (code === 'slot_unavailable') { setTime(null); setStep(2); slotsQ.refetch(); }
     if (code === 'maid_unavailable') { setMaidId(null); setStep(2); slotsQ.refetch(); }
+    if (code === 'no_saved_card' || code === 'cards_disabled') { setPayPick('other'); void cardsQ.refetch(); }
     setErr((e as Error).message);
+  };
+
+  // Pay now: byCard charges the saved card (no payment page); payments-status
+  // then confirms it exactly as after HitPay.
+  const startPay = async (byCard: boolean) => {
+    if (!token) return;
+    const items = multiOn ? visitItems() : [];
+    const body: CreateBookingPayload & { multi_bookings?: MultiBookingItem[] } = multiOn
+      ? { ...shared(), ...items[0], ...(items.length > 1 ? { multi_bookings: items } : {}) }
+      : payload();
+    setExpected(multiOn ? items.length : 1);
+    const r = await startPayment(token, {
+      ...body, redeem_points: pointsApplied > 0, redeem_points_amount: pointsApplied || undefined,
+      ...(byCard ? { use_saved_card: true } : {}),
+    });
+    if (r.paid_in_full) { finish(r); return; }
+    if (!r.hold_token) throw new Error('Payment could not be started. Please try again.');
+    if (byCard && r.paid_by_card) { setHold(r.hold_token); setPaying(true); return; }
+    if (!r.checkout_url) throw new Error('Payment could not be started. Please try again.');
+    setHold(r.hold_token);
+    setPaying(true);
+    await WebBrowser.openBrowserAsync(r.checkout_url);
   };
 
   const submit = async () => {
     if (!token || (multiOn && multiPicks.length === 0)) return;
-    setBusy(true); setErr(null);
+    setErr(null);
+    // Saved card picked: ask "Charge RM x to Visa ••4242?" first.
+    const due = Math.max(0, Math.round((total - pointsApplied) * 100) / 100);
+    if (cfg?.paymentEnabled && !payByCard && !pointsCover && payPick === 'card' && defaultCard && due >= CARD_MIN) {
+      setCardAsk({ amount: due, err: null, noRetry: false });
+      return;
+    }
+    setBusy(true);
     try {
-      if (!cfg?.paymentEnabled) {
+      if (!cfg?.paymentEnabled || payByCard) {
         if (multiOn) { await createVisits(); return; }
         finish(await createBooking(token, payload()));
         return;
       }
-      const items = multiOn ? visitItems() : [];
-      const body: CreateBookingPayload & { multi_bookings?: MultiBookingItem[] } = multiOn
-        ? { ...shared(), ...items[0], ...(items.length > 1 ? { multi_bookings: items } : {}) }
-        : payload();
-      setExpected(multiOn ? items.length : 1);
-      const r = await startPayment(token, { ...body, redeem_points: pointsApplied > 0, redeem_points_amount: pointsApplied || undefined });
-      if (r.paid_in_full) { finish(r); return; }
-      if (!r.checkout_url || !r.hold_token) throw new Error('Payment could not be started. Please try again.');
-      setHold(r.hold_token);
-      setPaying(true);
-      await WebBrowser.openBrowserAsync(r.checkout_url);
+      await startPay(false);
     } catch (e) {
       onError(e);
     } finally {
       setBusy(false);
     }
+  };
+
+  const chargeCard = async () => {
+    if (!cardAsk || cardBusy) return;
+    setCardBusy(true);
+    try {
+      await startPay(true);
+      setCardAsk(null);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : '';
+      if (['slot_unavailable', 'maid_unavailable', 'no_saved_card', 'cards_disabled'].includes(code)) { setCardAsk(null); onError(e); }
+      // An unclear card answer: the money may have moved — never offer to pay again.
+      else setCardAsk(a => a && { ...a, err: (e as Error).message, noRetry: code === 'card_unknown' });
+    } finally {
+      setCardBusy(false);
+    }
+  };
+  const payOtherWay = async () => {
+    setCardAsk(null);
+    setBusy(true);
+    try { await startPay(false); } catch (e) { onError(e); } finally { setBusy(false); }
   };
 
   // No-payment tenants, multi-date (web): one create call per visit. Dates run
@@ -577,7 +634,7 @@ export default function Book() {
     if (step === 3) return addressOk;
     return true;
   })();
-  const needsPay = !!cfg?.paymentEnabled && !pointsCover;
+  const needsPay = !!cfg?.paymentEnabled && !pointsCover && !payByCard;
 
   // Service cards — from-price follows the booking-date member gate + peak.
   const cards: ServiceCard[] = (svcQ.data ?? []).map(svc => {
@@ -719,6 +776,9 @@ export default function Book() {
           {suspended && <SuspendedNote />}
           <View style={suspended ? { opacity: 0.45 } : null} pointerEvents={suspended ? 'none' : 'auto'}>
             {stepView}
+            {step === 4 && !paying && !failed && cardsOn && (
+              <PayChoice card={defaultCard} pick={payPick} onPick={setPayPick} />
+            )}
           </View>
           {err && !failed && (
             <View style={styles.formErr}><Text style={styles.formErrText}>{err}</Text></View>
@@ -762,7 +822,8 @@ export default function Book() {
             <Pressable onPress={submit} disabled={busy || !canContinue}
               style={({ pressed }) => [styles.cont, styles.contAccent, pressed && { opacity: 0.92 }, (busy || !canContinue) && { opacity: 0.4 }]}>
               <Text style={styles.contText}>
-                {busy ? (needsPay ? t('Redirecting…') : t('Confirming…')) : (needsPay ? t('Proceed to payment') : t('Confirm booking'))}
+                {busy ? (needsPay ? t('Redirecting…') : t('Confirming…'))
+                  : (needsPay ? (payPick === 'card' && defaultCard ? t('Pay with {card}', { card: cardLabel(defaultCard) }) : t('Proceed to payment')) : t('Confirm booking'))}
               </Text>
               {needsPay ? <CreditCard size={16} color="#fff" strokeWidth={2.5} /> : <Check size={16} color="#fff" strokeWidth={2.5} />}
             </Pressable>
@@ -770,6 +831,11 @@ export default function Book() {
         </View>
       )}
 
+      {cardAsk && defaultCard && (
+        <CardChargeConfirm amount={cardAsk.amount} card={defaultCard} busy={cardBusy} error={cardAsk.err}
+          onConfirm={chargeCard} onCancel={() => { if (!cardBusy) setCardAsk(null); }}
+          onOtherWay={cardAsk.err && !cardAsk.noRetry ? payOtherWay : undefined} />
+      )}
       <AddonsPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} addons={pricedAddons} selected={pickedAddons.map(a => a.id)} onToggle={toggleAddon} />
       <MultiAddonPrompt open={multiPromptOpen} onClose={() => setMultiPromptOpen(false)} visits={missingAddons}
         tenantName={tenant.name} memberMode={addonMode} timeFormat={timeFormat}
