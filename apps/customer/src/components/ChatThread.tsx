@@ -16,7 +16,9 @@ import { pickPhotos, type PickedPhoto } from '@/components/chat/pickPhotos';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatAvatar, cw } from '@/components/chatUi';
 import type { ChatMessage } from '@/lib/extras';
+import { useOtherUnread } from '@/lib/chatConvs';
 import { useT } from '@/lib/i18n';
+import { useSession } from '@/lib/session';
 
 export function ChatThread({ id, name, subtitle, channel, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onRetry, onError, timeFormat }: {
   id: string;
@@ -45,6 +47,8 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
 }) {
   const { t } = useT();
   const insets = useSafeAreaInsets();
+  // Other chats with unread messages, on the back arrow (web, 2026-11-30).
+  const backUnread = useOtherUnread(useSession().session!.token, id);
   const list = useRef<FlatList<Row>>(null);
   const atBottom = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -69,8 +73,12 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
       <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => router.back()} style={styles.back} hitSlop={8} accessibilityLabel={t('Back to chats')}>
+        <Pressable onPress={() => router.back()} style={[styles.back, backUnread > 0 && styles.backWide]} hitSlop={8}
+          accessibilityLabel={backUnread > 0 ? `${t('Back to chats')}, ${backUnread} ${t('Unread').toLowerCase()}` : t('Back to chats')}>
           <ChevronLeft size={24} color={cw.sub} strokeWidth={2.2} />
+          {backUnread > 0 && (
+            <View style={styles.backBadge}><Text style={styles.backBadgeText}>{backUnread > 99 ? '99+' : backUnread}</Text></View>
+          )}
         </Pressable>
         <ChatAvatar id={id} name={name} channel={channel} size={40} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -152,6 +160,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: cw.line, backgroundColor: '#fff',
   },
   back: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginLeft: -4 },
+  backWide: { width: undefined, flexDirection: 'row', gap: 2, paddingRight: 4 },
+  backBadge: { marginLeft: -4, minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: cw.accent, alignItems: 'center', justifyContent: 'center' },
+  backBadgeText: { fontSize: 12.5, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
   name: { fontSize: 17, fontWeight: '600', color: cw.text },
   sub: { fontSize: 14, color: cw.sub },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 40 },
