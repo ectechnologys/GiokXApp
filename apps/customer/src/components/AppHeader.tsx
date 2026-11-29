@@ -8,6 +8,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MembershipExpiryBar } from '@/components/MembershipExpiryBar';
 import { loadLangConfig, useT } from '@/lib/i18n';
 import { useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
@@ -63,6 +64,8 @@ export function AppHeader({ kicker = 'My account', points, ground }: {
           </Pressable>
         </View>
       </View>
+      {/* My account pages only, like the web profile page. */}
+      {kicker === 'My account' && <MembershipExpiryBar />}
       <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(false)}>
           <View style={[styles.menu, { top: insets.top + 60 }]}>
