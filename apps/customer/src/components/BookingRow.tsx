@@ -261,7 +261,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
               )}
             </View>
           </View>
-          {photoErr && <Text style={[styles.small, { color: '#dc2626', marginTop: 6 }]}>{photoErr}</Text>}
+          {photoErr && <Text style={[styles.small, { color: '#a4381f', marginTop: 6 }]}>{photoErr}</Text>}
         </View>
       )}
 
@@ -327,7 +327,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
                       {revBusy && <ActivityIndicator size={12} color="#fff" />}
                       <Text style={styles.payText}>{t('Submit review')}</Text>
                     </Pressable>
-                    {revErr && <Text style={[styles.small, { color: '#dc2626', flex: 1 }]}>{revErr}</Text>}
+                    {revErr && <Text style={[styles.small, { color: '#a4381f', flex: 1 }]}>{revErr}</Text>}
                   </View>
                 </>
               )}
@@ -350,7 +350,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
           <View style={styles.waitCard}>
             <ActivityIndicator color={accent} />
             <Text style={{ color: gray[700], textAlign: 'center' }}>{t('Confirming your payment…')}</Text>
-            <Pressable onPress={pay.cancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600' }}>{t('I cancelled the payment')}</Text></Pressable>
+            <Pressable onPress={pay.cancel} hitSlop={8}><Text style={{ color: '#a4381f', fontWeight: '600' }}>{t('I cancelled the payment')}</Text></Pressable>
           </View>
         </View>
       </Modal>
@@ -367,7 +367,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
 });
 
 const styles = StyleSheet.create({
-  row: { backgroundColor: '#fff', borderWidth: 1, borderColor: gray[100], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
+  row: { backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
   rowDim: { backgroundColor: gray[50], borderColor: gray[200], opacity: 0.7 },
   top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   name: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
@@ -389,14 +389,14 @@ const styles = StyleSheet.create({
   reminder: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   reminderText: { fontSize: 11.5, fontWeight: '600', color: accentDeep },
   bkId: { fontSize: 11.5, color: gray[400], fontFamily: 'monospace' },
-  due: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, marginTop: 4, borderTopWidth: 1, borderTopColor: gray[100] },
+  due: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, marginTop: 4, borderTopWidth: 1, borderTopColor: gray[200] },
   dueLabel: { fontSize: 12.5, fontWeight: '700', letterSpacing: 0.6, color: '#ea580c' },
   dueRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dueAmt: { fontSize: 16, fontWeight: '700', color: '#c2410c', fontFamily: 'monospace' },
+  dueAmt: { fontSize: 16, fontWeight: '700', color: '#8f6a2a', fontFamily: 'monospace' },
   payBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: accent, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
   payText: { fontSize: 14, fontWeight: '700', color: '#fff' },
   small: { fontSize: 12.5, color: gray[500] },
-  divided: { paddingTop: 6, marginTop: 4, borderTopWidth: 1, borderTopColor: gray[100] },
+  divided: { paddingTop: 6, marginTop: 4, borderTopWidth: 1, borderTopColor: gray[200] },
   photoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1, minWidth: 0 },
   thumb: { width: 56, height: 56, borderRadius: 8, borderWidth: 1, borderColor: gray[200] },

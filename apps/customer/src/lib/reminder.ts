@@ -4,6 +4,7 @@
 import { createEventInCalendarAsync } from 'expo-calendar/legacy';
 
 import type { CustomerBooking } from '@/lib/api';
+import { todayIso } from '@/lib/format';
 
 const at = (date: string, time: string) => {
   const [y, mo, d] = date.slice(0, 10).split('-').map(Number);
@@ -12,7 +13,7 @@ const at = (date: string, time: string) => {
 };
 
 export const isUpcoming = (b: CustomerBooking) =>
-  b.status !== 'cancelled' && b.booking_date >= new Date().toISOString().slice(0, 10);
+  b.status !== 'cancelled' && b.booking_date >= todayIso();
 
 export async function addBookingReminder(b: CustomerBooking, ref: string) {
   const start = at(b.booking_date, b.start_time);

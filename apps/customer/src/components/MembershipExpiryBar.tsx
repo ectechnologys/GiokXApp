@@ -4,8 +4,8 @@
 // 30), counting the days down, then "has ended" for a week before clearing.
 // Nothing for a lifetime membership with no expiry date.
 import { Clock } from 'lucide-react-native';
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '@/lib/i18n';
 import { useCoins, useProfile } from '@/lib/queries';
@@ -18,7 +18,12 @@ export function MembershipExpiryBar() {
   const { t, lang } = useT();
   const p = useProfile().data?.customer;
   const within = useCoins().data?.membership?.reminder_days ?? 30;
-  const [today] = useState(() => midnight(Date.now()));
+  const [today, setToday] = useState(() => midnight(Date.now()));
+  // The app can sit open in the background past midnight: recount on return.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') setToday(midnight(Date.now())); });
+    return () => sub.remove();
+  }, []);
   if (!p?.is_member || !p.member_expires) return null;
   const exp = new Date(p.member_expires);
   if (isNaN(exp.getTime())) return null;

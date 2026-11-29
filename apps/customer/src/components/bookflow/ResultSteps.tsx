@@ -153,9 +153,9 @@ export function PaymentFailedStep({ tenantName, tone, headline, subtext, onTryAg
 }) {
   const { t } = useT();
   const p = tone === 'red'
-    ? { ring: '#fee2e2', solid: '#ef4444', label: '#b91c1c', text: 'Payment failed' }
+    ? { ring: 'rgba(164,56,31,0.16)', solid: '#ef4444', label: '#a4381f', text: 'Payment failed' }
     : tone === 'amber'
-    ? { ring: '#fef3c7', solid: '#f59e0b', label: '#b45309', text: 'Payment not completed' }
+    ? { ring: '#fef3c7', solid: '#f59e0b', label: '#8f6a2a', text: 'Payment not completed' }
     : { ring: gray[200], solid: '#6b7280', label: gray[600], text: 'Payment cancelled' };
   return (
     <View style={{ paddingVertical: 16, alignItems: 'center' }}>
@@ -176,7 +176,7 @@ export function PaymentFailedStep({ tenantName, tone, headline, subtext, onTryAg
             <Text style={st.failRowP}>{t("Your slot has been released. Nothing is on {name}'s calendar.", { name: tenantName })}</Text>
           </View>
         </View>
-        <View style={[st.failRow, { paddingTop: 8, borderTopWidth: 1, borderTopColor: gray[100] }]}>
+        <View style={[st.failRow, { paddingTop: 8, borderTopWidth: 1, borderTopColor: gray[200] }]}>
           <XCircle size={16} color={gray[400]} strokeWidth={2.5} style={{ marginTop: 2 }} />
           <View style={{ flex: 1 }}>
             <Text style={st.failRowT}>{t('Payment not captured')}</Text>
@@ -246,7 +246,7 @@ const st = StyleSheet.create({
   failLabel: { fontSize: 12.5, fontWeight: '700', letterSpacing: 2.2, textTransform: 'uppercase' },
   failH1: { fontSize: 36, fontWeight: '700', letterSpacing: -0.75, color: gray[900], marginTop: 8, textAlign: 'center' },
   failP: { fontSize: 16, color: gray[500], marginTop: 8, textAlign: 'center', lineHeight: 22 },
-  failCard: { marginTop: 24, alignSelf: 'stretch', borderRadius: 16, borderWidth: 1, borderColor: gray[100], backgroundColor: '#fff', padding: 20, gap: 10 },
+  failCard: { marginTop: 24, alignSelf: 'stretch', borderRadius: 16, borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff', padding: 20, gap: 10 },
   failRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   failRowT: { fontSize: 14, fontWeight: '600', color: gray[900] },
   failRowP: { fontSize: 14, color: gray[500], marginTop: 2, lineHeight: 18 },

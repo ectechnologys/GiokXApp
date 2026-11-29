@@ -54,7 +54,7 @@ export function BookingCard({ b, timeFormat, muted }: { b: CustomerBooking; time
 }
 
 const styles = StyleSheet.create({
-  row: { backgroundColor: '#fff', borderWidth: 1, borderColor: gray[100], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
+  row: { backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
   dim: { backgroundColor: gray[50], borderColor: gray[200] },
   top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   name: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
@@ -63,5 +63,5 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', gap: 14 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   metaText: { fontSize: 14.5, color: gray[500] },
-  progress: { fontSize: 14.5, fontWeight: '600', color: '#047857' },
+  progress: { fontSize: 14.5, fontWeight: '600', color: '#086048' },
 });

@@ -236,8 +236,8 @@ function HistoryCard() {
                       const pos = x.amount >= 0;
                       return (
                         <View key={x.id} style={styles.txn}>
-                          <View style={[styles.txnIcon, { backgroundColor: pos ? '#ecfdf5' : '#fef2f2' }]}>
-                            {pos ? <TrendingUp size={12} color="#059669" strokeWidth={2.5} /> : <TrendingDown size={12} color="#ef4444" strokeWidth={2.5} />}
+                          <View style={[styles.txnIcon, { backgroundColor: pos ? 'rgba(8,96,72,0.08)' : 'rgba(164,56,31,0.08)' }]}>
+                            {pos ? <TrendingUp size={12} color="#086048" strokeWidth={2.5} /> : <TrendingDown size={12} color="#ef4444" strokeWidth={2.5} />}
                           </View>
                           <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={styles.txnDesc} numberOfLines={1}>{friendlyDesc(x.description || x.reason || x.type)}</Text>
@@ -255,7 +255,7 @@ function HistoryCard() {
                             );
                           })()}
                           <View style={{ alignItems: 'flex-end' }}>
-                            <Text style={[styles.txnAmt, { color: pos ? '#059669' : '#ef4444' }]}>{signed(x.amount)}</Text>
+                            <Text style={[styles.txnAmt, { color: pos ? '#086048' : '#ef4444' }]}>{signed(x.amount)}</Text>
                             <Text style={styles.txnBal}>{t('Bal')} {fmtPts(balanceAfter.get(x.id) ?? 0)}</Text>
                           </View>
                         </View>
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
   exportText: { fontSize: 14, fontWeight: '600', color: gray[700] },
   histLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, color: gray[400], marginBottom: 8 },
   small: { fontSize: 14, color: gray[400], paddingVertical: 12 },
-  emptyBox: { fontSize: 14, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center' },
+  emptyBox: { fontSize: 14, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center' },
   month: { fontSize: 12.5, fontWeight: '600', color: gray[600], marginBottom: 6 },
   txn: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 10 },
   txnIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

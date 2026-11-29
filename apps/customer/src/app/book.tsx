@@ -858,8 +858,8 @@ const styles = StyleSheet.create({
     backgroundColor: bf.paper, borderWidth: 1, borderColor: bf.line, borderRadius: 12, paddingVertical: 20, paddingHorizontal: 18, minHeight: 440,
     shadowColor: '#14140f', shadowOpacity: 0.03, shadowRadius: 2, shadowOffset: { width: 0, height: 1 },
   },
-  formErr: { marginTop: 16, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fee2e2', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  formErrText: { fontSize: 14, color: '#dc2626', lineHeight: 18 },
+  formErr: { marginTop: 16, backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  formErrText: { fontSize: 14, color: '#a4381f', lineHeight: 18 },
   nav: {
     position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12,
     paddingTop: 10, paddingHorizontal: 12, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: line2,

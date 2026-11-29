@@ -263,6 +263,6 @@ const st = StyleSheet.create({
   closed: { gap: 6, marginTop: 18, paddingVertical: 26, paddingHorizontal: 24, borderRadius: 12, backgroundColor: bf.raised, borderWidth: 1, borderColor: bf.line, alignItems: 'center' },
   closedT: { fontSize: 16.5, fontWeight: '600', color: bf.ink, textAlign: 'center' },
   closedP: { fontSize: 14, lineHeight: 21, color: bf.muted, textAlign: 'center' },
-  susp: { borderWidth: 1, borderColor: '#fecaca', backgroundColor: '#fef2f2', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 14 },
+  susp: { borderWidth: 1, borderColor: '#fecaca', backgroundColor: 'rgba(164,56,31,0.08)', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 14 },
   suspText: { color: '#991b1b', fontSize: 14.5, lineHeight: 21 },
 });

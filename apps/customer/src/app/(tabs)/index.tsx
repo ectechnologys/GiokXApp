@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
   icon: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
   h2: { fontSize: 16, fontWeight: '700', color: gray[900], letterSpacing: -0.2 },
   count: { fontSize: 12.5, color: gray[400], fontWeight: '500' },
-  empty: { fontSize: 14, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center', marginTop: 16 },
+  empty: { fontSize: 14, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center', marginTop: 16 },
   groupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   group: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, color: gray[400] },
   sort: { flexDirection: 'row', alignItems: 'center', gap: 4 },

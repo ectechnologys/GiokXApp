@@ -25,7 +25,7 @@ import { tenant } from '@/config/tenant';
 import { requestOtp, verifyOtp } from '@/lib/api';
 import { formatPhone, toE164 } from '@/lib/phone';
 import { useSession } from '@/lib/session';
-import { useColors } from '@/lib/theme';
+import { useSignInColors as useColors } from '@/lib/theme';
 
 /** The SMS fallback stays shut this long after a WhatsApp code goes out, so
  *  a slow WhatsApp message doesn't get a second, paid SMS (web: same rule). */

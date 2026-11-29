@@ -46,7 +46,7 @@ function Waiting({ onCancel }: { onCancel: () => void }) {
     <View style={{ gap: 8, alignItems: 'center', paddingVertical: 6 }}>
       <ActivityIndicator color={accent} />
       <Text style={{ color: gray[700], textAlign: 'center', fontSize: 14.5 }}>{t('Confirming your payment…')}</Text>
-      <Pressable onPress={onCancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
+      <Pressable onPress={onCancel} hitSlop={8}><Text style={{ color: '#a4381f', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
     </View>
   );
 }
@@ -211,7 +211,7 @@ export function AddonPickerSheet({ b, token, onClose, onResult }: {
 const st = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 384, maxHeight: '85%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: gray[100] },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: gray[200] },
   title: { fontSize: 16, fontWeight: '700', color: gray[900] },
   body: { paddingHorizontal: 20, paddingVertical: 16, gap: 14 },
   summary: { borderRadius: 12, backgroundColor: gray[50], paddingHorizontal: 14, paddingVertical: 12 },
@@ -222,8 +222,8 @@ const st = StyleSheet.create({
   sumDue: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: gray[200] },
   sumDueLabel: { fontSize: 16, color: gray[500] },
   sumDueAmt: { fontSize: 16, fontFamily: 'monospace', fontWeight: '700', color: gray[900] },
-  err: { borderRadius: 8, backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 8 },
-  errText: { fontSize: 14, color: '#dc2626' },
+  err: { borderRadius: 8, backgroundColor: 'rgba(164,56,31,0.08)', paddingHorizontal: 12, paddingVertical: 8 },
+  errText: { fontSize: 14, color: '#a4381f' },
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 11, backgroundColor: accent },
   btnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
   foot: { fontSize: 12.5, color: gray[400], textAlign: 'center', marginTop: -4 },
@@ -235,7 +235,7 @@ const st = StyleSheet.create({
   rowName: { fontSize: 16, fontWeight: '500', color: gray[800] },
   rowDesc: { fontSize: 14, color: gray[400], lineHeight: 18, marginTop: 1 },
   rowPrice: { fontSize: 16, fontWeight: '600', color: accentDeep },
-  footer: { paddingHorizontal: 20, paddingVertical: 16, borderTopWidth: 1, borderTopColor: gray[100], gap: 10 },
+  footer: { paddingHorizontal: 20, paddingVertical: 16, borderTopWidth: 1, borderTopColor: gray[200], gap: 10 },
   noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   note: { flex: 1, fontSize: 14, color: gray[500] },
 });

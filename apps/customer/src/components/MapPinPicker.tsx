@@ -123,6 +123,6 @@ const styles = StyleSheet.create({
   zoom: { position: 'absolute', right: 10, top: '50%', marginTop: -40, backgroundColor: '#fff', borderRadius: 2, elevation: 2, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
   zoomBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   zoomLine: { height: 1, backgroundColor: gray[200], marginHorizontal: 8 },
-  coords: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: gray[50], borderTopWidth: 1, borderTopColor: gray[100] },
+  coords: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: gray[50], borderTopWidth: 1, borderTopColor: gray[200] },
   coordsText: { fontSize: 12.5, color: gray[400], fontFamily: 'monospace' },
 });

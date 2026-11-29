@@ -109,7 +109,7 @@ export function Hero({ name, phone, member, right }: {
 
 const styles = StyleSheet.create({
   page: {
-    backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: gray[100],
+    backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: gray[200],
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1,
   },
   info: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 14, padding: 20, gap: 14 },
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   tile: { width: 28, height: 28, borderRadius: 7, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
   infoTitle: { fontSize: 16, fontWeight: '600', color: bf.ink, letterSpacing: -0.1 },
   card: {
-    backgroundColor: '#fff', borderRadius: 16, padding: 18, gap: 8, borderWidth: 1, borderColor: gray[100],
+    backgroundColor: '#fff', borderRadius: 16, padding: 18, gap: 8, borderWidth: 1, borderColor: gray[200],
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1,
   },
   label: { fontSize: 12.5, fontWeight: '700', letterSpacing: 0.9, color: gray[400] },

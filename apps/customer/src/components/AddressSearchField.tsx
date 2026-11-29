@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4,
   },
   item: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
-  itemLine: { borderTopWidth: 1, borderTopColor: gray[100] },
+  itemLine: { borderTopWidth: 1, borderTopColor: gray[200] },
   main: { fontSize: 14.5, fontWeight: '600', color: gray[900] },
   secondary: { fontSize: 13, color: gray[500], marginTop: 1 },
   powered: { fontSize: 11.5, color: gray[400], textAlign: 'right', paddingHorizontal: 10, paddingVertical: 4 },

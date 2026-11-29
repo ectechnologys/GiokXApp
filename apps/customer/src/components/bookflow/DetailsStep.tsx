@@ -156,9 +156,9 @@ function Radio({ on }: { on: boolean }) {
 function CoverageNote({ v }: { v: CoverageVerdict }) {
   const { t, lang } = useT();
   const tone = v.kind === 'covered' ? 'ok' : v.kind === 'coming_soon' ? 'warn' : 'err';
-  const c = tone === 'ok' ? { bg: '#ecfdf5', bd: '#a7f3d0', fg: '#047857' }
-    : tone === 'warn' ? { bg: '#fffbeb', bd: '#fde68a', fg: '#b45309' }
-    : { bg: '#fef2f2', bd: '#fecaca', fg: '#b91c1c' };
+  const c = tone === 'ok' ? { bg: 'rgba(8,96,72,0.08)', bd: '#a7f3d0', fg: '#086048' }
+    : tone === 'warn' ? { bg: 'rgba(182,137,63,0.10)', bd: '#fde68a', fg: '#8f6a2a' }
+    : { bg: 'rgba(164,56,31,0.08)', bd: '#fecaca', fg: '#a4381f' };
   const b = (s: string) => <Text style={{ fontWeight: '700' }}>{s}</Text>;
   return (
     <View style={[st.cov, { backgroundColor: c.bg, borderColor: c.bd }]}>
@@ -201,7 +201,7 @@ const st = StyleSheet.create({
   map: { borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: gray[200] },
   mapArea: { height: 160, backgroundColor: gray[100], alignItems: 'center', justifyContent: 'center', gap: 6 },
   mapText: { fontSize: 12.5, fontWeight: '600', color: gray[500] },
-  mapFoot: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: gray[50], borderTopWidth: 1, borderTopColor: gray[100] },
+  mapFoot: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: gray[50], borderTopWidth: 1, borderTopColor: gray[200] },
   mapPin: { fontSize: 12.5, color: gray[400], fontFamily: mono },
   cov: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1 },
   covText: { fontSize: 14.5, fontWeight: '500', lineHeight: 20 },

@@ -175,7 +175,7 @@ export function PayBalance({ b, token }: { b: CustomerBooking; token: string }) 
 
   return (
     <Card title="Amount due">
-      <Text style={{ color: '#c2410c', fontSize: 30, fontWeight: '800' }}>{money(b.outstanding_amount)}</Text>
+      <Text style={{ color: '#8f6a2a', fontSize: 30, fontWeight: '800' }}>{money(b.outstanding_amount)}</Text>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {pay.waiting ? <Waiting onCancel={pay.cancel} /> : <PrimaryButton label="Pay now" busy={busy} onPress={go} />}
       {pay.dialog}

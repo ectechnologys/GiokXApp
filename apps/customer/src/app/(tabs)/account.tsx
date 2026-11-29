@@ -46,7 +46,7 @@ function CoverageNote({ verdict }: { verdict: CoverageVerdict | null }) {
   if (!verdict) return null;
   const ok = verdict.kind === 'covered';
   const soon = verdict.kind === 'coming_soon';
-  const c = ok ? { bg: '#ecfdf5', ring: '#d1fae5', fg: '#047857' } : soon ? { bg: '#fffbeb', ring: '#fde68a', fg: '#92400e' } : { bg: '#fef2f2', ring: '#fee2e2', fg: '#b91c1c' };
+  const c = ok ? { bg: 'rgba(8,96,72,0.08)', ring: 'rgba(8,96,72,0.16)', fg: '#086048' } : soon ? { bg: 'rgba(182,137,63,0.10)', ring: '#fde68a', fg: '#92400e' } : { bg: 'rgba(164,56,31,0.08)', ring: 'rgba(164,56,31,0.16)', fg: '#a4381f' };
   const text = verdict.kind === 'covered' ? t('This address is inside our {zone} service area.', { zone: verdict.zoneName })
     : verdict.kind === 'coming_soon' ? t("We're not in {zone} just yet — this area is coming soon. Please use an address inside our service area.", { zone: verdict.zoneName })
       : t('Sorry — this address is outside our service area. Please use an address we cover.');
@@ -117,7 +117,7 @@ function AddressCard({ a, primary, verdict, onChange, onDelete }: {
           <Text style={styles.pinBtnText}>{t('Use my current location')}</Text>
         </Pressable>
       )}
-      {err && <Text style={{ fontSize: 12.5, color: '#dc2626' }}>{err}</Text>}
+      {err && <Text style={{ fontSize: 12.5, color: '#a4381f' }}>{err}</Text>}
       <CoverageNote verdict={verdict} />
     </View>
   );
@@ -262,13 +262,13 @@ const styles = StyleSheet.create({
   lockedValue: { fontFamily: 'monospace', fontSize: 14.5, color: bf.ink3 },
   tile: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
   addrCard: {
-    backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: gray[100], padding: 20, gap: 12,
+    backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: gray[200], padding: 20, gap: 12,
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1,
   },
   addrHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   addrTitle: { fontSize: 16, fontWeight: '700', color: gray[900] },
-  primary: { backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#d1fae5', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  primaryText: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.8, color: '#047857' },
+  primary: { backgroundColor: 'rgba(8,96,72,0.08)', borderWidth: 1, borderColor: 'rgba(8,96,72,0.16)', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
+  primaryText: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.8, color: '#086048' },
   remove: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4 },
   removeText: { fontSize: 12.5, fontWeight: '600', color: gray[400] },
   addrHint: { fontSize: 12.5, color: gray[500], lineHeight: 18 },
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
   pinRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9 },
   coords: { fontFamily: 'monospace', fontSize: 14, color: bf.ink3 },
   cov: { flexDirection: 'row', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  emptyAddr: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: gray[100], padding: 24, alignItems: 'center', gap: 4 },
+  emptyAddr: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: gray[200], padding: 24, alignItems: 'center', gap: 4 },
   emptyTitle: { fontSize: 16, fontWeight: '600', color: gray[900], marginTop: 4 },
   emptySub: { fontSize: 12.5, color: gray[500], marginBottom: 8 },
   addFirst: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
@@ -290,11 +290,11 @@ const styles = StyleSheet.create({
   },
   addMoreText: { fontSize: 14, fontWeight: '600', color: gray[600] },
   addMoreCount: { fontSize: 11.5, fontWeight: '600', color: gray[400] },
-  limit: { fontSize: 12.5, color: gray[500], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, textAlign: 'center' },
+  limit: { fontSize: 12.5, color: gray[500], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, textAlign: 'center' },
   saveBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: bf.ground },
   status: { flex: 1, fontSize: 14, color: gray[500], backgroundColor: 'rgba(255,255,255,0.8)', borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
-  statusErr: { color: '#dc2626', backgroundColor: '#fef2f2', borderColor: '#fee2e2' },
-  statusOk: { color: '#047857', backgroundColor: '#ecfdf5', borderColor: '#d1fae5' },
+  statusErr: { color: '#a4381f', backgroundColor: 'rgba(164,56,31,0.08)', borderColor: 'rgba(164,56,31,0.16)' },
+  statusOk: { color: '#086048', backgroundColor: 'rgba(8,96,72,0.08)', borderColor: 'rgba(8,96,72,0.16)' },
   saveBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: accent, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 10,
     shadowColor: accent, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 4,

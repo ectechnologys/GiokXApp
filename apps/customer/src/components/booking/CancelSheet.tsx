@@ -84,7 +84,7 @@ export function CancelSheet({ b, fee, pointsName, timeFormat, busy, err, onKeep,
             <Pressable onPress={onKeep} disabled={busy} style={({ pressed }) => [st.keep, pressed && { backgroundColor: gray[50] }, busy && { opacity: 0.5 }]}>
               <Text style={st.keepText}>{t('Keep booking')}</Text>
             </Pressable>
-            <Pressable onPress={onCancel} disabled={busy} style={({ pressed }) => [st.go, pressed && { backgroundColor: '#dc2626' }, busy && { opacity: 0.6 }]}>
+            <Pressable onPress={onCancel} disabled={busy} style={({ pressed }) => [st.go, pressed && { backgroundColor: '#a4381f' }, busy && { opacity: 0.6 }]}>
               {busy
                 ? <><ActivityIndicator size="small" color="#fff" /><Text style={st.goText}>{t('Cancelling…')}</Text></>
                 : <Text style={st.goText}>{t('Cancel booking')}</Text>}
@@ -100,16 +100,16 @@ const st = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.7)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 20 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
-  icon: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#fef2f2', alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(164,56,31,0.08)', alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 18, fontWeight: '700', letterSpacing: -0.2, color: gray[900] },
   sub: { fontSize: 14, color: gray[500], marginTop: 2 },
-  info: { borderRadius: 12, backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16 },
+  info: { borderRadius: 12, backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16 },
   infoText: { fontSize: 14, color: gray[600], lineHeight: 21 },
-  fee: { borderRadius: 12, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16 },
-  feeText: { fontSize: 14, color: '#b45309', lineHeight: 21 },
+  fee: { borderRadius: 12, backgroundColor: 'rgba(182,137,63,0.10)', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16 },
+  feeText: { fontSize: 14, color: '#8f6a2a', lineHeight: 21 },
   b: { fontWeight: '700' },
-  err: { borderRadius: 8, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fee2e2', paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 },
-  errText: { fontSize: 14, color: '#dc2626' },
+  err: { borderRadius: 8, backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 },
+  errText: { fontSize: 14, color: '#a4381f' },
   btns: { flexDirection: 'row', gap: 8 },
   keep: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff' },
   keepText: { fontSize: 16, fontWeight: '600', color: gray[700] },

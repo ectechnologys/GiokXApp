@@ -69,7 +69,9 @@ export function fmtBookingDate(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (isNaN(d.getTime())) return iso;
   if (current === 'zh') return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${'周日 周一 周二 周三 周四 周五 周六'.split(' ')[d.getDay()]}`;
-  return d.toLocaleDateString('en-US', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  // Web: "Sun, 29 Nov 2026" (day before month, as a Malaysian browser shows it).
+  const M = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  return `${'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')} ${M[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** "Nov 27, 2026" / "2026年11月27日". */

@@ -52,9 +52,9 @@ export function Field({ label, required, hint, ...input }: { label: string; requ
 /** Coloured message box (web: rounded-xl px-3 py-2.5 text-xs ring-1). */
 export function Notice({ tone, children }: { tone: 'error' | 'warn' | 'ok'; children: string }) {
   const p = {
-    error: { bg: '#fef2f2', ring: '#fee2e2', fg: '#b91c1c' },
-    warn: { bg: '#fffbeb', ring: '#fde68a', fg: '#92400e' },
-    ok: { bg: '#ecfdf5', ring: '#d1fae5', fg: '#047857' },
+    error: { bg: 'rgba(164,56,31,0.08)', ring: 'rgba(164,56,31,0.16)', fg: '#a4381f' },
+    warn: { bg: 'rgba(182,137,63,0.10)', ring: '#fde68a', fg: '#92400e' },
+    ok: { bg: 'rgba(8,96,72,0.08)', ring: 'rgba(8,96,72,0.16)', fg: '#086048' },
   }[tone];
   return (
     <View style={[styles.notice, { backgroundColor: p.bg, borderColor: p.ring }]}>

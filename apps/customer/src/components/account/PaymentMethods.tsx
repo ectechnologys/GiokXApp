@@ -133,7 +133,7 @@ export function PaymentMethods({ token }: { token: string }) {
       )}
       {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
       {!!note && !err && (
-        <View style={st.ok}><Check size={12} color="#047857" strokeWidth={3} /><Text style={st.okText}>{note}</Text></View>
+        <View style={st.ok}><Check size={12} color="#086048" strokeWidth={3} /><Text style={st.okText}>{note}</Text></View>
       )}
       <Pressable onPress={startAdd} disabled={!!busy} style={[st.add, !!busy && { opacity: 0.6 }]}>
         {busy === 'add' || busy === 'confirm'
@@ -147,9 +147,9 @@ export function PaymentMethods({ token }: { token: string }) {
 
 const st = StyleSheet.create({
   intro: { fontSize: 14, color: gray[500], lineHeight: 20 },
-  list: { borderRadius: 12, borderWidth: 1, borderColor: gray[100], overflow: 'hidden' },
+  list: { borderRadius: 12, borderWidth: 1, borderColor: gray[200], overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#fff' },
-  rowLine: { borderTopWidth: 1, borderTopColor: gray[100] },
+  rowLine: { borderTopWidth: 1, borderTopColor: gray[200] },
   logo: { width: 36, height: 36, borderRadius: 18, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
   logoText: { fontSize: 11.5, fontWeight: '800', fontStyle: 'italic', color: '#fff' },
   name: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
@@ -159,10 +159,10 @@ const st = StyleSheet.create({
   mk: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff' },
   mkText: { fontSize: 14, fontWeight: '600', color: gray[700] },
   hint: { fontSize: 12.5, color: gray[400] },
-  err: { borderRadius: 8, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fee2e2', paddingHorizontal: 12, paddingVertical: 8 },
-  errText: { fontSize: 14, color: '#dc2626' },
-  ok: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 8, backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#d1fae5', paddingHorizontal: 12, paddingVertical: 8 },
-  okText: { fontSize: 14, color: '#047857' },
+  err: { borderRadius: 8, backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', paddingHorizontal: 12, paddingVertical: 8 },
+  errText: { fontSize: 14, color: '#a4381f' },
+  ok: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 8, backgroundColor: 'rgba(8,96,72,0.08)', borderWidth: 1, borderColor: 'rgba(8,96,72,0.16)', paddingHorizontal: 12, paddingVertical: 8 },
+  okText: { fontSize: 14, color: '#086048' },
   add: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
   addText: { fontSize: 14, fontWeight: '600', color: '#fff' },
 });
