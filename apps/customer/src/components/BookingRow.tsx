@@ -41,11 +41,13 @@ const refresh = () => Promise.all([
   queryClient.invalidateQueries({ queryKey: ['coins'] }),
 ]);
 
-export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted, onCancel, cancelling, review, googleUrl, googleThreshold, tenantName }: {
+export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted, canAdd, onCancel, cancelling, review, googleUrl, googleThreshold, tenantName }: {
   b: CustomerBooking;
   token: string;
   timeFormat: '12h' | '24h';
   muted?: boolean;
+  /** Add-ons: upcoming bookings only, like the web (past ones get no Add). */
+  canAdd?: boolean;
   onCancel?: (b: CustomerBooking) => void;
   cancelling?: boolean;
   review?: MyReview;
@@ -180,7 +182,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
           {b.addons.map((n, i) => (
             <View key={i} style={styles.addonPill}><Text style={styles.addonText}>{n}</Text></View>
           ))}
-          {!isCancelled && !b.team_completed_at && (
+          {canAdd && !isCancelled && !b.team_completed_at && (
             <Pressable onPress={() => setAddOpen(true)} style={styles.addBtn}>
               <Plus size={12} color="#fff" strokeWidth={2.75} /><Text style={styles.addBtnText}>{t('Add')}</Text>
             </Pressable>

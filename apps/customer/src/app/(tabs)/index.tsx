@@ -47,9 +47,9 @@ export default function Appointments() {
   const pendingReviews = reviewsOn && settings?.reviews?.nudge !== false
     ? all.filter(b => b.team_completed_at && b.status !== 'cancelled' && !reviewBy[b.id]) : [];
 
-  const row = (b: (typeof all)[number], opts: { muted?: boolean; cancellable?: boolean }) => (
+  const row = (b: (typeof all)[number], opts: { muted?: boolean; cancellable?: boolean; upcoming?: boolean }) => (
     <View key={b.id} onLayout={e => { rowY.current[b.id] = e.nativeEvent.layout.y; }}>
-      <BookingRow b={b} token={token} timeFormat={timeFormat} muted={opts.muted}
+      <BookingRow b={b} token={token} timeFormat={timeFormat} muted={opts.muted} canAdd={opts.upcoming}
         onCancel={opts.cancellable && canCancel(b) ? cancel.confirm : undefined} cancelling={cancel.busyId === b.id}
         review={reviewBy[b.id]} googleUrl={settings?.reviews?.googleUrl} googleThreshold={settings?.reviews?.googleThreshold} tenantName={tenant.name} />
     </View>
@@ -97,7 +97,7 @@ export default function Appointments() {
                       </Pressable>
                     )}
                   </View>
-                  <View style={{ gap: 8 }}>{upcoming.map(b => row(b, { cancellable: true }))}</View>
+                  <View style={{ gap: 8 }}>{upcoming.map(b => row(b, { cancellable: true, upcoming: true }))}</View>
                 </View>
               )}
               {past.length > 0 && (
