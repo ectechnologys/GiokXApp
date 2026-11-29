@@ -3,22 +3,26 @@
 // (web ChatWorkspace backUnread, 2026-11-30). Same query keys as before, so
 // the two screens share one cache and one poll.
 import { useQueries, useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
 import { useChatReads } from '@/lib/chatReads';
 import { chatList, supportList, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
-import { useBookings } from '@/lib/queries';
+import { queryClient, useBookings } from '@/lib/queries';
 
 export interface Conv { id: string; name: string; channel: 'web' | 'booking'; preview: string; at: string; unread: boolean; tags?: string[]; pinned?: boolean }
 
-export function useChatConvs(token: string, timeFormat: '12h' | '24h') {
+/** `every`: how often to ask for new messages (ms). The open chat's badge asks
+ *  more often, since the web gets them live. */
+export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = { support: 10_000, chats: 15_000 }) {
   const { t } = useT();
   const reads = useChatReads();
-  const support = useQuery({ queryKey: ['support'], queryFn: () => supportList(token), refetchInterval: 10_000 });
+  const support = useQuery({ queryKey: ['support'], queryFn: () => supportList(token), refetchInterval: every.support });
   const bookings = useBookings();
   const live = (bookings.data ?? []).filter(b => b.chat_open);
   const bookingChats = useQueries({
-    queries: live.map(b => ({ queryKey: ['chat', b.id], queryFn: () => chatList(token, b.id), refetchInterval: 15_000 })),
+    queries: live.map(b => ({ queryKey: ['chat', b.id], queryFn: () => chatList(token, b.id), refetchInterval: every.chats })),
   });
 
   const msgText = (m: ChatMessage) => (m.image_url ? `📷 ${t('Photo')}` : String(m.body ?? ''));
@@ -58,7 +62,22 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h') {
   return { convs, refreshing: support.isRefetching, refresh };
 }
 
+const FAST = { support: 5_000, chats: 5_000 };
+
 /** Other chats with unread messages — the back arrow's badge. Chats, not messages. */
 export function useOtherUnread(token: string, openId: string): number {
-  return useChatConvs(token, '12h').convs.filter(c => c.id !== openId && c.unread).length;
+  // While a chat is open: other chats every 5 s, and the bookings every 30 s
+  // so a booking chat that opens meanwhile (team arrived) is counted too.
+  // Straight away when the app comes back to the front.
+  useEffect(() => {
+    const again = () => {
+      void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['support'] });
+      void queryClient.invalidateQueries({ queryKey: ['chat'] });
+    };
+    const timer = setInterval(() => { void queryClient.invalidateQueries({ queryKey: ['bookings'] }); }, 30_000);
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') again(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, []);
+  return useChatConvs(token, '12h', FAST).convs.filter(c => c.id !== openId && c.unread).length;
 }
