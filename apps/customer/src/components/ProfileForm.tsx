@@ -105,7 +105,7 @@ export function ProfileForm({ ticket, phone, onDone }: {
       <Text style={styles.verified}>✓ PHONE VERIFIED · {formatPhone(phone)}</Text>
       <View style={{ gap: 4 }}>
         <Text style={[styles.title, { color: c.text }]}>Complete your profile</Text>
-        <Text style={{ color: c.muted, fontSize: 15 }}>A few details for your bookings with {tenant.name}.</Text>
+        <Text style={{ color: c.muted, fontSize: 16.5 }}>A few details for your bookings with {tenant.name}.</Text>
       </View>
 
       <Field label="Your name" required value={f.name} onChangeText={v => set('name', titleCase(v))}
@@ -139,7 +139,7 @@ export function ProfileForm({ ticket, phone, onDone }: {
       <Pressable onPress={useMyLocation} disabled={locating}
         style={({ pressed }) => [styles.locBtn, { borderColor: tenant.primaryColor, opacity: pressed ? 0.7 : 1 }]}>
         {locating ? <ActivityIndicator color={tenant.primaryColor} /> : (
-          <Text style={{ color: tenant.primaryColor, fontWeight: '700', fontSize: 16 }}>📍 Use my current location</Text>
+          <Text style={{ color: tenant.primaryColor, fontWeight: '700', fontSize: 18 }}>📍 Use my current location</Text>
         )}
       </Pressable>
       {coords && <Notice tone="ok">Location pinned. Check the address below and add your unit number.</Notice>}
@@ -167,9 +167,9 @@ export function ProfileForm({ ticket, phone, onDone }: {
 }
 
 const styles = StyleSheet.create({
-  verified: { color: '#1a7f37', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
-  title: { fontSize: 22, fontWeight: '700' },
-  label: { fontSize: 13, fontWeight: '600' },
+  verified: { color: '#1a7f37', fontSize: 14, fontWeight: '700', letterSpacing: 0.5 },
+  title: { fontSize: 24, fontWeight: '700' },
+  label: { fontSize: 14.5, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
   locBtn: { borderWidth: 1.5, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },

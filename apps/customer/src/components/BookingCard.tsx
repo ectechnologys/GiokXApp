@@ -58,10 +58,10 @@ const styles = StyleSheet.create({
   dim: { backgroundColor: gray[50], borderColor: gray[200] },
   top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   name: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
-  nameText: { fontSize: 15, fontWeight: '600', color: gray[800], flexShrink: 1 },
+  nameText: { fontSize: 16.5, fontWeight: '600', color: gray[800], flexShrink: 1 },
   badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' },
   meta: { flexDirection: 'row', gap: 14 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaText: { fontSize: 13, color: gray[500] },
-  progress: { fontSize: 13, fontWeight: '600', color: '#047857' },
+  metaText: { fontSize: 14.5, color: gray[500] },
+  progress: { fontSize: 14.5, fontWeight: '600', color: '#047857' },
 });

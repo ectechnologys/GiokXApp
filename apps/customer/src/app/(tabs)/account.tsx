@@ -52,8 +52,8 @@ function CoverageNote({ verdict }: { verdict: CoverageVerdict | null }) {
       : t('Sorry — this address is outside our service area. Please use an address we cover.');
   return (
     <View style={[styles.cov, { backgroundColor: c.bg, borderColor: c.ring }]}>
-      <Text style={{ color: c.fg, fontSize: 12, fontWeight: '500' }}>{ok ? '✓' : soon ? '🔜' : '✕'}</Text>
-      <Text style={{ color: c.fg, fontSize: 12, fontWeight: '500', flex: 1, lineHeight: 17 }}>{text}</Text>
+      <Text style={{ color: c.fg, fontSize: 14, fontWeight: '500' }}>{ok ? '✓' : soon ? '🔜' : '✕'}</Text>
+      <Text style={{ color: c.fg, fontSize: 14, fontWeight: '500', flex: 1, lineHeight: 19 }}>{text}</Text>
     </View>
   );
 }
@@ -117,7 +117,7 @@ function AddressCard({ a, primary, verdict, onChange, onDelete }: {
           <Text style={styles.pinBtnText}>{t('Use my current location')}</Text>
         </Pressable>
       )}
-      {err && <Text style={{ fontSize: 11, color: '#dc2626' }}>{err}</Text>}
+      {err && <Text style={{ fontSize: 12.5, color: '#dc2626' }}>{err}</Text>}
       <CoverageNote verdict={verdict} />
     </View>
   );
@@ -251,53 +251,53 @@ export default function Account() {
 const styles = StyleSheet.create({
   content: { padding: 16, paddingTop: 24, paddingBottom: 24, gap: 20 },
   field: { gap: 5 },
-  label: { fontSize: 11.5, fontWeight: '600', color: bf.ink2 },
+  label: { fontSize: 13, fontWeight: '600', color: bf.ink2 },
   inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 8, paddingHorizontal: 12 },
-  input: { flex: 1, paddingVertical: 9, fontSize: 13, color: bf.ink },
-  hint: { fontSize: 11, color: bf.muted, lineHeight: 15 },
+  input: { flex: 1, paddingVertical: 9, fontSize: 14.5, color: bf.ink },
+  hint: { fontSize: 12.5, color: bf.muted, lineHeight: 17 },
   lockHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   lockBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  lockText: { fontSize: 10.5, fontWeight: '600', letterSpacing: 1.5, color: bf.muted },
+  lockText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.5, color: bf.muted },
   locked: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bf.raised, borderWidth: 1, borderColor: bf.line, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
-  lockedValue: { fontFamily: 'monospace', fontSize: 13, color: bf.ink3 },
+  lockedValue: { fontFamily: 'monospace', fontSize: 14.5, color: bf.ink3 },
   tile: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
   addrCard: {
     backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: gray[100], padding: 20, gap: 12,
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1,
   },
   addrHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  addrTitle: { fontSize: 14, fontWeight: '700', color: gray[900] },
+  addrTitle: { fontSize: 16, fontWeight: '700', color: gray[900] },
   primary: { backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#d1fae5', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  primaryText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.8, color: '#047857' },
+  primaryText: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.8, color: '#047857' },
   remove: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4 },
-  removeText: { fontSize: 11, fontWeight: '600', color: gray[400] },
-  addrHint: { fontSize: 11, color: gray[500], lineHeight: 16 },
+  removeText: { fontSize: 12.5, fontWeight: '600', color: gray[400] },
+  addrHint: { fontSize: 12.5, color: gray[500], lineHeight: 18 },
   locBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderWidth: 1, borderColor: bf.line, borderRadius: 10, backgroundColor: '#fff' },
   pinBox: { borderWidth: 1, borderColor: bf.line, borderRadius: 12, overflow: 'hidden', backgroundColor: bf.raised },
   pinBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: bf.line },
-  pinBtnText: { fontSize: 13, fontWeight: '600', color: accent },
+  pinBtnText: { fontSize: 14.5, fontWeight: '600', color: accent },
   pinRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9 },
-  coords: { fontFamily: 'monospace', fontSize: 12, color: bf.ink3 },
+  coords: { fontFamily: 'monospace', fontSize: 14, color: bf.ink3 },
   cov: { flexDirection: 'row', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   emptyAddr: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: gray[100], padding: 24, alignItems: 'center', gap: 4 },
-  emptyTitle: { fontSize: 14, fontWeight: '600', color: gray[900], marginTop: 4 },
-  emptySub: { fontSize: 11, color: gray[500], marginBottom: 8 },
+  emptyTitle: { fontSize: 16, fontWeight: '600', color: gray[900], marginTop: 4 },
+  emptySub: { fontSize: 12.5, color: gray[500], marginBottom: 8 },
   addFirst: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
-  addFirstText: { fontSize: 12, fontWeight: '600', color: '#fff' },
+  addFirstText: { fontSize: 14, fontWeight: '600', color: '#fff' },
   addMore: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.6)',
     borderWidth: 1, borderStyle: 'dashed', borderColor: gray[300], borderRadius: 16, paddingVertical: 12,
   },
-  addMoreText: { fontSize: 12, fontWeight: '600', color: gray[600] },
-  addMoreCount: { fontSize: 10, fontWeight: '600', color: gray[400] },
-  limit: { fontSize: 11, color: gray[500], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, textAlign: 'center' },
+  addMoreText: { fontSize: 14, fontWeight: '600', color: gray[600] },
+  addMoreCount: { fontSize: 11.5, fontWeight: '600', color: gray[400] },
+  limit: { fontSize: 12.5, color: gray[500], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, textAlign: 'center' },
   saveBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: bf.ground },
-  status: { flex: 1, fontSize: 12, color: gray[500], backgroundColor: 'rgba(255,255,255,0.8)', borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
+  status: { flex: 1, fontSize: 14, color: gray[500], backgroundColor: 'rgba(255,255,255,0.8)', borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
   statusErr: { color: '#dc2626', backgroundColor: '#fef2f2', borderColor: '#fee2e2' },
   statusOk: { color: '#047857', backgroundColor: '#ecfdf5', borderColor: '#d1fae5' },
   saveBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: accent, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 10,
     shadowColor: accent, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 4,
   },
-  saveText: { fontSize: 14, fontWeight: '600', color: '#fff' },
+  saveText: { fontSize: 16, fontWeight: '600', color: '#fff' },
 });

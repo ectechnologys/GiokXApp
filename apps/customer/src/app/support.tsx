@@ -85,5 +85,5 @@ export default function Support() {
 
 const styles = StyleSheet.create({
   pending: { paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#fffbeb', borderBottomWidth: 1, borderBottomColor: '#fef3c7' },
-  pendingText: { fontSize: 12, color: '#92400e' },
+  pendingText: { fontSize: 14, color: '#92400e' },
 });

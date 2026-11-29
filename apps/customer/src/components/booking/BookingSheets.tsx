@@ -45,8 +45,8 @@ function Waiting({ onCancel }: { onCancel: () => void }) {
   return (
     <View style={{ gap: 8, alignItems: 'center', paddingVertical: 6 }}>
       <ActivityIndicator color={accent} />
-      <Text style={{ color: gray[700], textAlign: 'center', fontSize: 13 }}>{t('Confirming your payment…')}</Text>
-      <Pressable onPress={onCancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 13 }}>{t('I cancelled the payment')}</Text></Pressable>
+      <Text style={{ color: gray[700], textAlign: 'center', fontSize: 14.5 }}>{t('Confirming your payment…')}</Text>
+      <Pressable onPress={onCancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
     </View>
   );
 }
@@ -212,30 +212,30 @@ const st = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 384, maxHeight: '85%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: gray[100] },
-  title: { fontSize: 14, fontWeight: '700', color: gray[900] },
+  title: { fontSize: 16, fontWeight: '700', color: gray[900] },
   body: { paddingHorizontal: 20, paddingVertical: 16, gap: 14 },
   summary: { borderRadius: 12, backgroundColor: gray[50], paddingHorizontal: 14, paddingVertical: 12 },
   sumTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  sumName: { flex: 1, fontSize: 14, fontWeight: '600', color: gray[900] },
-  sumId: { fontSize: 10, fontFamily: 'monospace', color: gray[400] },
-  sumDate: { fontSize: 12, color: gray[500], marginTop: 2 },
+  sumName: { flex: 1, fontSize: 16, fontWeight: '600', color: gray[900] },
+  sumId: { fontSize: 11.5, fontFamily: 'monospace', color: gray[400] },
+  sumDate: { fontSize: 14, color: gray[500], marginTop: 2 },
   sumDue: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: gray[200] },
-  sumDueLabel: { fontSize: 14, color: gray[500] },
-  sumDueAmt: { fontSize: 14, fontFamily: 'monospace', fontWeight: '700', color: gray[900] },
+  sumDueLabel: { fontSize: 16, color: gray[500] },
+  sumDueAmt: { fontSize: 16, fontFamily: 'monospace', fontWeight: '700', color: gray[900] },
   err: { borderRadius: 8, backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 8 },
-  errText: { fontSize: 12, color: '#dc2626' },
+  errText: { fontSize: 14, color: '#dc2626' },
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 11, backgroundColor: accent },
-  btnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
-  foot: { fontSize: 11, color: gray[400], textAlign: 'center', marginTop: -4 },
+  btnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  foot: { fontSize: 12.5, color: gray[400], textAlign: 'center', marginTop: -4 },
   list: { paddingHorizontal: 20, paddingVertical: 16, gap: 8 },
-  sub: { fontSize: 12, color: gray[500], marginBottom: 4 },
-  empty: { paddingVertical: 24, textAlign: 'center', fontSize: 14, color: gray[400] },
+  sub: { fontSize: 14, color: gray[500], marginBottom: 4 },
+  empty: { paddingVertical: 24, textAlign: 'center', fontSize: 16, color: gray[400] },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff' },
   box: { width: 16, height: 16, borderRadius: 4, borderWidth: 1, borderColor: '#d1d5db', alignItems: 'center', justifyContent: 'center' },
-  rowName: { fontSize: 14, fontWeight: '500', color: gray[800] },
-  rowDesc: { fontSize: 12, color: gray[400], lineHeight: 16, marginTop: 1 },
-  rowPrice: { fontSize: 14, fontWeight: '600', color: accentDeep },
+  rowName: { fontSize: 16, fontWeight: '500', color: gray[800] },
+  rowDesc: { fontSize: 14, color: gray[400], lineHeight: 18, marginTop: 1 },
+  rowPrice: { fontSize: 16, fontWeight: '600', color: accentDeep },
   footer: { paddingHorizontal: 20, paddingVertical: 16, borderTopWidth: 1, borderTopColor: gray[100], gap: 10 },
   noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  note: { flex: 1, fontSize: 12, color: gray[500] },
+  note: { flex: 1, fontSize: 14, color: gray[500] },
 });

@@ -46,5 +46,5 @@ export function MembershipExpiryBar() {
 
 const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(0,0,0,0.1)' },
-  text: { flex: 1, fontSize: 13, fontWeight: '500' },
+  text: { flex: 1, fontSize: 14.5, fontWeight: '500' },
 });

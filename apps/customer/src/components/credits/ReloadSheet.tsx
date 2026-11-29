@@ -104,8 +104,8 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
             {pay.waiting ? (
               <View style={{ alignItems: 'center', gap: 10, paddingVertical: 20 }}>
                 <ActivityIndicator color={AMBER} />
-                <Text style={{ color: gray[600], fontSize: 13 }}>{t('Confirming your {points} reload…', { points: pointsName })}</Text>
-                <Pressable onPress={pay.cancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 13 }}>{t('I cancelled the payment')}</Text></Pressable>
+                <Text style={{ color: gray[600], fontSize: 14.5 }}>{t('Confirming your {points} reload…', { points: pointsName })}</Text>
+                <Pressable onPress={pay.cancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
               </View>
             ) : (
               <>
@@ -221,14 +221,14 @@ const styles = StyleSheet.create({
     width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(245,192,90,0.14)', borderWidth: 1, borderColor: 'rgba(245,192,90,0.3)',
   },
-  title: { fontSize: 16, lineHeight: 20, fontWeight: '700', letterSpacing: -0.4, color: '#fff' },
-  subline: { fontSize: 11, lineHeight: 16, marginTop: 2, color: 'rgba(255,255,255,0.55)' },
+  title: { fontSize: 18, lineHeight: 22, fontWeight: '700', letterSpacing: -0.4, color: '#fff' },
+  subline: { fontSize: 12.5, lineHeight: 18, marginTop: 2, color: 'rgba(255,255,255,0.55)' },
   balStrip: {
     marginTop: 16, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', borderRadius: 12,
     paddingHorizontal: 14, paddingVertical: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)',
   },
-  balLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: 'rgba(245,210,126,0.9)' },
-  balValue: { fontSize: 14, fontWeight: '900', color: '#fff' },
+  balLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 1.4, color: 'rgba(245,210,126,0.9)' },
+  balValue: { fontSize: 16, fontWeight: '900', color: '#fff' },
   body: { padding: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
   tier: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#fff' },
@@ -238,30 +238,30 @@ const styles = StyleSheet.create({
     shadowColor: AMBER, shadowOpacity: 0.12, shadowRadius: 15, shadowOffset: { width: 0, height: 10 }, elevation: 3,
   },
   check: { position: 'absolute', top: 10, right: 10 },
-  tierKicker: { fontSize: 9.5, fontWeight: '700', letterSpacing: 1.14, color: gray[400], paddingRight: 18 },
-  tierAmt: { fontSize: 20, lineHeight: 25, fontWeight: '900', letterSpacing: -0.5, color: gray[900] },
+  tierKicker: { fontSize: 11, fontWeight: '700', letterSpacing: 1.14, color: gray[400], paddingRight: 18 },
+  tierAmt: { fontSize: 24, lineHeight: 27, fontWeight: '900', letterSpacing: -0.5, color: gray[900] },
   bonus: { marginTop: 6, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  bonusText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.5, color: '#78350f' },
-  tierPay: { marginTop: 6, fontSize: 11, fontWeight: '600', color: gray[400] },
+  bonusText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, color: '#78350f' },
+  tierPay: { marginTop: 6, fontSize: 12.5, fontWeight: '600', color: gray[400] },
   orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
   orLine: { flex: 1, height: 1, backgroundColor: gray[100] },
-  orLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, color: gray[400], flexShrink: 1, textAlign: 'center' },
-  rm: { position: 'absolute', left: 14, top: 0, bottom: 0, textAlignVertical: 'center', lineHeight: 42, fontSize: 12, fontWeight: '700', color: gray[400], zIndex: 1 },
-  input: { borderRadius: 12, paddingLeft: 40, paddingRight: 14, height: 42, paddingVertical: 0, fontSize: 14, fontWeight: '600', color: gray[900] },
-  minErr: { fontSize: 11, color: '#dc2626', marginTop: 4 },
+  orLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.5, color: gray[400], flexShrink: 1, textAlign: 'center' },
+  rm: { position: 'absolute', left: 14, top: 0, bottom: 0, textAlignVertical: 'center', lineHeight: 42, fontSize: 14, fontWeight: '700', color: gray[400], zIndex: 1 },
+  input: { borderRadius: 12, paddingLeft: 40, paddingRight: 14, height: 42, paddingVertical: 0, fontSize: 16, fontWeight: '600', color: gray[900] },
+  minErr: { fontSize: 12.5, color: '#dc2626', marginTop: 4 },
   sum: { borderRadius: 16, backgroundColor: 'rgba(249,250,251,0.8)', borderWidth: 1, borderColor: gray[100], paddingHorizontal: 16, paddingVertical: 12, marginBottom: 16 },
   sumRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sumKey: { fontSize: 12, color: gray[500] },
-  sumVal: { fontSize: 12, fontWeight: '700', color: gray[900] },
+  sumKey: { fontSize: 14, color: gray[500] },
+  sumVal: { fontSize: 14, fontWeight: '700', color: gray[900] },
   dashed: { marginVertical: 10, height: 1, overflow: 'hidden' },
   dashedInner: { height: 2, borderWidth: 1, borderStyle: 'dashed', borderColor: gray[200] },
-  receive: { fontSize: 14, fontWeight: '900', color: AMBER_600 },
-  err: { fontSize: 12, color: '#dc2626', backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fee2e2', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 },
+  receive: { fontSize: 16, fontWeight: '900', color: AMBER_600 },
+  err: { fontSize: 14, color: '#dc2626', backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fee2e2', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 },
   payWrap: {
     borderRadius: 16,
     shadowColor: '#e6c66a', shadowOpacity: 0.65, shadowRadius: 12, shadowOffset: { width: 0, height: 10 }, elevation: 6,
   },
   pay: { borderRadius: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
-  payText: { fontSize: 14, fontWeight: '700', color: '#1c1917' },
-  note: { fontSize: 10.5, color: gray[400], textAlign: 'center', marginTop: 10 },
+  payText: { fontSize: 16, fontWeight: '700', color: '#1c1917' },
+  note: { fontSize: 12, color: gray[400], textAlign: 'center', marginTop: 10 },
 });

@@ -58,7 +58,7 @@ export function Notice({ tone, children }: { tone: 'error' | 'warn' | 'ok'; chil
   }[tone];
   return (
     <View style={[styles.notice, { backgroundColor: p.bg, borderColor: p.ring }]}>
-      <Text style={{ color: p.fg, fontSize: 14, lineHeight: 20, fontWeight: '500' }}>{children}</Text>
+      <Text style={{ color: p.fg, fontSize: 16, lineHeight: 22, fontWeight: '500' }}>{children}</Text>
     </View>
   );
 }
@@ -68,11 +68,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', gap: 8, borderRadius: 12, paddingVertical: 15, alignItems: 'center', justifyContent: 'center', marginTop: 4,
     shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3,
   },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  btnText: { color: '#fff', fontSize: 18, fontWeight: '700' },
   btn2: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff' },
-  btn2Text: { fontSize: 15, fontWeight: '600' },
-  label: { fontSize: 13, fontWeight: '600', color: gray[600] },
-  input: { borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 13, fontSize: 16, color: gray[900] },
-  hint: { fontSize: 11, color: gray[400] },
+  btn2Text: { fontSize: 16.5, fontWeight: '600' },
+  label: { fontSize: 14.5, fontWeight: '600', color: gray[600] },
+  input: { borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 13, fontSize: 18, color: gray[900] },
+  hint: { fontSize: 12.5, color: gray[400] },
   notice: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10 },
 });

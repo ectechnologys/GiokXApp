@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   input: {
     flex: 1, minWidth: 0, borderRadius: 20, backgroundColor: cw.field, color: cw.text,
-    paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, fontSize: 14.5, lineHeight: 19.6, minHeight: 40, maxHeight: 96,
+    paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, fontSize: 16, lineHeight: 21.6, minHeight: 40, maxHeight: 96,
   },
   send: { width: 40, height: 40, borderRadius: 20, marginLeft: 4, marginBottom: 1, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
   pop: {
@@ -106,5 +106,5 @@ const styles = StyleSheet.create({
     paddingVertical: 4, boxShadow: '0 8px 28px rgba(15,23,42,0.14)',
   },
   popItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
-  popText: { fontSize: 14.5, color: cw.text },
+  popText: { fontSize: 16, color: cw.text },
 });

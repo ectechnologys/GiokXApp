@@ -4,7 +4,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { CalendarDays, Camera, CheckCircle2, Clock, Download, ExternalLink, MapPin, MessageCircle, Plus, Star, Users, X, Zap } from 'lucide-react-native';
+import { CalendarDays, CalendarPlus, Camera, CheckCircle2, Clock, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import type { CustomerBooking } from '@/lib/api';
 import { deleteBookingPhoto, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, t } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
+import { addBookingReminder, isUpcoming } from '@/lib/reminder';
 import { accent, accentDeep, accentSoft, badgeColors, gray } from '@/lib/theme';
 
 const MAX_PHOTOS = 5;
@@ -40,12 +41,11 @@ const refresh = () => Promise.all([
   queryClient.invalidateQueries({ queryKey: ['coins'] }),
 ]);
 
-export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted, chatOn, onCancel, cancelling, review, googleUrl, googleThreshold, tenantName }: {
+export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted, onCancel, cancelling, review, googleUrl, googleThreshold, tenantName }: {
   b: CustomerBooking;
   token: string;
   timeFormat: '12h' | '24h';
   muted?: boolean;
-  chatOn?: boolean;
   onCancel?: (b: CustomerBooking) => void;
   cancelling?: boolean;
   review?: MyReview;
@@ -186,17 +186,14 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
             </Pressable>
           )}
         </View>
-        <View style={styles.idRight}>
+        <View style={styles.idCol}>
+          <View style={styles.idRight}>
           {(b.assignees?.length ?? 0) > 0 && (
             <Pressable onPress={() => setCrewOpen(true)} hitSlop={8} style={{ padding: 4 }} accessibilityLabel={t('View assigned crew')}>
               <Users size={14} color={gray[400]} strokeWidth={2.25} />
             </Pressable>
           )}
-          {chatOn && b.chat_open && (
-            <Pressable onPress={() => router.push({ pathname: '/booking/[id]/chat', params: { id: b.id } })} style={styles.chatBtn}>
-              <MessageCircle size={14} color={gray[500]} strokeWidth={2.5} /><Text style={styles.chatText}>{t('Chat')}</Text>
-            </Pressable>
-          )}
+          {/* No Chat button here: the Chats tab has every booking chat (web, 2026-11-29). */}
           {paid && (
             <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: b.id } })} hitSlop={8} style={{ padding: 4 }}
               accessibilityLabel={t('Download invoice')}>
@@ -204,6 +201,15 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
             </Pressable>
           )}
           <Text style={styles.bkId}>{formatBookingId(b.id)}</Text>
+          </View>
+          {/* Upcoming: the phone's calendar, with reminders. Under the booking number. */}
+          {isUpcoming(b) && (
+            <Pressable onPress={() => addBookingReminder(b, formatBookingId(b.id)).catch(e => Alert.alert(t('Add reminder'), (e as Error).message))}
+              hitSlop={6} style={styles.reminder} accessibilityLabel={t('Add to calendar reminder')}>
+              <CalendarPlus size={12} color={accentDeep} strokeWidth={2.5} />
+              <Text style={styles.reminderText}>{t('Add reminder')}</Text>
+            </Pressable>
+          )}
         </View>
       </View>
 
@@ -365,30 +371,31 @@ const styles = StyleSheet.create({
   rowDim: { backgroundColor: gray[50], borderColor: gray[200], opacity: 0.7 },
   top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   name: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
-  nameText: { fontSize: 14, fontWeight: '500', color: gray[800], flexShrink: 1 },
+  nameText: { fontSize: 16, fontWeight: '500', color: gray[800], flexShrink: 1 },
   badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0, maxWidth: '60%' },
   meta: { flexDirection: 'row', gap: 12 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaText: { fontSize: 12, color: gray[500] },
+  metaText: { fontSize: 14, color: gray[500] },
   addr: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
-  addrText: { fontSize: 11, color: gray[500], flex: 1 },
+  addrText: { fontSize: 12.5, color: gray[500], flex: 1 },
   idRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   addons: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 },
   addonPill: { backgroundColor: accentSoft, borderWidth: 1, borderColor: accentDeep, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  addonText: { fontSize: 10, fontWeight: '600', color: accentDeep },
+  addonText: { fontSize: 11.5, fontWeight: '600', color: accentDeep },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: accent, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
-  addBtnText: { fontSize: 11, fontWeight: '600', color: '#fff' },
+  addBtnText: { fontSize: 12.5, fontWeight: '600', color: '#fff' },
   idRight: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
-  chatBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: accent, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
-  chatText: { fontSize: 11, fontWeight: '600', color: gray[500] },
-  bkId: { fontSize: 10, color: gray[400], fontFamily: 'monospace' },
+  idCol: { alignItems: 'flex-end', gap: 4, flexShrink: 0 },
+  reminder: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  reminderText: { fontSize: 11.5, fontWeight: '600', color: accentDeep },
+  bkId: { fontSize: 11.5, color: gray[400], fontFamily: 'monospace' },
   due: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, marginTop: 4, borderTopWidth: 1, borderTopColor: gray[100] },
-  dueLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, color: '#ea580c' },
+  dueLabel: { fontSize: 12.5, fontWeight: '700', letterSpacing: 0.6, color: '#ea580c' },
   dueRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dueAmt: { fontSize: 14, fontWeight: '700', color: '#c2410c', fontFamily: 'monospace' },
+  dueAmt: { fontSize: 16, fontWeight: '700', color: '#c2410c', fontFamily: 'monospace' },
   payBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: accent, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
-  payText: { fontSize: 12, fontWeight: '700', color: '#fff' },
-  small: { fontSize: 11, color: gray[500] },
+  payText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  small: { fontSize: 12.5, color: gray[500] },
   divided: { paddingTop: 6, marginTop: 4, borderTopWidth: 1, borderTopColor: gray[100] },
   photoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1, minWidth: 0 },
@@ -398,19 +405,19 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   photoActions: { alignItems: 'flex-end', gap: 6, flexShrink: 0 },
-  maxText: { fontSize: 11, color: gray[400], fontWeight: '500' },
+  maxText: { fontSize: 12.5, color: gray[400], fontWeight: '500' },
   ghostBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: gray[200], borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
-  ghostText: { fontSize: 11, fontWeight: '600', color: gray[500] },
+  ghostText: { fontSize: 12.5, fontWeight: '600', color: gray[500] },
   stamp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stampLabel: { fontSize: 11, fontWeight: '600', color: gray[600] },
-  stampText: { fontSize: 11, color: gray[500] },
+  stampLabel: { fontSize: 12.5, fontWeight: '600', color: gray[600] },
+  stampText: { fontSize: 12.5, color: gray[500] },
   revRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  revInput: { borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 12, minHeight: 52, textAlignVertical: 'top', color: gray[900] },
+  revInput: { borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, minHeight: 52, textAlignVertical: 'top', color: gray[900] },
   google: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: accentSoft, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  googleText: { fontSize: 12, fontWeight: '700', color: accentDeep },
+  googleText: { fontSize: 14, fontWeight: '700', color: accentDeep },
   reply: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: gray[200] },
-  replyHead: { fontSize: 10, fontWeight: '600', color: gray[500], marginBottom: 2 },
-  replyText: { fontSize: 12, color: gray[600], lineHeight: 18 },
+  replyHead: { fontSize: 11.5, fontWeight: '600', color: gray[500], marginBottom: 2 },
+  replyText: { fontSize: 14, color: gray[600], lineHeight: 20 },
   waitWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', padding: 32 },
   waitCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, gap: 12, alignItems: 'center', alignSelf: 'stretch' },
   viewer: { flex: 1, backgroundColor: '#000' },

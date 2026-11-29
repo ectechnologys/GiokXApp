@@ -38,6 +38,6 @@ export function PayChoice({ card, pick, onPick }: { card: SavedCard | null; pick
 
 const st = StyleSheet.create({
   box: { marginTop: 16, gap: 6, backgroundColor: bf.paper, borderWidth: 1, borderColor: bf.line, borderRadius: 14, padding: 14 },
-  h: { fontSize: 13, fontWeight: '700', color: gray[900], marginBottom: 4 },
-  note: { fontSize: 12, color: gray[500], marginTop: 4, lineHeight: 17 },
+  h: { fontSize: 14.5, fontWeight: '700', color: gray[900], marginBottom: 4 },
+  note: { fontSize: 14, color: gray[500], marginTop: 4, lineHeight: 19 },
 });

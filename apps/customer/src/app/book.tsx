@@ -859,14 +859,14 @@ const styles = StyleSheet.create({
     shadowColor: '#14140f', shadowOpacity: 0.03, shadowRadius: 2, shadowOffset: { width: 0, height: 1 },
   },
   formErr: { marginTop: 16, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fee2e2', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  formErrText: { fontSize: 12, color: '#dc2626', lineHeight: 16 },
+  formErrText: { fontSize: 14, color: '#dc2626', lineHeight: 18 },
   nav: {
     position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12,
     paddingTop: 10, paddingHorizontal: 12, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: line2,
   },
   back: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 8 },
-  backText: { fontSize: 13, fontWeight: '500', color: bf.muted },
+  backText: { fontSize: 14.5, fontWeight: '500', color: bf.muted },
   cont: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bf.ink, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10 },
   contAccent: { backgroundColor: accent, shadowColor: accent, shadowOpacity: 0.6, shadowRadius: 10, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
-  contText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  contText: { color: '#fff', fontSize: 14.5, fontWeight: '600' },
 });

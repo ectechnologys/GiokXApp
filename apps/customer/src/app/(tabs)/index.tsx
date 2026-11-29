@@ -49,7 +49,7 @@ export default function Appointments() {
 
   const row = (b: (typeof all)[number], opts: { muted?: boolean; cancellable?: boolean }) => (
     <View key={b.id} onLayout={e => { rowY.current[b.id] = e.nativeEvent.layout.y; }}>
-      <BookingRow b={b} token={token} timeFormat={timeFormat} muted={opts.muted} chatOn={settings?.chatEnabled !== false}
+      <BookingRow b={b} token={token} timeFormat={timeFormat} muted={opts.muted}
         onCancel={opts.cancellable && canCancel(b) ? cancel.confirm : undefined} cancelling={cancel.busyId === b.id}
         review={reviewBy[b.id]} googleUrl={settings?.reviews?.googleUrl} googleThreshold={settings?.reviews?.googleThreshold} tenantName={tenant.name} />
     </View>
@@ -125,15 +125,15 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingTop: 24, paddingBottom: 32, gap: 20 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   icon: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
-  h2: { fontSize: 14, fontWeight: '700', color: gray[900], letterSpacing: -0.2 },
-  count: { fontSize: 11, color: gray[400], fontWeight: '500' },
-  empty: { fontSize: 12, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center', marginTop: 16 },
+  h2: { fontSize: 16, fontWeight: '700', color: gray[900], letterSpacing: -0.2 },
+  count: { fontSize: 12.5, color: gray[400], fontWeight: '500' },
+  empty: { fontSize: 14, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center', marginTop: 16 },
   groupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  group: { fontSize: 10, fontWeight: '700', letterSpacing: 0.8, color: gray[400] },
+  group: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, color: gray[400] },
   sort: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sortText: { fontSize: 10, fontWeight: '600', color: gray[500] },
+  sortText: { fontSize: 11.5, fontWeight: '600', color: gray[500] },
   nudge: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: accentTint, borderWidth: 1, borderColor: accentSoft },
   nudgeIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
-  nudgeTitle: { fontSize: 14, fontWeight: '700', color: accentDeep },
-  nudgeSub: { fontSize: 12, color: gray[500] },
+  nudgeTitle: { fontSize: 16, fontWeight: '700', color: accentDeep },
+  nudgeSub: { fontSize: 14, color: gray[500] },
 });

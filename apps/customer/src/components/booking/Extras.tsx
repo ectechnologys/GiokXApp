@@ -175,11 +175,11 @@ export function PayBalance({ b, token }: { b: CustomerBooking; token: string }) 
 
   return (
     <Card title="Amount due">
-      <Text style={{ color: '#c2410c', fontSize: 24, fontWeight: '800' }}>{money(b.outstanding_amount)}</Text>
+      <Text style={{ color: '#c2410c', fontSize: 30, fontWeight: '800' }}>{money(b.outstanding_amount)}</Text>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {pay.waiting ? <Waiting onCancel={pay.cancel} /> : <PrimaryButton label="Pay now" busy={busy} onPress={go} />}
       {pay.dialog}
-      <Text style={{ color: c.muted, fontSize: 12 }}>Paid securely with HitPay.</Text>
+      <Text style={{ color: c.muted, fontSize: 14 }}>Paid securely with HitPay.</Text>
     </Card>
   );
 }
@@ -234,7 +234,7 @@ export function AddExtras({ b, token, startOpen, onDone }: { b: CustomerBooking;
       <>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
         <Pressable onPress={() => setOpen(true)} style={[styles.outline, { borderColor: accent }]}>
-          <Text style={{ color: accent, fontWeight: '700', fontSize: 16 }}>+ Add extras</Text>
+          <Text style={{ color: accent, fontWeight: '700', fontSize: 18 }}>+ Add extras</Text>
         </Pressable>
       </>
     );
@@ -250,10 +250,10 @@ export function AddExtras({ b, token, startOpen, onDone }: { b: CustomerBooking;
         const shown = rowPrice(a);
         return (
           <Pressable key={a.id} onPress={() => setPicked(p => (on ? p.filter(x => x !== a.id) : [...p, a.id]))} style={styles.addonRow}>
-            <Text style={{ fontSize: 18, color: on ? accent : c.muted }}>{on ? '☑' : '☐'}</Text>
+            <Text style={{ fontSize: 20, color: on ? accent : c.muted }}>{on ? '☑' : '☐'}</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.text, fontWeight: '600' }}>{a.name}</Text>
-              {a.description ? <Text style={{ color: c.muted, fontSize: 13 }} numberOfLines={2}>{a.description}</Text> : null}
+              {a.description ? <Text style={{ color: c.muted, fontSize: 14.5 }} numberOfLines={2}>{a.description}</Text> : null}
             </View>
             <Text style={{ color: c.text, fontWeight: '600' }}>{money(shown)}</Text>
           </Pressable>
@@ -264,10 +264,10 @@ export function AddExtras({ b, token, startOpen, onDone }: { b: CustomerBooking;
         <>
           {picked.length > 0 && <Text style={{ color: c.text, fontWeight: '700' }}>Extras total: {money(total)}</Text>}
           {picked.length > 0 && byCard && (
-            <Text style={{ color: c.muted, fontSize: 12 }}>{t('Charged to your saved card with this booking after the job.')}</Text>
+            <Text style={{ color: c.muted, fontSize: 14 }}>{t('Charged to your saved card with this booking after the job.')}</Text>
           )}
           {picked.length > 0 && addOnly && !byCard && (
-            <Text style={{ color: c.muted, fontSize: 12 }}>{t('Added to this booking — pay it together with the booking.')}</Text>
+            <Text style={{ color: c.muted, fontSize: 14 }}>{t('Added to this booking — pay it together with the booking.')}</Text>
           )}
           {pay.card && payNow && picked.length > 0 && (
             <PayMethodChoice card={pay.card} useCard={pay.useCard} onChange={pay.setUseCard} />
@@ -325,7 +325,7 @@ export function Photos({ b, token }: { b: CustomerBooking; token: string }) {
 
   return (
     <Card title="Photos">
-      <Text style={{ color: c.muted, fontSize: 13 }}>Share photos of the areas to clean. The team sees them on their job card.</Text>
+      <Text style={{ color: c.muted, fontSize: 14.5 }}>Share photos of the areas to clean. The team sees them on their job card.</Text>
       <View style={styles.grid}>
         {photos.map(u => (
           <Pressable key={u} onPress={() => setView(u)}>
@@ -406,7 +406,7 @@ export function Review({ b, token, googleUrl, googleThreshold }: { b: CustomerBo
   if (mine) {
     return (
       <Card title="Your review">
-        <Text style={{ fontSize: 22, color: '#f5a623' }}>{'★'.repeat(mine.rating)}<Text style={{ color: c.border }}>{'★'.repeat(5 - mine.rating)}</Text></Text>
+        <Text style={{ fontSize: 24, color: '#f5a623' }}>{'★'.repeat(mine.rating)}<Text style={{ color: c.border }}>{'★'.repeat(5 - mine.rating)}</Text></Text>
         {mine.review_text ? <Text style={{ color: c.text }}>{mine.review_text}</Text> : null}
         {mine.reply_text ? <Text style={{ color: c.muted }}>{`Reply from ${tenant.name}: ${mine.reply_text}`}</Text> : null}
         {googleUrl && mine.rating >= googleThreshold ? (
@@ -435,7 +435,7 @@ export function Review({ b, token, googleUrl, googleThreshold }: { b: CustomerBo
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {[1, 2, 3, 4, 5].map(n => (
           <Pressable key={n} onPress={() => setRating(n)} hitSlop={6}>
-            <Text style={{ fontSize: 34, color: n <= rating ? '#f5a623' : c.border }}>★</Text>
+            <Text style={{ fontSize: 37, color: n <= rating ? '#f5a623' : c.border }}>★</Text>
           </Pressable>
         ))}
       </View>
@@ -453,7 +453,7 @@ export function Review({ b, token, googleUrl, googleThreshold }: { b: CustomerBo
 
 const styles = StyleSheet.create({
   card: { borderRadius: 14, padding: 16, gap: 8 },
-  cardTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8 },
+  cardTitle: { fontSize: 14, fontWeight: '700', letterSpacing: 0.8 },
   outline: { borderWidth: 1, borderRadius: 12, paddingVertical: 13, alignItems: 'center', backgroundColor: '#fff' },
   flex1: { flex: 1 },
   addonRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
@@ -462,5 +462,5 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   viewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', paddingTop: 40 },
   viewerBtn: { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  input: { borderWidth: 1, borderRadius: 12, padding: 12, minHeight: 80, textAlignVertical: 'top', fontSize: 16 },
+  input: { borderWidth: 1, borderRadius: 12, padding: 12, minHeight: 80, textAlignVertical: 'top', fontSize: 18 },
 });

@@ -134,7 +134,7 @@ export default function SignIn() {
               <Text style={styles.label}>Phone number</Text>
               <View style={styles.phoneRow}>
                 <View style={styles.cc}>
-                  <Text style={{ fontSize: 16 }}>🇲🇾</Text>
+                  <Text style={{ fontSize: 18 }}>🇲🇾</Text>
                   <Text style={styles.ccText}>+60</Text>
                   <ChevronDown size={14} color="#9ca3af" />
                 </View>
@@ -221,21 +221,21 @@ const styles = StyleSheet.create({
   wordmark: { width: 170, height: 52, alignSelf: 'center' },
   card: { backgroundColor: '#fff', borderRadius: 24, padding: 26, gap: 6, borderWidth: 1, borderColor: '#f3f4f6',
     shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
-  label: { fontSize: 13, fontWeight: '600', color: '#4b5563', marginTop: 12 },
+  label: { fontSize: 14.5, fontWeight: '600', color: '#4b5563', marginTop: 12 },
   phoneRow: { flexDirection: 'row', borderWidth: 1.5, borderColor: '#3b82f6', borderRadius: 12, overflow: 'hidden', marginTop: 4 },
   cc: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, backgroundColor: '#eff6ff', borderRightWidth: 1, borderRightColor: '#bfdbfe' },
-  ccText: { fontSize: 15, fontWeight: '600', color: '#1f2937' },
-  phoneInput: { flex: 1, fontSize: 17, paddingHorizontal: 12, paddingVertical: 13, color: '#111827' },
-  hint: { fontSize: 11, color: '#6b7280', marginTop: 4 },
+  ccText: { fontSize: 16.5, fontWeight: '600', color: '#1f2937' },
+  phoneInput: { flex: 1, fontSize: 18.5, paddingHorizontal: 12, paddingVertical: 13, color: '#111827' },
+  hint: { fontSize: 12.5, color: '#6b7280', marginTop: 4 },
   webBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, paddingVertical: 14, marginTop: 14 },
-  webBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  terms: { fontSize: 12, color: '#6b7280', textAlign: 'center', marginTop: 10 },
-  footer: { fontSize: 12, color: '#6b7280', textAlign: 'center', marginTop: 12 },
-  brand: { fontSize: 17, fontWeight: '700', textAlign: 'center', marginBottom: 14, color: '#111827' },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
-  sub: { fontSize: 14, lineHeight: 20, color: '#6b7280' },
-  input: { borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#fff', color: '#111827', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, fontSize: 18, marginTop: 8 },
-  code: { fontSize: 24, letterSpacing: 10, textAlign: 'center', fontFamily: 'monospace' },
-  err: { fontSize: 14 },
+  webBtnText: { color: '#fff', fontSize: 18, fontWeight: '700' },
+  terms: { fontSize: 14, color: '#6b7280', textAlign: 'center', marginTop: 10 },
+  footer: { fontSize: 14, color: '#6b7280', textAlign: 'center', marginTop: 12 },
+  brand: { fontSize: 18.5, fontWeight: '700', textAlign: 'center', marginBottom: 14, color: '#111827' },
+  title: { fontSize: 24, fontWeight: '700', color: '#111827' },
+  sub: { fontSize: 16, lineHeight: 22, color: '#6b7280' },
+  input: { borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#fff', color: '#111827', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, fontSize: 20, marginTop: 8 },
+  code: { fontSize: 30, letterSpacing: 10, textAlign: 'center', fontFamily: 'monospace' },
+  err: { fontSize: 16 },
   link: { alignItems: 'center', paddingVertical: 8 },
 });

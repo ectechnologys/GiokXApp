@@ -102,6 +102,6 @@ export default function BookingChat() {
 const styles = StyleSheet.create({
   crew: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 },
   crewItem: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, flexShrink: 1 },
-  crewTag: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5, color: '#9ca3af' },
-  crewText: { fontSize: 11, color: '#6b7280', flexShrink: 1 },
+  crewTag: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.5, color: '#9ca3af' },
+  crewText: { fontSize: 12.5, color: '#6b7280', flexShrink: 1 },
 });

@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 6, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: cw.line },
   tab: { width: 38, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: cw.chip },
-  tabIcon: { fontSize: 18 },
+  tabIcon: { fontSize: 20 },
   cell: { flex: 1 / 8, height: 44, alignItems: 'center', justifyContent: 'center' },
-  emoji: { fontSize: 26 },
+  emoji: { fontSize: 29 },
 });

@@ -71,5 +71,5 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: gray[200], paddingTop: 10, paddingHorizontal: 12, gap: 4 },
   item: { flex: 1, alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6 },
   mark: { position: 'absolute', top: -10, left: 12, right: 12, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: accent },
-  label: { fontSize: 11 },
+  label: { fontSize: 12.5 },
 });

@@ -201,10 +201,10 @@ export function PayingStep({ busy, onCancel }: { busy: boolean; onCancel: () => 
   return (
     <View style={{ alignItems: 'center', gap: 14, paddingVertical: 40 }}>
       <ActivityIndicator size="large" color={accent} accessibilityLabel={t('Checking payment')} />
-      <Text style={[st.failRowT, { fontSize: 14, textAlign: 'center' }]}>{t('Waiting for your payment to go through…')}</Text>
-      <Text style={[st.failRowP, { fontSize: 12.5, textAlign: 'center' }]}>{t('This screen updates by itself.')}</Text>
+      <Text style={[st.failRowT, { fontSize: 16, textAlign: 'center' }]}>{t('Waiting for your payment to go through…')}</Text>
+      <Text style={[st.failRowP, { fontSize: 14, textAlign: 'center' }]}>{t('This screen updates by itself.')}</Text>
       <Pressable onPress={onCancel} disabled={busy} style={{ padding: 10 }}>
-        <Text style={{ color: bf.danger, fontWeight: '600', fontSize: 13 }}>{busy ? t('Checking…') : t('I cancelled the payment')}</Text>
+        <Text style={{ color: bf.danger, fontWeight: '600', fontSize: 14.5 }}>{busy ? t('Checking…') : t('I cancelled the payment')}</Text>
       </Pressable>
     </View>
   );
@@ -213,29 +213,29 @@ export function PayingStep({ busy, onCancel }: { busy: boolean; onCancel: () => 
 const st = StyleSheet.create({
   review: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 10, overflow: 'hidden' },
   reviewRow: { flexDirection: 'row', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: line2 },
-  reviewK: { width: 88, fontSize: 10.5, fontWeight: '700', letterSpacing: 1.89, textTransform: 'uppercase', color: bf.muted, paddingTop: 3 },
+  reviewK: { width: 88, fontSize: 12, fontWeight: '700', letterSpacing: 1.89, textTransform: 'uppercase', color: bf.muted, paddingTop: 3 },
   reviewV: { flex: 1, minWidth: 0, gap: 4 },
-  reviewVal: { fontSize: 13.5, color: bf.ink, fontWeight: '500', lineHeight: 19.5 },
-  reviewNote: { fontSize: 11.5, color: bf.muted, lineHeight: 17 },
+  reviewVal: { fontSize: 15, color: bf.ink, fontWeight: '500', lineHeight: 21.5 },
+  reviewNote: { fontSize: 13, color: bf.muted, lineHeight: 19 },
 
   done: { paddingVertical: 28, paddingHorizontal: 4, alignItems: 'center', gap: 18 },
   doneMark: { width: 56, height: 56, borderRadius: 28, backgroundColor: bf.goodSoft, borderWidth: 1, borderColor: 'rgba(8,96,72,0.16)', alignItems: 'center', justifyContent: 'center' },
-  doneKicker: { fontSize: 10.5, fontWeight: '700', letterSpacing: 2.3, textTransform: 'uppercase', color: bf.good },
-  doneH2: { marginTop: 8, fontSize: 20, fontWeight: '600', letterSpacing: -0.4, lineHeight: 23, color: bf.ink, textAlign: 'center' },
-  doneP: { marginTop: 8, fontSize: 14, color: bf.ink3, lineHeight: 21.7, textAlign: 'center' },
+  doneKicker: { fontSize: 12, fontWeight: '700', letterSpacing: 2.3, textTransform: 'uppercase', color: bf.good },
+  doneH2: { marginTop: 8, fontSize: 24, fontWeight: '600', letterSpacing: -0.4, lineHeight: 25, color: bf.ink, textAlign: 'center' },
+  doneP: { marginTop: 8, fontSize: 16, color: bf.ink3, lineHeight: 23.7, textAlign: 'center' },
   ref: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 10, alignSelf: 'stretch' },
-  refK: { fontSize: 10.5, fontWeight: '700', letterSpacing: 2.3, textTransform: 'uppercase', color: bf.muted },
-  refVal: { flex: 1, fontFamily: mono, fontSize: 15, fontWeight: '600', color: bf.ink, letterSpacing: 0.3 },
+  refK: { fontSize: 12, fontWeight: '700', letterSpacing: 2.3, textTransform: 'uppercase', color: bf.muted },
+  refVal: { flex: 1, fontFamily: mono, fontSize: 16.5, fontWeight: '600', color: bf.ink, letterSpacing: 0.3 },
   copy: { paddingVertical: 6, paddingHorizontal: 12, borderWidth: 1, borderColor: bf.line, borderRadius: 6 },
-  copyText: { fontSize: 11.5, color: bf.ink3, fontWeight: '500' },
-  details: { fontSize: 12.5, color: bf.ink3, lineHeight: 20, textAlign: 'center' },
+  copyText: { fontSize: 13, color: bf.ink3, fontWeight: '500' },
+  details: { fontSize: 14, color: bf.ink3, lineHeight: 22, textAlign: 'center' },
   detailsB: { color: bf.ink, fontWeight: '600' },
-  detailsRef: { fontFamily: mono, fontSize: 11, color: bf.muted },
+  detailsRef: { fontFamily: mono, fontSize: 12.5, color: bf.muted },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 4 },
   act: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 8 },
   actPrimary: { backgroundColor: bf.ink },
   actSecondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line },
-  actText: { fontSize: 13, fontWeight: '600', color: bf.ink },
+  actText: { fontSize: 14.5, fontWeight: '600', color: bf.ink },
 
   failMark: { width: 80, height: 80, marginBottom: 16, alignItems: 'center', justifyContent: 'center' },
   failInner: { position: 'absolute', top: 8, left: 8, right: 8, bottom: 8, borderRadius: 32 },
@@ -243,18 +243,18 @@ const st = StyleSheet.create({
     width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 8,
   },
-  failLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 2.2, textTransform: 'uppercase' },
-  failH1: { fontSize: 30, fontWeight: '700', letterSpacing: -0.75, color: gray[900], marginTop: 8, textAlign: 'center' },
-  failP: { fontSize: 14, color: gray[500], marginTop: 8, textAlign: 'center', lineHeight: 20 },
+  failLabel: { fontSize: 12.5, fontWeight: '700', letterSpacing: 2.2, textTransform: 'uppercase' },
+  failH1: { fontSize: 36, fontWeight: '700', letterSpacing: -0.75, color: gray[900], marginTop: 8, textAlign: 'center' },
+  failP: { fontSize: 16, color: gray[500], marginTop: 8, textAlign: 'center', lineHeight: 22 },
   failCard: { marginTop: 24, alignSelf: 'stretch', borderRadius: 16, borderWidth: 1, borderColor: gray[100], backgroundColor: '#fff', padding: 20, gap: 10 },
   failRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  failRowT: { fontSize: 12, fontWeight: '600', color: gray[900] },
-  failRowP: { fontSize: 12, color: gray[500], marginTop: 2, lineHeight: 16 },
+  failRowT: { fontSize: 14, fontWeight: '600', color: gray[900] },
+  failRowP: { fontSize: 14, color: gray[500], marginTop: 2, lineHeight: 18 },
   failActions: { marginTop: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  failBack: { fontSize: 12, fontWeight: '600', color: gray[500] },
+  failBack: { fontSize: 14, fontWeight: '600', color: gray[500] },
   failTry: {
     backgroundColor: accent, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999,
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3,
   },
-  failTryText: { fontSize: 12, fontWeight: '600', color: '#fff' },
+  failTryText: { fontSize: 14, fontWeight: '600', color: '#fff' },
 });

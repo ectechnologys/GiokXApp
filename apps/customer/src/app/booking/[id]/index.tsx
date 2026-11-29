@@ -63,33 +63,33 @@ export default function BookingDetail() {
       {settings.data?.chatEnabled !== false && (b.chat_open || b.chat_active) && (
         <Pressable onPress={() => router.push({ pathname: '/booking/[id]/chat', params: { id: b.id } })}
           style={[styles.action, { backgroundColor: accent }]}>
-          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>💬 {b.chat_open ? 'Chat with the team' : 'View chat'}</Text>
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 18 }}>💬 {b.chat_open ? 'Chat with the team' : 'View chat'}</Text>
         </Pressable>
       )}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 
       <Section title="When">
         <Text style={[styles.big, { color: c.text }]}>{fmtDate(b.booking_date)}</Text>
-        <Text style={{ color: c.text, fontSize: 16 }}>
+        <Text style={{ color: c.text, fontSize: 18 }}>
           {fmtTime(b.start_time, timeFormat)}{b.end_time ? ` – ${fmtTime(b.end_time, timeFormat)}` : ''}
         </Text>
       </Section>
 
       <Section title="Where">
-        <Text style={{ color: c.text, fontSize: 16 }}>{[b.unit_number, b.address].filter(Boolean).join(', ')}</Text>
+        <Text style={{ color: c.text, fontSize: 18 }}>{[b.unit_number, b.address].filter(Boolean).join(', ')}</Text>
         {(b.postcode || b.city) && <Text style={{ color: c.muted }}>{[b.postcode, b.city].filter(Boolean).join(' ')}</Text>}
       </Section>
 
       {b.addons.length > 0 && (
         <Section title="Add-ons">
-          {b.addons.map((a, i) => <Text key={i} style={{ color: c.text, fontSize: 16 }}>• {a}</Text>)}
+          {b.addons.map((a, i) => <Text key={i} style={{ color: c.text, fontSize: 18 }}>• {a}</Text>)}
         </Section>
       )}
 
       <Section title="Your team">
         {b.assignees?.length ? b.assignees.map((a, i) => (
           <View key={i} style={styles.person}>
-            <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{a.nickname || a.name}</Text>
+            <Text style={{ color: c.text, fontSize: 18, fontWeight: '600' }}>{a.nickname || a.name}</Text>
             <Text style={{ color: c.muted }}>{[a.role, a.id && `ID ${a.id}`, a.vehicle].filter(Boolean).join(' · ')}</Text>
           </View>
         )) : <Text style={{ color: c.muted }}>Not assigned yet.</Text>}
@@ -109,7 +109,7 @@ export default function BookingDetail() {
       {canHaveInvoice(b) && (
         <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: b.id } })}
           style={[styles.action, { borderWidth: 1.5, borderColor: accent }]}>
-          <Text style={{ color: accent, fontWeight: '700', fontSize: 16 }}>View invoice</Text>
+          <Text style={{ color: accent, fontWeight: '700', fontSize: 18 }}>View invoice</Text>
         </Pressable>
       )}
       {session && <AddExtras b={b} token={session.token} />}
@@ -121,7 +121,7 @@ export default function BookingDetail() {
       {canCancel && (
         <Pressable onPress={() => cancel.confirm(b)} disabled={cancelling}
           style={({ pressed }) => [styles.cancel, { opacity: cancelling ? 0.5 : pressed ? 0.7 : 1 }]}>
-          <Text style={{ color: '#c62828', fontWeight: '700', fontSize: 16 }}>{cancelling ? 'Cancelling…' : 'Cancel booking'}</Text>
+          <Text style={{ color: '#c62828', fontWeight: '700', fontSize: 18 }}>{cancelling ? 'Cancelling…' : 'Cancel booking'}</Text>
         </Pressable>
       )}
       <Pressable onPress={() => router.back()} style={{ alignItems: 'center', padding: 8 }}>
@@ -145,8 +145,8 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-      <Text style={{ color: c.text, fontSize: 16, fontWeight: bold ? '700' : '400' }}>{label}</Text>
-      <Text style={{ color: c.text, fontSize: 16, fontWeight: bold ? '700' : '400' }}>{value}</Text>
+      <Text style={{ color: c.text, fontSize: 18, fontWeight: bold ? '700' : '400' }}>{label}</Text>
+      <Text style={{ color: c.text, fontSize: 18, fontWeight: bold ? '700' : '400' }}>{value}</Text>
     </View>
   );
 }
@@ -154,10 +154,10 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: 20, gap: 14, paddingBottom: 48 },
-  h1: { fontSize: 24, fontWeight: '700', letterSpacing: -0.3 },
-  big: { fontSize: 18, fontWeight: '700' },
+  h1: { fontSize: 30, fontWeight: '700', letterSpacing: -0.3 },
+  big: { fontSize: 20, fontWeight: '700' },
   section: { borderRadius: 14, padding: 16, gap: 6 },
-  sectionTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, marginBottom: 2 },
+  sectionTitle: { fontSize: 14, fontWeight: '700', letterSpacing: 0.8, marginBottom: 2 },
   person: { gap: 1, marginBottom: 4 },
   action: { borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   cancel: { borderWidth: 1, borderColor: '#fecaca', backgroundColor: '#fff', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 6 },

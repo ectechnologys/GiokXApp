@@ -79,17 +79,17 @@ export function AddressSearchField({ label, required, value, onChangeText, onPic
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 11.5, fontWeight: '600', color: bf.ink2 },
+  label: { fontSize: 13, fontWeight: '600', color: bf.ink2 },
   req: { color: '#b6893f', fontWeight: '700' },
   inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 8, paddingHorizontal: 12 },
-  input: { flex: 1, paddingVertical: 9, fontSize: 13, color: bf.ink },
+  input: { flex: 1, paddingVertical: 9, fontSize: 14.5, color: bf.ink },
   list: {
     backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 10, overflow: 'hidden',
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4,
   },
   item: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
   itemLine: { borderTopWidth: 1, borderTopColor: gray[100] },
-  main: { fontSize: 13, fontWeight: '600', color: gray[900] },
-  secondary: { fontSize: 11.5, color: gray[500], marginTop: 1 },
-  powered: { fontSize: 10, color: gray[400], textAlign: 'right', paddingHorizontal: 10, paddingVertical: 4 },
+  main: { fontSize: 14.5, fontWeight: '600', color: gray[900] },
+  secondary: { fontSize: 13, color: gray[500], marginTop: 1 },
+  powered: { fontSize: 11.5, color: gray[400], textAlign: 'right', paddingHorizontal: 10, paddingVertical: 4 },
 });
