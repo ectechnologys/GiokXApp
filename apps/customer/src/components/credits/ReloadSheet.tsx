@@ -189,7 +189,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
 
                 <Pressable onPress={go} disabled={!canPay} style={({ pressed }) => [styles.payWrap, { opacity: !canPay ? 0.4 : pressed ? 0.9 : 1 }]}>
                   <LinearGradient colors={['#e6c66a', '#b18b2e']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.pay}>
-                    {busy ? (
+                    {busy && !pay.dialog ? (
                       <><ActivityIndicator size="small" color="#1c1917" /><Text style={styles.payText}>{pay.useCard ? t('Charging…') : t('Redirecting to payment…')}</Text></>
                     ) : amount > 0 ? (
                       <><Zap size={16} color="#1c1917" strokeWidth={2.5} /><Text style={styles.payText}>{t('Pay')} {fmtRm(amount)}</Text></>

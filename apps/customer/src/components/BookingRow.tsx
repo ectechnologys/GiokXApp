@@ -6,11 +6,13 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { CalendarDays, Camera, CheckCircle2, Clock, Download, ExternalLink, MapPin, MessageCircle, Plus, Star, Users, X, Zap } from 'lucide-react-native';
 import { memo, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CrewModal } from '@/components/booking/Crew';
-import { AddExtras, VanPills, usePayment } from '@/components/booking/Extras';
+import { AddonPickerSheet, BookingPaySheet } from '@/components/booking/BookingSheets';
+import { VanPills, usePayment } from '@/components/booking/Extras';
+import { CARD_MIN } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
 import { deleteBookingPhoto, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
@@ -64,6 +66,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   const [paying, setPaying] = useState(false);
   const [payMsg, setPayMsg] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -75,7 +78,10 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   const [revErr, setRevErr] = useState<string | null>(null);
 
   const doPay = async () => {
-    setPaying(true); setPayMsg(null);
+    setPayMsg(null);
+    // With a saved card: the web "Pay for booking" sheet (card or another way).
+    if (pay.card && b.outstanding_amount >= CARD_MIN) { setPayOpen(true); return; }
+    setPaying(true);
     try {
       const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard), b.outstanding_amount);
       if (out === 'cancelled') return;
@@ -326,15 +332,9 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
 
       <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)} />
 
-      {/* Add-ons sheet */}
-      <Modal visible={addOpen} animationType="slide" transparent onRequestClose={() => setAddOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setAddOpen(false)} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-          <ScrollView contentContainerStyle={{ gap: 12 }}>
-            <AddExtras b={b} token={token} startOpen onDone={() => setAddOpen(false)} />
-          </ScrollView>
-        </View>
-      </Modal>
+      {/* Add add-ons / Pay for booking — centred, like the web */}
+      {addOpen && <AddonPickerSheet b={b} token={token} onClose={() => setAddOpen(false)} onResult={setPayMsg} />}
+      {payOpen && <BookingPaySheet b={b} token={token} onClose={() => setPayOpen(false)} onResult={setPayMsg} />}
 
       {pay.dialog}
 
@@ -411,8 +411,6 @@ const styles = StyleSheet.create({
   reply: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: gray[200] },
   replyHead: { fontSize: 10, fontWeight: '600', color: gray[500], marginBottom: 2 },
   replyText: { fontSize: 12, color: gray[600], lineHeight: 18 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, maxHeight: '80%' },
   waitWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', padding: 32 },
   waitCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, gap: 12, alignItems: 'center', alignSelf: 'stretch' },
   viewer: { flex: 1, backgroundColor: '#000' },
