@@ -9,7 +9,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { BookingAssignee } from '@/lib/api';
 import { t } from '@/lib/i18n';
-import { accent, accentSoft, gray } from '@/lib/theme';
+import { accent, accentSoft, twGray as gray } from '@/lib/theme';
+// Pop-up: plain Tailwind colours, like the web's modals (portaled outside .book-flow).
 
 export function CrewModal({ assignees, visible, onClose }: { assignees: BookingAssignee[]; visible: boolean; onClose: () => void }) {
   const [copied, setCopied] = useState<number | null>(null);
@@ -56,7 +57,7 @@ export function CrewModal({ assignees, visible, onClose }: { assignees: BookingA
 const st = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 384, backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: gray[200] },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: gray[100] },
   headL: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 16, fontWeight: '700', color: gray[900] },
   body: { paddingHorizontal: 20, paddingVertical: 16, gap: 12 },

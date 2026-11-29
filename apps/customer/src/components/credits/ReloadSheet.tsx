@@ -13,7 +13,8 @@ import { PayMethodChoice } from '@/components/cards/SavedCardPay';
 import { startPointsReload, type ReloadConfig } from '@/lib/extras';
 import { useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
-import { accent, gray } from '@/lib/theme';
+import { accent, twGray as gray } from '@/lib/theme';
+// Pop-up: plain Tailwind colours, like the web's modals (portaled outside .book-flow).
 
 const AMBER = '#f59e0b';
 const AMBER_600 = '#d97706';
@@ -105,7 +106,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
               <View style={{ alignItems: 'center', gap: 10, paddingVertical: 20 }}>
                 <ActivityIndicator color={AMBER} />
                 <Text style={{ color: gray[600], fontSize: 14.5 }}>{t('Confirming your {points} reload…', { points: pointsName })}</Text>
-                <Pressable onPress={pay.cancel} hitSlop={8}><Text style={{ color: '#a4381f', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
+                <Pressable onPress={pay.cancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
               </View>
             ) : (
               <>
@@ -115,7 +116,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
                       const on = !usingCustom && selected === x.amount;
                       return (
                         <Pressable key={x.amount} onPress={() => { setSelected(x.amount); setCustomText(''); }} style={[styles.tier, { width: tierW }, on ? styles.tierOn : styles.tierOff]}>
-                          {on && <LinearGradient colors={['rgba(182,137,63,0.10)', 'rgba(255,247,237,0.7)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 14 }]} />}
+                          {on && <LinearGradient colors={['#fffbeb', 'rgba(255,247,237,0.7)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 14 }]} />}
                           {on && <CheckCircle2 size={16} color={AMBER} strokeWidth={2.5} style={styles.check} />}
                           <Text style={styles.tierKicker} numberOfLines={1}>{pointsName.toUpperCase()}</Text>
                           <Text style={[styles.tierAmt, tabular]}>{x.amount.toLocaleString('en-MY')}</Text>
@@ -248,15 +249,15 @@ const styles = StyleSheet.create({
   orLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.5, color: gray[400], flexShrink: 1, textAlign: 'center' },
   rm: { position: 'absolute', left: 14, top: 0, bottom: 0, textAlignVertical: 'center', lineHeight: 42, fontSize: 14, fontWeight: '700', color: gray[400], zIndex: 1 },
   input: { borderRadius: 12, paddingLeft: 40, paddingRight: 14, height: 42, paddingVertical: 0, fontSize: 16, fontWeight: '600', color: gray[900] },
-  minErr: { fontSize: 12.5, color: '#a4381f', marginTop: 4 },
-  sum: { borderRadius: 16, backgroundColor: 'rgba(249,250,251,0.8)', borderWidth: 1, borderColor: gray[200], paddingHorizontal: 16, paddingVertical: 12, marginBottom: 16 },
+  minErr: { fontSize: 12.5, color: '#dc2626', marginTop: 4 },
+  sum: { borderRadius: 16, backgroundColor: 'rgba(249,250,251,0.8)', borderWidth: 1, borderColor: gray[100], paddingHorizontal: 16, paddingVertical: 12, marginBottom: 16 },
   sumRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sumKey: { fontSize: 14, color: gray[500] },
   sumVal: { fontSize: 14, fontWeight: '700', color: gray[900] },
   dashed: { marginVertical: 10, height: 1, overflow: 'hidden' },
   dashedInner: { height: 2, borderWidth: 1, borderStyle: 'dashed', borderColor: gray[200] },
   receive: { fontSize: 16, fontWeight: '900', color: AMBER_600 },
-  err: { fontSize: 14, color: '#a4381f', backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 },
+  err: { fontSize: 14, color: '#dc2626', backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fee2e2', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 },
   payWrap: {
     borderRadius: 16,
     shadowColor: '#e6c66a', shadowOpacity: 0.65, shadowRadius: 12, shadowOffset: { width: 0, height: 10 }, elevation: 6,

@@ -8,7 +8,8 @@ import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'rea
 
 import { cardLabel, type SavedCard } from '@/lib/cards';
 import { useT } from '@/lib/i18n';
-import { accent, accentSoft, gray } from '@/lib/theme';
+import { accent, accentSoft, twGray as gray } from '@/lib/theme';
+// Pop-up: plain Tailwind colours, like the web's modals (portaled outside .book-flow).
 
 const rm = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -98,13 +99,13 @@ const st = StyleSheet.create({
   rowSub: { fontSize: 14, color: gray[500], marginTop: 1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 384, backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: gray[200] },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: gray[100] },
   headL: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 16, fontWeight: '700', color: gray[900] },
   body: { paddingHorizontal: 20, paddingVertical: 16 },
   q: { fontSize: 16, color: gray[700], lineHeight: 22 },
-  err: { marginTop: 12, borderRadius: 8, backgroundColor: 'rgba(164,56,31,0.08)', paddingHorizontal: 12, paddingVertical: 8 },
-  errText: { fontSize: 14, color: '#a4381f' },
+  err: { marginTop: 12, borderRadius: 8, backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 8 },
+  errText: { fontSize: 14, color: '#b91c1c' },
   btns: { paddingHorizontal: 20, paddingBottom: 16, gap: 8 },
   primary: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 12, paddingVertical: 11, backgroundColor: accent },
   primaryText: { fontSize: 16, fontWeight: '700', color: '#fff' },
