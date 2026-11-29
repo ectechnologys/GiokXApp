@@ -216,7 +216,9 @@ export function AddExtras({ b, token, startOpen, onDone }: { b: CustomerBooking;
     try {
       const out = payNow
         ? await pay.run(useCard => startAddonPayment(token, b.id, picked, useCard), total)
-        : await pay.run(() => startAddonPayment(token, b.id, picked));
+        // Nothing to charge now (unpaid booking, or free extras): amount 0
+        // keeps the saved-card confirm out of it.
+        : await pay.run(() => startAddonPayment(token, b.id, picked), 0);
       if (out === 'cancelled') return;
       if (out === 'done') { setPicked([]); setOpen(false); setMsg({ tone: 'ok', text: 'Extras added to your booking.' }); }
       else setMsg({ tone: 'warn', text: 'The payment was not completed, so nothing was added.' });
