@@ -380,7 +380,6 @@ export const ZH_ACCOUNT: Record<string, string> = {
   "Charged to your saved card with this booking after the job.": "完工后与本预约一起从您保存的卡扣款。",
   "Added to this booking — pay it together with the booking.": "已加入本预约，与预约一起付款。",
   "Pay for booking": "支付预约",
-  "FREE": "免费",
   "I cancelled the payment": "我已取消付款",
   "Extras added to your booking.": "附加项目已加入您的预约。",
   "The payment was not completed, so nothing was added.": "付款未完成，因此没有添加任何项目。",
