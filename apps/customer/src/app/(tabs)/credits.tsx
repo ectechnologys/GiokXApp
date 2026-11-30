@@ -58,6 +58,7 @@ function MembershipHero({ onReload, onMembership }: { onReload: () => void; onMe
   // member (never joined, or lapsed); Extend while active and inside the
   // "Show Extend membership button" window. Lifetime members get neither.
   const mcfg = coins?.membership;
+  const memberInvoice = coins?.membership_invoices?.[0]?.number ?? null;
   const daysToExpiry = expMs != null ? Math.ceil((expMs - Date.now()) / 86_400_000) : null;
   const showSignup = !!mcfg?.enabled && !memberActive;
   const showExtend = !!mcfg?.enabled && memberActive && daysToExpiry != null && daysToExpiry <= (mcfg.reminder_days ?? 30);
@@ -131,6 +132,14 @@ function MembershipHero({ onReload, onMembership }: { onReload: () => void; onMe
                 <Text style={[styles.pillDates, { color: memberActive ? 'rgba(245,230,200,0.85)' : 'rgba(255,255,255,0.6)' }]}>
                   {`${p.member_start ? fmtShortDate(p.member_start) : '—'} → ${p.member_expires ? fmtShortDate(p.member_expires) : '—'}`}
                 </Text>
+                {/* Latest membership invoice, beside the dates (web Member pill). */}
+                {!!memberInvoice && coins?.enabled && (
+                  <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: memberInvoice, number: memberInvoice } })}
+                    hitSlop={10} accessibilityLabel={t('Download invoice')}
+                    style={({ pressed }) => [styles.pillInv, pressed && { backgroundColor: 'rgba(255,255,255,0.1)' }]}>
+                    <Download size={14} color={memberActive ? '#f5d27e' : 'rgba(255,255,255,0.75)'} strokeWidth={2.25} />
+                  </Pressable>
+                )}
               </View>
             )}
           </View>
@@ -360,6 +369,7 @@ const styles = StyleSheet.create({
   pillLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8 },
   pillStatus: { backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
   pillStatusText: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.8 },
+  pillInv: { padding: 2, marginVertical: -2, borderRadius: 6 },
   pillDates: { fontSize: 11.5, fontFamily: 'monospace' },
   balanceBox: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', paddingTop: 20, marginTop: 24 },
   balance: { fontSize: 36, lineHeight: 38, fontWeight: '900', letterSpacing: -0.9, color: '#f8f3e7', marginTop: 8 },

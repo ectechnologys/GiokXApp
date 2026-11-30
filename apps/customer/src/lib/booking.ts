@@ -127,6 +127,8 @@ export const getCoins = (token: string) =>
     ok: true; enabled: boolean; balance: number; points_name: string; expires: string | null; transactions: CoinTxn[];
     reload?: import('@/lib/extras').ReloadConfig | null;
     membership?: import('@/lib/extras').MembershipConfig | null;
+    /** Membership sign-up / extension invoices (last 3 months), newest first. */
+    membership_invoices?: { number: string; issue_date: string; label: string; amount: number }[];
   }>(
     'customer-auth', { action: 'get-coins' }, token,
   );
