@@ -12,6 +12,7 @@ import Svg, { Circle, Defs, Mask, Pattern, RadialGradient, Rect, Stop } from 're
 
 import { AppHeader } from '@/components/AppHeader';
 import { Notice } from '@/components/ui';
+import { MembershipSheet } from '@/components/credits/MembershipSheet';
 import { ReloadSheet, type ReloadResult } from '@/components/credits/ReloadSheet';
 import { statementHtml, stmtDate, type StatementCompany } from '@/components/credits/statementPdf';
 import { PageCard } from '@/components/web';
@@ -32,10 +33,10 @@ const friendlyDesc = (text: string) => text
   .replace(/\[([0-9a-f-]{16,})\]/gi, (_m, id: string) => `BK-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`)
   .replace(/\s*\[[A-Z][A-Z0-9]{4,}\]/g, '');
 
-function GoldButton({ label, icon, onPress }: { label: string; icon: React.ReactNode; onPress: () => void }) {
+function GoldButton({ label, icon, onPress, big }: { label: string; icon: React.ReactNode; onPress: () => void; big?: boolean }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1, alignSelf: 'flex-start' })}>
-      <LinearGradient colors={GOLD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gold}>
+      <LinearGradient colors={GOLD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.gold, big && { paddingHorizontal: 16, paddingVertical: 8 }]}>
         {icon}
         <Text style={styles.goldText}>{label.toUpperCase()}</Text>
       </LinearGradient>
@@ -43,7 +44,7 @@ function GoldButton({ label, icon, onPress }: { label: string; icon: React.React
   );
 }
 
-function MembershipHero({ onReload }: { onReload: () => void }) {
+function MembershipHero({ onReload, onMembership }: { onReload: () => void; onMembership: (mode: 'signup' | 'extend') => void }) {
   const { t } = useT();
   const p = useProfile().data?.customer;
   const coins = useCoins().data;
@@ -53,6 +54,13 @@ function MembershipHero({ onReload }: { onReload: () => void }) {
   const memberActive = p.is_member && (expMs == null || expMs >= startOfToday());
   const memberLapsed = p.is_member && expMs != null && expMs < startOfToday();
   const pointsName = coins?.points_name ?? '';
+  // Self sign-up / extend (web AccountHero): Sign up whenever not an active
+  // member (never joined, or lapsed); Extend while active and inside the
+  // "Show Extend membership button" window. Lifetime members get neither.
+  const mcfg = coins?.membership;
+  const daysToExpiry = expMs != null ? Math.ceil((expMs - Date.now()) / 86_400_000) : null;
+  const showSignup = !!mcfg?.enabled && !memberActive;
+  const showExtend = !!mcfg?.enabled && memberActive && daysToExpiry != null && daysToExpiry <= (mcfg.reminder_days ?? 30);
 
   return (
     <View style={styles.hero} onLayout={e => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -124,6 +132,21 @@ function MembershipHero({ onReload }: { onReload: () => void }) {
                   {`${p.member_start ? fmtShortDate(p.member_start) : '—'} → ${p.member_expires ? fmtShortDate(p.member_expires) : '—'}`}
                 </Text>
               </View>
+            )}
+          </View>
+        )}
+
+        {(showSignup || showExtend) && (
+          <View style={{ marginTop: 20 }}>
+            <GoldButton
+              label={showExtend ? t('Extend membership') : t('Sign up for membership')}
+              icon={<Crown size={14} color="#1c1917" strokeWidth={2.75} />}
+              onPress={() => onMembership(showExtend ? 'extend' : 'signup')}
+              big />
+            {showExtend && daysToExpiry != null && (
+              <Text style={styles.expiresIn}>
+                {daysToExpiry <= 0 ? t('Your membership expires today.') : daysToExpiry === 1 ? t('Expires in 1 day.') : t('Expires in {n} days.', { n: daysToExpiry })}
+              </Text>
             )}
           </View>
         )}
@@ -293,15 +316,21 @@ export default function Credits() {
   const profile = useProfile();
   const [reload, setReload] = useState(false);
   const [msg, setMsg] = useState<ReloadResult | null>(null);
+  const [membership, setMembership] = useState<'signup' | 'extend' | null>(null);
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
       <AppHeader />
       <ScrollView contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={coins.isRefetching} onRefresh={() => { coins.refetch(); profile.refetch(); }} colors={[accent]} />}>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-        <MembershipHero onReload={() => { setMsg(null); setReload(true); }} />
+        <MembershipHero onReload={() => { setMsg(null); setReload(true); }} onMembership={m => { setMsg(null); setMembership(m); }} />
         <HistoryCard />
       </ScrollView>
+      {membership && coins.data?.membership && (
+        <MembershipSheet mode={membership} cfg={coins.data.membership}
+          currentStart={profile.data?.customer?.member_start ?? null} currentExpires={profile.data?.customer?.member_expires ?? null}
+          onClose={() => setMembership(null)} onResult={setMsg} />
+      )}
       {reload && coins.data?.reload && (
         <ReloadSheet cfg={coins.data.reload} pointsName={coins.data.points_name} balance={coins.data.balance} onClose={() => setReload(false)} onResult={setMsg} />
       )}
@@ -337,6 +366,7 @@ const styles = StyleSheet.create({
   earned: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
   earnedText: { fontSize: 11.5, fontWeight: '600', letterSpacing: 0.8, color: 'rgba(255,255,255,0.4)' },
   gold: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
+  expiresIn: { fontSize: 12.5, color: 'rgba(255,255,255,0.5)', marginTop: 6 },
   goldText: { fontSize: 12.5, fontWeight: '700', letterSpacing: 0.8, color: '#1c1917' },
   histHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tile: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },

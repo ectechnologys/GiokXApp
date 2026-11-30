@@ -279,6 +279,27 @@ export const startPointsReload = (token: string, amount: number, useSavedCard = 
     return_origin: returnOrigin, amount, ...(useSavedCard ? { use_saved_card: true } : {}),
   });
 
+// ── Membership sign-up / extend (web MembershipModal) ────────────────────────
+
+/** get-coins `membership`: present when the business has membership, payment
+ *  and self-service sign-up all switched on. */
+export interface MembershipConfig {
+  enabled: boolean;
+  /** RM per sign-up / extension. */
+  fee?: number;
+  /** Days added per purchase (0 = lifetime). */
+  valid_days?: number;
+  /** "Show Extend membership button" window, in days before expiry. */
+  reminder_days?: number;
+  benefits?: string[];
+}
+
+/** HitPay checkout (or a saved-card charge) for joining or extending. */
+export const startMembership = (token: string, action: 'signup' | 'extend', useSavedCard = false) =>
+  postJson<{ ok: true; checkout_url: string; hold_token: string; action: 'signup' | 'extend'; paid_by_card?: boolean }>('membership-start', token, {
+    return_origin: returnOrigin, action, ...(useSavedCard ? { use_saved_card: true } : {}),
+  });
+
 // ── Customer Service chat (general enquiry, web customer-support) ────────────
 
 export interface SupportThread {
