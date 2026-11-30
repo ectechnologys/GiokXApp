@@ -275,7 +275,8 @@ function HistoryCard() {
           {q.isPending ? <Text style={styles.small}>{t('Loading…')}</Text> : txns.length === 0 ? (
             <Text style={styles.emptyBox}>{t('No {points} activity in the last 3 months.', { points: pointsName })}</Text>
           ) : (
-            <View style={{ gap: 16 }}>
+            // Web: max-h-96 overflow-y-auto — the list scrolls inside the card.
+            <ScrollView style={styles.histScroll} contentContainerStyle={{ gap: 16 }} nestedScrollEnabled showsVerticalScrollIndicator>
               {grouped.map(([month, items]) => (
                 <View key={month}>
                   <Text style={styles.month}>{monthLabel(month)}</Text>
@@ -312,7 +313,7 @@ function HistoryCard() {
                   </View>
                 </View>
               ))}
-            </View>
+            </ScrollView>
           )}
         </View>
       )}
@@ -387,6 +388,7 @@ const styles = StyleSheet.create({
   selectText: { fontSize: 14, color: gray[900], flex: 1 },
   exportBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
   exportText: { fontSize: 14, fontWeight: '600', color: gray[700] },
+  histScroll: { maxHeight: 384 },
   histLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, color: gray[400], marginBottom: 8 },
   small: { fontSize: 14, color: gray[400], paddingVertical: 12 },
   emptyBox: { fontSize: 14, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center' },
