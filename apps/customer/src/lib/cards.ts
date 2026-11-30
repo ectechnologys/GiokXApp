@@ -40,7 +40,9 @@ export const cardsKey = (token: string | null | undefined) => ['customer-cards',
 /** The card list (null while loading / signed out). Shared by Payment methods,
  *  the pay buttons and checkout, so all stay in step. */
 export function useCards(token: string | null | undefined) {
-  return useQuery({ queryKey: cardsKey(token), queryFn: () => listCards(token!), enabled: !!token, staleTime: 30_000 });
+  return useQuery({ queryKey: cardsKey(token), queryFn: () => listCards(token!), enabled: !!token, staleTime: 10_000,
+    // The business can turn Saved cards on or off at any time: re-ask while shown.
+    refetchInterval: 15_000 });
 }
 
 /** The customer's default saved card, or null (none / saved cards off). */

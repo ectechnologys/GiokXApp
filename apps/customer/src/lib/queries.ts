@@ -1,6 +1,7 @@
 // Cached server data for the signed-in customer (React Query). Screens read
 // these hooks; pull-to-refresh and focus refetch keep them fresh.
-import { QueryClient, useQuery } from '@tanstack/react-query';
+import { focusManager, QueryClient, useQuery } from '@tanstack/react-query';
+import { AppState } from 'react-native';
 
 import { ApiError, getBookings, getProfile } from '@/lib/api';
 import { getCoins } from '@/lib/booking';
@@ -13,6 +14,13 @@ export const queryClient = new QueryClient({
       retry: (count, err) => !(err instanceof ApiError && err.status === 401) && count < 2,
     },
   },
+});
+
+// React Query's "window focus" for a phone app: coming back to the app counts
+// as focus, so anything stale (settings changed on the web meanwhile) reloads.
+focusManager.setEventListener(onFocus => {
+  const sub = AppState.addEventListener('change', s => onFocus(s === 'active'));
+  return () => sub.remove();
 });
 
 /** Signs the customer out when the server says the saved token is no longer
