@@ -182,7 +182,8 @@ export function Tick({ on, color = bf.ink, size = 18, radius = 5 }: { on: boolea
   );
 }
 
-// ── Bottom sheet (web .bf-modal at ≤900px: full-width, rounded top) ─────────
+// ── Bottom sheet (web .bf-modal at ≤900px: full-width, rounded top). Its
+// footer carries its own padding; the sheet only clears the system bar. ──────
 
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -190,7 +191,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={s.scrim}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[s.sheet, { paddingBottom: Math.max(60, insets.bottom + 40) }]}>{children}</View>
+        <View style={[s.sheet, { paddingBottom: insets.bottom }]}>{children}</View>
       </View>
     </Modal>
   );
