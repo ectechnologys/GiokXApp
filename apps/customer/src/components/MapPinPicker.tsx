@@ -2,9 +2,12 @@
 // dragging the map moves the coordinates under it. "Drag map to adjust pin"
 // hint, + / − zoom, and the 6-decimal coordinates line underneath. `locked`
 // (a saved address in the booking flow) shows the pin but can't be moved.
+// Gestures are the web's Google "cooperative" mode: one finger scrolls the
+// page (with a "Use two fingers to move the map" cover), two fingers move
+// and zoom the map while the page holds still (patches/react-native-maps).
 import { MapPin, Minus, Move, Plus } from 'lucide-react-native';
-import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import MapView, { PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -41,6 +44,29 @@ export function MapPinPicker({ coords, onCoordsChange, height = 200, locked = fa
   // Android can flag the map's own first positioning as a gesture, so only a
   // real finger drag on the map may move the pin.
   const touched = useRef(false);
+  // One finger scrolls the page (and shows the two-finger cover); two
+  // fingers pan/zoom the map — the native side (patches/react-native-maps)
+  // turns panning on and holds the page still once a second finger lands.
+  const two = useRef(false);
+  const [tip, setTip] = useState(false);
+  const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (tipTimer.current) clearTimeout(tipTimer.current); }, []);
+
+  const fingers = (e: GestureResponderEvent) => {
+    if (e.nativeEvent.touches.length >= 2) { two.current = true; setTip(false); }
+  };
+  const oneFinger = () => {
+    if (locked || two.current) return;
+    setTip(true);
+    if (tipTimer.current) clearTimeout(tipTimer.current);
+    tipTimer.current = setTimeout(() => setTip(false), 1500);
+  };
+  const lifted = (e: GestureResponderEvent, cancelled: boolean) => {
+    if (e.nativeEvent.touches.length > 0) return;
+    // The page took a one-finger drag (cancel) → show the two-finger cover.
+    if (cancelled) oneFinger();
+    two.current = false;
+  };
 
   // A pin set from outside (address search, geocode) recentres the map.
   useEffect(() => {
@@ -61,12 +87,19 @@ export function MapPinPicker({ coords, onCoordsChange, height = 200, locked = fa
   return (
     <View style={styles.box}>
       <View style={{ height }}>
+        <View
+          style={StyleSheet.absoluteFill}
+          onTouchStart={fingers}
+          onTouchMove={e => { if (e.nativeEvent.touches.length >= 2) fingers(e); else oneFinger(); }}
+          onTouchEnd={e => lifted(e, false)}
+          onTouchCancel={e => lifted(e, true)}
+        >
         <MapView
           ref={map}
           provider={PROVIDER_GOOGLE}
           style={StyleSheet.absoluteFill}
           initialRegion={{ latitude: coords.lat, longitude: coords.lng, latitudeDelta: DELTA, longitudeDelta: DELTA }}
-          scrollEnabled={!locked}
+          scrollEnabled={false}
           zoomEnabled={!locked}
           rotateEnabled={false}
           pitchEnabled={false}
@@ -82,6 +115,7 @@ export function MapPinPicker({ coords, onCoordsChange, height = 200, locked = fa
             onCoordsChange(c);
           }}
         />
+        </View>
         <View pointerEvents="none" style={styles.pinWrap}>
           <View style={{ transform: [{ translateY: -20 }] }}><Pin /></View>
         </View>
@@ -101,6 +135,11 @@ export function MapPinPicker({ coords, onCoordsChange, height = 200, locked = fa
             </View>
           </>
         )}
+        {tip && (
+          <View pointerEvents="none" style={styles.coop}>
+            <Text style={styles.coopText}>{t('Use two fingers to move the map')}</Text>
+          </View>
+        )}
       </View>
       <View style={styles.coords}>
         <MapPin size={12} color={gray[400]} />
@@ -119,6 +158,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4,
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2,
   },
+  coop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  coopText: { alignSelf: 'stretch', color: '#fff', fontSize: 18, lineHeight: 24, textAlign: 'center' },
   hintText: { fontSize: 14, color: gray[600] },
   zoom: { position: 'absolute', right: 10, top: '50%', marginTop: -40, backgroundColor: '#fff', borderRadius: 2, elevation: 2, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
   zoomBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

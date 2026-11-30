@@ -1,10 +1,17 @@
 {
   "name": "giokx-mobile",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "customer": "npm --workspace @giokx/customer run start",
     "customer:android": "npm --workspace @giokx/customer run android",
-    "typecheck": "npm --workspace @giokx/customer run typecheck"
+    "typecheck": "npm --workspace @giokx/customer run typecheck",
+    "postinstall": "patch-package"
+  },
+  "devDependencies": {
+    "patch-package": "^8.0.1"
   }
 }

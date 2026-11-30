@@ -2,7 +2,7 @@
 // (src/i18n/zh-*.ts are copied unchanged from the web), so every screen reads
 // exactly like its web page in both languages.
 import * as SecureStore from 'expo-secure-store';
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import { tenant } from '@/config/tenant';
 import { callFunction } from '@/lib/api';
@@ -53,7 +53,11 @@ export function setLang(l: Lang) {
 
 /** Translate English UI text (the web's keys), filling {placeholders}. */
 export function t(en: string, vars?: Record<string, string | number>): string {
-  const raw = current === 'zh' ? (ALL[en] ?? en) : en;
+  return tIn(current, en, vars);
+}
+
+function tIn(lang: Lang, en: string, vars?: Record<string, string | number>): string {
+  const raw = lang === 'zh' ? (ALL[en] ?? en) : en;
   return vars ? raw.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`)) : raw;
 }
 
@@ -61,7 +65,12 @@ export function t(en: string, vars?: Record<string, string | number>): string {
 export function useT() {
   const lang = useSyncExternalStore(subscribe, () => current);
   const ok = useSyncExternalStore(subscribe, () => allowed);
-  return { t, lang, setLang, allowed: ok };
+  // A new t per language: the React Compiler caches t('fixed text') calls
+  // while t stays the same function, so a component that doesn't read lang
+  // itself would keep its old wording after switching EN / 中文.
+  // (It must use lang itself, or the compiler drops the dependency.)
+  const tl = useMemo(() => (en: string, vars?: Record<string, string | number>) => tIn(lang, en, vars), [lang]);
+  return { t: tl, lang, setLang, allowed: ok };
 }
 
 /** "Mon, Oct 05, 2026" / "2026年10月5日 周一" (web fmtBookingDate). */

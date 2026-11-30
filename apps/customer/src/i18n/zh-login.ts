@@ -78,6 +78,7 @@ export const ZH_LOGIN: Record<string, string> = {
   'Map preview unavailable': '无法显示地图预览',
   "Your address is still saved — the map just can't be shown here right now.": '您的地址已保存，只是暂时无法在此显示地图。',
   'Drag map to adjust pin': '拖动地图以调整位置',
+  'Use two fingers to move the map': '使用双指移动地图',
 
   // Phone input
   'Search country or code…': '搜索国家或区号…',

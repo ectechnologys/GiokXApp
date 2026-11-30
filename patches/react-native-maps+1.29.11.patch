@@ -1,0 +1,39 @@
+diff --git a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
+index c43c288..790d13d 100644
+--- a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
++++ b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
+@@ -122,6 +122,7 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
+     private boolean showsTraffic = false;
+ 
+     private boolean handlePanDrag = false;
++    private boolean cooperativePan = false;
+     private boolean moveOnMarkerPress = true;
+     private boolean cacheEnabled = false;
+     private boolean poiClickEnabled = true;
+@@ -1680,9 +1681,26 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
+                 safeRequestDisallowInterceptTouchEvent(
+                         map != null && map.getUiSettings().isScrollGesturesEnabled());
+                 break;
++            case (MotionEvent.ACTION_POINTER_DOWN):
++                // GiokX: "cooperative" gestures like Google's web maps. A map with
++                // scroll off but zoom on lets one finger scroll the page; a second
++                // finger takes the drag from the page and pans/zooms the map.
++                if (map != null && !cooperativePan
++                        && !map.getUiSettings().isScrollGesturesEnabled()
++                        && map.getUiSettings().isZoomGesturesEnabled()) {
++                    cooperativePan = true;
++                    map.getUiSettings().setScrollGesturesEnabled(true);
++                    safeRequestDisallowInterceptTouchEvent(true);
++                }
++                break;
+             case (MotionEvent.ACTION_UP):
++            case (MotionEvent.ACTION_CANCEL):
+                 // Clear this regardless, since isScrollGesturesEnabled() may have been updated
+                 safeRequestDisallowInterceptTouchEvent(false);
++                if (cooperativePan) {
++                    cooperativePan = false;
++                    if (map != null) map.getUiSettings().setScrollGesturesEnabled(false);
++                }
+                 break;
+         }
+         super.dispatchTouchEvent(ev);
