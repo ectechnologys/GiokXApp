@@ -29,7 +29,7 @@ export const listCards = (token: string) => cardsCall<CardList>(token, { action:
 export const addCard = (token: string) =>
   cardsCall<{ ok: true; url: string }>(token, { action: 'add', return_origin: paymentReturnOrigin });
 export const confirmCard = (token: string, cardId: string) =>
-  cardsCall<{ ok: true; card: SavedCard; unpaid?: boolean; cards: SavedCard[] }>(token, { action: 'confirm', card_id: cardId });
+  cardsCall<{ ok: true; card: SavedCard; test_refunded?: boolean; unpaid?: boolean; cards: SavedCard[] }>(token, { action: 'confirm', card_id: cardId });
 export const setDefaultCard = (token: string, cardId: string) =>
   cardsCall<{ ok: true; unpaid?: boolean; cards: SavedCard[] }>(token, { action: 'set_default', card_id: cardId });
 export const removeCard = (token: string, cardId: string) =>

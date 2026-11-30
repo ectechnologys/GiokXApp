@@ -2,7 +2,8 @@
 // saved cards with Make default / remove, and "Add a card", which opens
 // HitPay's own save-card page. The page comes back through /app-return/… as
 // <app link>/account?card_ref=<id>; the card is then read back from HitPay
-// (confirm), asked again a few times while HitPay is still attaching it.
+// (confirm), asked again a few times while HitPay is still attaching it and
+// while the server's RM 2.00 card check (charge + refund) runs.
 // Remove rules are the server's (customer-cards): the default card goes only
 // when it is the only card and no booking is unpaid.
 import * as Linking from 'expo-linking';
@@ -36,15 +37,16 @@ export function PaymentMethods({ token }: { token: string }) {
     if (handled.current.has(ref)) return;
     handled.current.add(ref);
     setErr(null); setNote(null); setBusy('confirm');
-    for (let i = 0; i < 4; i++) {
+    // 'testing' = the RM 2.00 card check is still running in another call.
+    for (let i = 0; i < 8; i++) {
       try {
         const r = await confirmCard(token, ref);
         putCards(r.cards, r.unpaid);
-        setNote(t('Card saved.'));
+        setNote(r.test_refunded ? t('Card saved. The RM 2.00 check was refunded.') : t('Card saved. The RM 2.00 check will be refunded shortly.'));
         break;
       } catch (e) {
         const code = e instanceof ApiError ? e.code : '';
-        if (code !== 'not_attached' || i === 3) { setErr((e as Error).message); break; }
+        if ((code !== 'not_attached' && code !== 'testing') || i === 7) { setErr((e as Error).message); break; }
         await new Promise(res => setTimeout(res, 2000));
       }
     }
@@ -135,6 +137,7 @@ export function PaymentMethods({ token }: { token: string }) {
       {!!note && !err && (
         <View style={st.ok}><Check size={12} color="#086048" strokeWidth={3} /><Text style={st.okText}>{note}</Text></View>
       )}
+      <Text style={st.check}>{t('Saving a card charges RM 2.00 to check it works, refunded straight away.')}</Text>
       <Pressable onPress={startAdd} disabled={!!busy} style={[st.add, !!busy && { opacity: 0.6 }]}>
         {busy === 'add' || busy === 'confirm'
           ? <ActivityIndicator size="small" color="#fff" />
@@ -159,6 +162,7 @@ const st = StyleSheet.create({
   mk: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff' },
   mkText: { fontSize: 14, fontWeight: '600', color: gray[700] },
   hint: { fontSize: 12.5, color: gray[400] },
+  check: { fontSize: 12.5, lineHeight: 17, color: gray[500], marginBottom: -4 },
   err: { borderRadius: 8, backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', paddingHorizontal: 12, paddingVertical: 8 },
   errText: { fontSize: 14, color: '#a4381f' },
   ok: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 8, backgroundColor: 'rgba(8,96,72,0.08)', borderWidth: 1, borderColor: 'rgba(8,96,72,0.16)', paddingHorizontal: 12, paddingVertical: 8 },

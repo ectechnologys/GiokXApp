@@ -383,4 +383,7 @@ export const ZH_ACCOUNT: Record<string, string> = {
   "I cancelled the payment": "我已取消付款",
   "Extras added to your booking.": "附加项目已加入您的预约。",
   "The payment was not completed, so nothing was added.": "付款未完成，因此没有添加任何项目。",
+  'Saving a card charges RM 2.00 to check it works, refunded straight away.': '保存卡片时会扣 RM 2.00 验证卡片可用，随即退回。',
+  'Card saved. The RM 2.00 check was refunded.': '卡片已保存。RM 2.00 验证费已退回。',
+  'Card saved. The RM 2.00 check will be refunded shortly.': '卡片已保存。RM 2.00 验证费稍后退回。',
 }
