@@ -1,6 +1,6 @@
 // Chat with the team on one booking (web CustomerChatModal). Sendable while a
 // team member is live on the job; read-only before and after. Polls every 4 s.
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Car, Users } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -13,9 +13,11 @@ import { dropMessage, queueMessage, retryMessage, useOutbox } from '@/lib/chatOu
 import { markRead } from '@/lib/chatReads';
 import { chatList, uuid, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
+import { editMessage, placeMessage, useLive } from '@/lib/live';
 import { useBookings } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
+import { tenant } from '@/config/tenant';
 
 export default function BookingChat() {
   const { t } = useT();
@@ -25,6 +27,21 @@ export default function BookingChat() {
   const timeFormat = useDisplaySettings().data?.timeFormat ?? '12h';
   const b = useBookings().data?.find(x => x.id === id);
   const q = useQuery({ queryKey: ['chat', id], queryFn: () => chatList(token, id), refetchInterval: 4000 });
+  const qc = useQueryClient();
+  // Live (web): the team's message lands the moment it is sent; the 4 s check
+  // stays as a backstop. After a (re)join, fetch what was said meanwhile.
+  useLive(`tenant-${tenant.tenantId}-chat-${id}`, {
+    message: (m: ChatMessage) => {
+      if (!m?.id) return;
+      qc.setQueryData(['chat', id], (old: any) => (old ? { ...old, messages: placeMessage(old.messages, m) } : old));
+      void qc.invalidateQueries({ queryKey: ['chat', id] });
+    },
+    edit: (m: ChatMessage) => {
+      if (!m?.id) return;
+      qc.setQueryData(['chat', id], (old: any) => (old ? { ...old, messages: editMessage(old.messages, m) } : old));
+    },
+    joined: () => { void qc.invalidateQueries({ queryKey: ['chat', id] }); },
+  });
   const [err, setErr] = useState<string | null>(null);
   const outbox = useOutbox(`b:${id}`, session!.customer.id);
 

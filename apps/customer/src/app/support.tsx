@@ -1,7 +1,7 @@
 // "Customer Service" — the general enquiry chat (web SupportChatModal). The
 // first message is a request; it becomes a two-way chat once the business
 // opens it.
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -12,8 +12,10 @@ import { dropMessage, queueMessage, retryMessage, useOutbox } from '@/lib/chatOu
 import { markRead } from '@/lib/chatReads';
 import { supportList, uuid, type ChatMessage } from '@/lib/extras';
 import { useT } from '@/lib/i18n';
+import { editMessage, placeMessage, useLive } from '@/lib/live';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
+import { tenant } from '@/config/tenant';
 
 export default function Support() {
   const { t } = useT();
@@ -21,6 +23,23 @@ export default function Support() {
   const token = session!.token;
   const timeFormat = useDisplaySettings().data?.timeFormat ?? '12h';
   const q = useQuery({ queryKey: ['support'], queryFn: () => supportList(token), refetchInterval: 4000 });
+  const qc = useQueryClient();
+  // Live (web): a reply lands the moment it is sent; the 4 s check stays as a
+  // backstop. Listens on the current enquiry (open, waiting or just closed).
+  const watchId = q.data?.thread?.id ?? null;
+  useLive(watchId ? `tenant-${tenant.tenantId}-support-${watchId}` : null, {
+    message: (m: ChatMessage) => {
+      if (!m?.id) return;
+      qc.setQueryData(['support'], (old: any) => (old ? { ...old, messages: placeMessage(old.messages, m) } : old));
+      void qc.invalidateQueries({ queryKey: ['support'] });
+    },
+    edit: (m: ChatMessage) => {
+      if (!m?.id) return;
+      qc.setQueryData(['support'], (old: any) => (old ? { ...old, messages: editMessage(old.messages, m) } : old));
+    },
+    status: () => { void qc.invalidateQueries({ queryKey: ['support'] }); },
+    joined: () => { void qc.invalidateQueries({ queryKey: ['support'] }); },
+  });
   const [err, setErr] = useState<string | null>(null);
   const outbox = useOutbox('s:support', session!.customer.id);
 
