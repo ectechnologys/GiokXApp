@@ -1,41 +1,46 @@
 // Customer sign-in AND sign-up: phone number → 6-digit code (WhatsApp, SMS
 // fallback) → signed in, or, for a number with no account yet, the profile
 // form that creates one. Same customer-auth calls as the web /customer-login.
-import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
+//
+// Look ("golden hour"): a charcoal ground with a soft gold glow, the logo in
+// cream and a light panel that rises from the bottom. Before signing in, a
+// visitor can check whether we clean in their area (CoverageCheck).
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowRight, ChevronDown, KeyRound } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Clock, MapPin, MessageCircle, Search, Star } from 'lucide-react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  AccessibilityInfo, ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { LangSwitch } from '@/components/AppHeader';
+import { CoverageCheck } from '@/components/CoverageCheck';
 import { ProfileForm } from '@/components/ProfileForm';
-import { PrimaryButton } from '@/components/ui';
 import { tenant } from '@/config/tenant';
 import { requestOtp, verifyOtp } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import { formatPhone, toE164 } from '@/lib/phone';
 import { useSession } from '@/lib/session';
-import { useSignInColors as useColors } from '@/lib/theme';
+import { useDisplaySettings } from '@/lib/settings';
+import { avgRating, useReviews } from '@/lib/siteInfo';
+import { accent, accentDeep, bf } from '@/lib/theme';
 
 /** The SMS fallback stays shut this long after a WhatsApp code goes out, so
  *  a slow WhatsApp message doesn't get a second, paid SMS (web: same rule). */
 const SMS_FALLBACK_WAIT_S = 60;
 const CODE_LENGTH = 6;
 
+const ink = '#29292f';
+const night = '#1d1d22';
+const cream = '#f5f2ea';
+const creamSoft = 'rgba(245,242,234,0.72)';
+
 type Step = 'phone' | 'code' | 'profile';
 
 export default function SignIn() {
-  const c = useColors();
+  const { t } = useT();
+  const insets = useSafeAreaInsets();
   const { signIn } = useSession();
 
   const [step, setStep] = useState<Step>('phone');
@@ -49,19 +54,44 @@ export default function SignIn() {
   const [wait, setWait] = useState(0);
   /** Registration ticket for a new customer (verify-otp `isNew`). */
   const [ticket, setTicket] = useState<string | null>(null);
+  const [areaOpen, setAreaOpen] = useState(false);
+  const phoneInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
+
+  // The badges: real numbers from the reviews and the coverage zones.
+  const reviews = useReviews().data ?? [];
+  const avg = avgRating(reviews);
+  const areas = (useDisplaySettings().data?.coverage?.zones ?? []).filter(z => z.stage === 'active').length;
+
+  // A gentle entrance: the words rise in, then the panel. Skipped when the
+  // phone asks for less motion.
+  const [rise] = useState(() => new Animated.Value(0));
+  const [panel] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    let off = false;
+    AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
+      if (off) return;
+      if (reduce) { rise.setValue(1); panel.setValue(1); return; }
+      Animated.stagger(140, [
+        Animated.timing(rise, { toValue: 1, duration: 520, useNativeDriver: true }),
+        Animated.spring(panel, { toValue: 1, damping: 18, stiffness: 140, useNativeDriver: true }),
+      ]).start();
+    }).catch(() => { rise.setValue(1); panel.setValue(1); });
+    return () => { off = true; };
+  }, [rise, panel]);
 
   // Countdown until "Send by SMS instead" opens.
   useEffect(() => {
     if (wait <= 0) return;
-    const t = setTimeout(() => setWait(w => w - 1), 1000);
-    return () => clearTimeout(t);
+    const id = setTimeout(() => setWait(w => w - 1), 1000);
+    return () => clearTimeout(id);
   }, [wait]);
 
   const sendCode = async (forceSms = false) => {
     setErr(null);
     const e164 = phone && forceSms ? phone : toE164(phoneText);
     if (!e164) {
-      setErr('Enter a valid phone number');
+      setErr(t('Enter a valid phone number'));
       return;
     }
     setBusy(true);
@@ -115,127 +145,248 @@ export default function SignIn() {
     setDevCode(null);
   };
 
+  const riseStyle = { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] };
+  const panelStyle = { opacity: panel, transform: [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [80, 0] }) }] };
+
   return (
-    <LinearGradient colors={['#eff6ff', '#ffffff', '#faf5ff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.root}>
-    <SafeAreaView style={styles.root}>
+    <View style={{ flex: 1, backgroundColor: night }}>
+      <Glow />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          {step !== 'profile' && (
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
+
+          {step === 'phone' && (
             <>
-              <Image source={require('@/assets/tenant/wordmark.png')} style={styles.wordmark} contentFit="contain" />
-              <Text style={styles.brand}>{tenant.name}</Text>
+              <Animated.View style={[styles.hero, { paddingTop: insets.top + 44 }, riseStyle]}>
+                <Image source={require('@/assets/tenant/wordmark.png')} style={styles.wordmark} contentFit="contain" tintColor={cream} />
+                <Text style={styles.headline}>
+                  {t('A spotless home,')} <Text style={{ color: accent }}>{t('one tap away.')}</Text>
+                </Text>
+                <Text style={styles.lede}>{t('Book, follow your crew live and chat with them, all in one app.')}</Text>
+                {(avg != null || areas > 0) && (
+                  <View style={styles.badges}>
+                    {avg != null && (
+                      <View style={styles.badge}>
+                        <Star size={14} color="#e0a526" fill="#e0a526" />
+                        <Text style={styles.badgeText}>{t('{n} from customers', { n: avg.toFixed(1) })}</Text>
+                      </View>
+                    )}
+                    {areas > 0 && (
+                      <View style={styles.badge}>
+                        <MapPin size={14} color={accent} strokeWidth={2.2} />
+                        <Text style={styles.badgeText}>{t('{n} areas covered', { n: areas })}</Text>
+                      </View>
+                    )}
+                  </View>
+                )}
+                <Pressable onPress={() => setAreaOpen(true)} style={({ pressed }) => [styles.areaBtn, pressed && { opacity: 0.85 }]}
+                  accessibilityRole="button">
+                  <View style={styles.areaIcon}><Search size={20} color="#1b1710" strokeWidth={2.2} /></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.areaTitle}>{t('Do we clean in your area?')}</Text>
+                    <Text style={styles.areaSub}>{t('Check your address, no sign-in needed')}</Text>
+                  </View>
+                  <ChevronRight size={18} color="#e9cf9c" strokeWidth={2.4} />
+                </Pressable>
+              </Animated.View>
+
+              <Animated.View style={[styles.sheet, { paddingBottom: 28 + insets.bottom }, panelStyle]}>
+                <View style={styles.sheetHead}>
+                  <Text style={styles.sheetTitle}>{t('Sign in or join')}</Text>
+                  <LangSwitch />
+                </View>
+                <Text style={styles.label}>{t('Your phone number')}</Text>
+                <View style={styles.phoneRow}>
+                  <View style={styles.cc}><Text style={styles.ccText}>🇲🇾 +60</Text></View>
+                  <TextInput
+                    ref={phoneInput}
+                    value={phoneText}
+                    onChangeText={setPhoneText}
+                    placeholder="12 345 6789"
+                    placeholderTextColor={bf.muted2}
+                    keyboardType="phone-pad"
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
+                    returnKeyType="send"
+                    onSubmitEditing={() => sendCode()}
+                    editable={!busy}
+                    style={styles.phoneInput}
+                    accessibilityLabel={t('Your phone number')}
+                  />
+                </View>
+                <Text style={styles.hint}>{t('Paste any format — we’ll detect the country from your number.')}</Text>
+                {err && <Text style={styles.err}>{err}</Text>}
+                <Pressable onPress={() => sendCode()} disabled={busy}
+                  style={({ pressed }) => [styles.primary, (busy || pressed) && { opacity: busy ? 0.6 : 0.88 }]}>
+                  {busy ? <ActivityIndicator color={cream} /> : (
+                    <>
+                      <MessageCircle size={20} color={accent} strokeWidth={2.2} />
+                      <Text style={styles.primaryText}>{t('Get my code on WhatsApp')}</Text>
+                    </>
+                  )}
+                </Pressable>
+                <Text style={styles.terms}>
+                  {t('New here? We’ll set up your account after the code.')}{'\n'}
+                  {t('By continuing you agree to {name}’s terms.', { name: tenant.name })}
+                </Text>
+              </Animated.View>
             </>
           )}
 
-          {step === 'phone' && (
-            <View style={styles.card}>
-              <Text style={styles.title}>Sign in</Text>
-              <Text style={styles.sub}>We’ll send you a one-time code on WhatsApp.</Text>
-              <Text style={styles.label}>Phone number</Text>
-              <View style={styles.phoneRow}>
-                <View style={styles.cc}>
-                  <Text style={{ fontSize: 18 }}>🇲🇾</Text>
-                  <Text style={styles.ccText}>+60</Text>
-                  <ChevronDown size={14} color="#9ca3af" />
-                </View>
-              <TextInput
-                value={phoneText}
-                onChangeText={setPhoneText}
-                placeholder="123456789"
-                placeholderTextColor="#9ca3af"
-                keyboardType="phone-pad"
-                autoComplete="tel"
-                textContentType="telephoneNumber"
-                returnKeyType="send"
-                onSubmitEditing={() => sendCode()}
-                editable={!busy}
-                style={styles.phoneInput}
-              />
-              </View>
-              <Text style={styles.hint}>Paste any format — we’ll detect the country from your number.</Text>
-              {err && <Text style={[styles.err, { color: c.danger }]}>{err}</Text>}
-              <Pressable onPress={() => sendCode()} disabled={busy}
-                style={({ pressed }) => [styles.webBtn, { backgroundColor: tenant.primaryColor, opacity: busy ? 0.6 : pressed ? 0.85 : 1 }]}>
-                {busy ? <ActivityIndicator color="#fff" /> : (
-                  <>
-                    <KeyRound size={18} color="#fff" />
-                    <Text style={styles.webBtnText}>Send code</Text>
-                    <ArrowRight size={18} color="#fff" />
-                  </>
-                )}
-              </Pressable>
-              <Text style={styles.terms}>New here? We’ll set up your account after the code.</Text>
-            </View>
-          )}
-          {step === 'phone' && <Text style={styles.footer}>By continuing you agree to {tenant.name}’s terms.</Text>}
-
           {step === 'code' && phone && (
-            <View style={styles.card}>
-              <Text style={styles.title}>Verify your phone</Text>
-              <Text style={styles.sub}>
-                {channel === 'sms' ? 'We sent an SMS' : 'We sent a WhatsApp message'} to {formatPhone(phone)}.
-              </Text>
-              <TextInput
-                autoFocus
-                value={code}
-                onChangeText={onCodeChange}
-                placeholder="••••••"
-                placeholderTextColor={c.muted}
-                keyboardType="number-pad"
-                autoComplete="sms-otp"
-                textContentType="oneTimeCode"
-                maxLength={CODE_LENGTH}
-                editable={!busy}
-                style={[styles.input, styles.code]}
-              />
-              {devCode && <Text style={{ color: c.muted, textAlign: 'center' }}>Test code: {devCode}</Text>}
-              {err && <Text style={[styles.err, { color: c.danger }]}>{err}</Text>}
-              <PrimaryButton label="Verify & continue" color={tenant.primaryColor} busy={busy} disabled={code.length !== CODE_LENGTH} onPress={() => checkCode(code)} />
+            <>
+              <View style={[styles.codeHero, { paddingTop: insets.top + 16 }]}>
+                <View style={styles.codeTop}>
+                  <Pressable onPress={back} style={styles.round} hitSlop={6} accessibilityLabel={t('Change phone')}>
+                    <ChevronLeft size={22} color={cream} strokeWidth={2.4} />
+                  </Pressable>
+                  <Image source={require('@/assets/tenant/wordmark.png')} style={styles.smallMark} contentFit="contain" tintColor={cream} />
+                  <View style={{ width: 42 }} />
+                </View>
+                <View style={styles.bubble}><MessageCircle size={34} color={accent} strokeWidth={1.8} /></View>
+                <Text style={styles.codeTitle}>{channel === 'sms' ? t('Check your SMS') : t('Check your WhatsApp')}</Text>
+                <Text style={styles.codeSub}>
+                  {t('We sent a 6-digit code to')}{'\n'}
+                  <Text style={{ color: cream, fontWeight: '700' }}>{formatPhone(phone)}</Text>
+                  {'  ·  '}
+                  <Text onPress={back} style={{ color: '#e9cf9c', fontWeight: '600' }}>{t('Change')}</Text>
+                </Text>
+              </View>
 
-              {channel === 'whatsapp' && (
-                <Pressable disabled={wait > 0 || busy} onPress={() => sendCode(true)} style={styles.link}>
-                  <Text style={{ color: wait > 0 ? c.muted : tenant.primaryColor, fontWeight: '600' }}>
-                    {wait > 0 ? `No WhatsApp? Send by SMS in ${wait}s` : 'Send by SMS instead'}
-                  </Text>
+              <View style={[styles.sheet, styles.codeSheet, { paddingBottom: 28 + insets.bottom }]}>
+                <Text style={[styles.label, { textAlign: 'center' }]}>{t('Enter the code')}</Text>
+                <Pressable onPress={() => codeInput.current?.focus()} style={styles.boxes} accessibilityLabel={t('Enter the code')}>
+                  {Array.from({ length: CODE_LENGTH }, (_, i) => {
+                    const on = i === code.length && !busy;
+                    return (
+                      <View key={i} style={[styles.box, on && styles.boxOn]}>
+                        <Text style={styles.boxText}>{code[i] ?? ''}</Text>
+                        {on && <View style={styles.caret} />}
+                      </View>
+                    );
+                  })}
+                  <TextInput
+                    ref={codeInput}
+                    autoFocus
+                    value={code}
+                    onChangeText={onCodeChange}
+                    keyboardType="number-pad"
+                    autoComplete="sms-otp"
+                    textContentType="oneTimeCode"
+                    maxLength={CODE_LENGTH}
+                    editable={!busy}
+                    caretHidden
+                    style={styles.hiddenInput}
+                    accessibilityLabel={t('6-digit code')}
+                  />
                 </Pressable>
-              )}
-              <Pressable onPress={back} style={styles.link}>
-                <Text style={{ color: c.muted }}>← Change phone</Text>
-              </Pressable>
-            </View>
+                <Text style={styles.hint}>{t('Copy the code from WhatsApp and it fills in by itself.')}</Text>
+                {devCode && <Text style={[styles.hint, { textAlign: 'center' }]}>{`${t('Test code')}: ${devCode}`}</Text>}
+                {err && <Text style={[styles.err, { textAlign: 'center' }]}>{err}</Text>}
+                <Pressable onPress={() => checkCode(code)} disabled={busy || code.length !== CODE_LENGTH}
+                  style={({ pressed }) => [styles.primary, { justifyContent: 'center' }, (code.length !== CODE_LENGTH || busy) && { opacity: 0.45 }, pressed && { opacity: 0.88 }]}>
+                  {busy ? <ActivityIndicator color={cream} /> : <Text style={styles.primaryText}>{t('Sign in')}</Text>}
+                </Pressable>
+                {channel === 'whatsapp' && (
+                  <View style={styles.fallback}>
+                    <Text style={styles.hint}>{t('No message yet?')}</Text>
+                    <Pressable disabled={wait > 0 || busy} onPress={() => sendCode(true)} hitSlop={8} style={styles.smsRow}>
+                      {wait > 0 && <Clock size={15} color={bf.ink3} />}
+                      <Text style={[styles.smsText, wait <= 0 && { color: accentDeep }]}>
+                        {wait > 0
+                          ? t('Send by SMS instead in {time}', { time: `${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}` })
+                          : t('Send by SMS instead')}
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            </>
           )}
 
           {step === 'profile' && phone && ticket && (
-            <View style={styles.card}><ProfileForm ticket={ticket} phone={phone} onDone={(token, customer) => signIn(token, customer)} /></View>
+            <>
+              <View style={[styles.codeHero, { paddingTop: insets.top + 28, paddingBottom: 22 }]}>
+                <Image source={require('@/assets/tenant/wordmark.png')} style={styles.smallMark} contentFit="contain" tintColor={cream} />
+                <Text style={[styles.codeTitle, { marginTop: 18 }]}>{t('Almost there')}</Text>
+                <Text style={styles.codeSub}>{t('Tell us a little about you to finish setting up.')}</Text>
+              </View>
+              <View style={[styles.sheet, styles.codeSheet, { paddingBottom: 28 + insets.bottom }]}>
+                <ProfileForm ticket={ticket} phone={phone} onDone={(token, customer) => signIn(token, customer)} />
+              </View>
+            </>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
-    </LinearGradient>
+
+      <CoverageCheck open={areaOpen} onClose={() => setAreaOpen(false)}
+        onSignIn={() => { setAreaOpen(false); setTimeout(() => phoneInput.current?.focus(), 650); }} />
+    </View>
+  );
+}
+
+/** The gold glow behind the sign-in (top right, and a softer one lower left). */
+function Glow() {
+  return (
+    <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <RadialGradient id="g1" cx="80%" cy="14%" rx="75%" ry="42%">
+          <Stop offset="0" stopColor={accent} stopOpacity={0.42} />
+          <Stop offset="1" stopColor={accent} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="g2" cx="0%" cy="52%" rx="60%" ry="35%">
+          <Stop offset="0" stopColor={accent} stopOpacity={0.16} />
+          <Stop offset="1" stopColor={accent} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={ink} opacity={0.6} />
+      <Rect width="100%" height="100%" fill="url(#g1)" />
+      <Rect width="100%" height="100%" fill="url(#g2)" />
+    </Svg>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  scroll: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 },
-  wordmark: { width: 170, height: 52, alignSelf: 'center' },
-  card: { backgroundColor: '#fff', borderRadius: 24, padding: 26, gap: 6, borderWidth: 1, borderColor: '#f3f4f6',
-    shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
-  label: { fontSize: 14.5, fontWeight: '600', color: '#4b5563', marginTop: 12 },
-  phoneRow: { flexDirection: 'row', borderWidth: 1.5, borderColor: '#3b82f6', borderRadius: 12, overflow: 'hidden', marginTop: 4 },
-  cc: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, backgroundColor: '#eff6ff', borderRightWidth: 1, borderRightColor: '#bfdbfe' },
-  ccText: { fontSize: 16.5, fontWeight: '600', color: '#1f2937' },
-  phoneInput: { flex: 1, fontSize: 18.5, paddingHorizontal: 12, paddingVertical: 13, color: '#111827' },
-  hint: { fontSize: 12.5, color: '#6b7280', marginTop: 4 },
-  webBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, paddingVertical: 14, marginTop: 14 },
-  webBtnText: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  terms: { fontSize: 14, color: '#6b7280', textAlign: 'center', marginTop: 10 },
-  footer: { fontSize: 14, color: '#6b7280', textAlign: 'center', marginTop: 12 },
-  brand: { fontSize: 18.5, fontWeight: '700', textAlign: 'center', marginBottom: 14, color: '#111827' },
-  title: { fontSize: 24, fontWeight: '700', color: '#111827' },
-  sub: { fontSize: 16, lineHeight: 22, color: '#6b7280' },
-  input: { borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#fff', color: '#111827', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, fontSize: 20, marginTop: 8 },
-  code: { fontSize: 30, letterSpacing: 10, textAlign: 'center', fontFamily: 'monospace' },
-  err: { fontSize: 16 },
-  link: { alignItems: 'center', paddingVertical: 8 },
+  hero: { flex: 1, paddingHorizontal: 26, paddingBottom: 28, gap: 18 },
+  wordmark: { width: 164, height: 50 },
+  headline: { color: cream, fontSize: 42, lineHeight: 44, fontWeight: '800', letterSpacing: -1.2, marginTop: 6 },
+  lede: { color: creamSoft, fontSize: 16, lineHeight: 23, maxWidth: 310 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(245,242,234,0.08)', borderWidth: 1, borderColor: 'rgba(245,242,234,0.14)' },
+  badgeText: { color: cream, fontSize: 13, fontWeight: '600' },
+  areaBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: 'rgba(195,164,111,0.14)', borderWidth: 1, borderColor: 'rgba(195,164,111,0.45)' },
+  areaIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
+  areaTitle: { color: cream, fontSize: 15.5, fontWeight: '700' },
+  areaSub: { color: creamSoft, fontSize: 13, marginTop: 1 },
+
+  sheet: { backgroundColor: bf.ground, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 22, paddingTop: 24, gap: 12, boxShadow: '0 -20px 50px -20px rgba(0,0,0,0.5)' },
+  codeSheet: { flex: 1 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sheetTitle: { fontSize: 22, fontWeight: '800', color: bf.ink, letterSpacing: -0.3 },
+  label: { fontSize: 13.5, fontWeight: '600', color: bf.ink3, marginTop: 2 },
+  phoneRow: { flexDirection: 'row', height: 56, borderRadius: 16, backgroundColor: '#fff', borderWidth: 1.5, borderColor: accent, overflow: 'hidden' },
+  cc: { justifyContent: 'center', paddingHorizontal: 14, borderRightWidth: 1, borderRightColor: '#ece6d9' },
+  ccText: { fontSize: 16, fontWeight: '700', color: bf.ink },
+  phoneInput: { flex: 1, fontSize: 18, paddingHorizontal: 14, color: bf.ink, letterSpacing: 0.3 },
+  hint: { fontSize: 13, color: bf.muted, lineHeight: 18 },
+  err: { fontSize: 14.5, color: bf.danger },
+  primary: { height: 56, borderRadius: 16, backgroundColor: ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 4, boxShadow: '0 14px 28px -14px rgba(41,41,47,0.8)' },
+  primaryText: { color: cream, fontSize: 16.5, fontWeight: '700' },
+  terms: { fontSize: 13, color: bf.muted, textAlign: 'center', lineHeight: 19 },
+
+  codeHero: { paddingHorizontal: 22, paddingBottom: 28, alignItems: 'center', gap: 12 },
+  codeTop: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  round: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: 'rgba(245,242,234,0.2)', backgroundColor: 'rgba(245,242,234,0.06)', alignItems: 'center', justifyContent: 'center' },
+  smallMark: { width: 104, height: 32 },
+  bubble: { width: 76, height: 76, borderRadius: 24, backgroundColor: 'rgba(195,164,111,0.16)', borderWidth: 1, borderColor: 'rgba(195,164,111,0.4)', alignItems: 'center', justifyContent: 'center' },
+  codeTitle: { color: cream, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, textAlign: 'center' },
+  codeSub: { color: creamSoft, fontSize: 15.5, lineHeight: 23, textAlign: 'center' },
+  boxes: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginVertical: 4 },
+  box: { width: 46, height: 58, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1.5, borderColor: bf.line, alignItems: 'center', justifyContent: 'center' },
+  boxOn: { borderColor: accent, boxShadow: '0 0 0 4px rgba(195,164,111,0.18)' },
+  boxText: { fontSize: 26, fontWeight: '800', color: bf.ink },
+  caret: { position: 'absolute', width: 2, height: 26, backgroundColor: accentDeep },
+  hiddenInput: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.02, color: 'transparent' },
+  fallback: { alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 16 },
+  smsRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  smsText: { fontSize: 14.5, fontWeight: '600', color: bf.ink3 },
 });

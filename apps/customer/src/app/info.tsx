@@ -4,18 +4,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, MapPin, Star } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Polygon } from 'react-native-svg';
 
+import { ZoneMap } from '@/components/ZoneMap';
 import { tenant } from '@/config/tenant';
 import { fmtDuration, getServices, slotMinutes, type ServiceRow } from '@/lib/booking';
 import { money } from '@/lib/format';
 import { fmtShortDate, useT } from '@/lib/i18n';
-import { useDisplaySettings, type CoverageZone } from '@/lib/settings';
+import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews, useSiteSections, type PolicyItem } from '@/lib/siteInfo';
-import { accent, accentDeep, accentSoft, bf } from '@/lib/theme';
+import { accent, accentDeep, bf } from '@/lib/theme';
 
 export type InfoKind = 'prices' | 'coverage' | 'policy' | 'reviews';
 const KINDS: { k: InfoKind; label: string }[] = [
@@ -128,38 +128,6 @@ function Coverage() {
   );
 }
 
-/** The zones' outlines on a plain ground, fitted to the box (no map tiles). */
-function ZoneMap({ zones }: { zones: CoverageZone[] }) {
-  const W = 340; const H = 260; const pad = 14;
-  const shapes = useMemo(() => {
-    const pts = zones.flatMap(z => z.path ?? []);
-    if (!pts.length) return [];
-    const lats = pts.map(p => p.lat); const lngs = pts.map(p => p.lng);
-    const minLat = Math.min(...lats); const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs); const maxLng = Math.max(...lngs);
-    // Longitude shrinks with latitude; keep the shapes' true proportions.
-    const kx = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180);
-    const spanX = (maxLng - minLng) * kx || 1e-6; const spanY = maxLat - minLat || 1e-6;
-    const scale = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanY);
-    const ox = (W - spanX * scale) / 2; const oy = (H - spanY * scale) / 2;
-    return zones.map(z => ({
-      id: z.id, soon: z.stage === 'coming_soon',
-      points: (z.path ?? []).map(p => `${(ox + (p.lng - minLng) * kx * scale).toFixed(1)},${(oy + (maxLat - p.lat) * scale).toFixed(1)}`).join(' '),
-    }));
-  }, [zones]);
-  return (
-    <View style={styles.mapBox}>
-      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
-        {shapes.map(s => (
-          <Polygon key={s.id} points={s.points}
-            fill={s.soon ? 'rgba(117,114,106,0.08)' : accentSoft}
-            stroke={s.soon ? bf.muted2 : accent} strokeWidth={1.6} strokeDasharray={s.soon ? '5,4' : undefined} strokeLinejoin="round" />
-        ))}
-      </Svg>
-    </View>
-  );
-}
-
 // ─── Policy (the website's policy section, plus the cancellation fee rule) ──
 function Policy() {
   const { t, lang } = useT();
@@ -265,7 +233,6 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
   price: { fontSize: 15.5, fontWeight: '800', color: bf.ink, fontVariant: ['tabular-nums'] },
   member: { fontSize: 12.5, fontWeight: '700', color: accentDeep, fontVariant: ['tabular-nums'] },
-  mapBox: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: bf.line, padding: 8 },
   legend: { flexDirection: 'row', gap: 16 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sw: { width: 14, height: 14, borderRadius: 4 },
