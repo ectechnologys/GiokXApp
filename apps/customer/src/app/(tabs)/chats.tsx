@@ -2,6 +2,7 @@
 // plus each booking whose team chat is live today. Search, All / Unread.
 import { router, useFocusEffect } from 'expo-router';
 import { CircleAlert, Clock, Pin, Search, X } from 'lucide-react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +11,6 @@ import { ChatAvatar, cw, whenLabel } from '@/components/chatUi';
 import { useChatConvs, type Conv } from '@/lib/chatConvs';
 import { useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
-import { queryClient } from '@/lib/queries';
 import { useDisplaySettings } from '@/lib/settings';
 import { accent } from '@/lib/theme';
 
@@ -28,12 +28,13 @@ export default function Chats() {
   // A booking chat shows here once the bookings say it is open (the crew is
   // on the way, or it is time). The web hears that live; here, look again on
   // coming to this tab and every 10 s while on it, so no pull-to-refresh.
+  const qc = useQueryClient();
   useFocusEffect(useCallback(() => {
-    const again = () => { void queryClient.invalidateQueries({ queryKey: ['bookings'] }); };
+    const again = () => { void qc.invalidateQueries({ queryKey: ['bookings'] }); };
     again();
     const timer = setInterval(again, 10_000);
     return () => clearInterval(timer);
-  }, []));
+  }, [qc]));
 
   const unreadCount = convs.filter(c => c.unread).length;
   const needle = q.trim().toLowerCase();
