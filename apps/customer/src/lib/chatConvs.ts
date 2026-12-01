@@ -3,7 +3,7 @@
 // (web ChatWorkspace backUnread, 2026-11-30). Same query keys as before, so
 // the two screens share one cache and one poll.
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { tenant } from '@/config/tenant';
@@ -102,8 +102,14 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
     c.waiting = e.state;
   }
 
-  const refresh = () => { void support.refetch(); void bookings.refetch(); };
-  return { convs, refreshing: support.isRefetching, refresh };
+  // The pull-down spinner is for a pull only: the timed checks and live
+  // updates refresh quietly, as on the web.
+  const [pulling, setPulling] = useState(false);
+  const refresh = () => {
+    setPulling(true);
+    void Promise.allSettled([support.refetch(), bookings.refetch()]).then(() => setPulling(false));
+  };
+  return { convs, refreshing: pulling, refresh };
 }
 
 const FAST = { support: 5_000, chats: 5_000 };
