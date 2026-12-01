@@ -32,7 +32,9 @@ export default function BookingChat() {
   // stays as a backstop. After a (re)join, fetch what was said meanwhile.
   useLive(`tenant-${tenant.tenantId}-chat-${id}`, {
     message: (m: ChatMessage) => {
-      if (!m?.id) return;
+      // Only the other side's (web): our own are on screen already, and our
+      // instant announcement must not show a tick before the server has it.
+      if (!m?.id || m.sender_type === 'customer') return;
       qc.setQueryData(['chat', id], (old: any) => (old ? { ...old, messages: placeMessage(old.messages, m) } : old));
       void qc.invalidateQueries({ queryKey: ['chat', id] });
     },
