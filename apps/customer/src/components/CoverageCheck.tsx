@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ZoneMap } from '@/components/ZoneMap';
+import { CoverageMap } from '@/components/CoverageMap';
 import { useT } from '@/lib/i18n';
 import { currentAddress } from '@/lib/location';
 import { autocomplete, newSessionToken, placeDetails, type PlaceSuggestion } from '@/lib/places';
@@ -26,6 +26,8 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [spot, setSpot] = useState<(LatLng & { label: string }) | null>(null);
+  /** A finger is on the map: the panel holds still so the map can pan. */
+  const [hold, setHold] = useState(false);
   const session = useRef(newSessionToken());
   const typed = useRef(false);
 
@@ -83,7 +85,7 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
               <X size={17} color={bf.ink3} strokeWidth={2.6} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={[styles.body, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+          <ScrollView scrollEnabled={!hold} contentContainerStyle={[styles.body, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
             <View style={styles.search}>
               <Search size={19} color={bf.muted} />
               <TextInput value={q} onChangeText={v => { typed.current = true; setQ(v); if (v.trim().length < 3) setList([]); }}
@@ -110,8 +112,13 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
             </Pressable>
 
             {zones.length > 0 && (
-              <ZoneMap zones={zones} height={220} highlight={zoneName}
-                pin={spot ? { lat: spot.lat, lng: spot.lng, tone } : null} />
+              <>
+                <CoverageMap zones={zones} height={280} highlight={zoneName}
+                  pin={spot ? { lat: spot.lat, lng: spot.lng, tone } : null}
+                  onTouching={setHold}
+                  onPick={p => { setList([]); setErr(null); typed.current = false; setQ(t('Spot on the map')); setSpot({ ...p, label: '' }); }} />
+                <Text style={styles.tip}>{t('Tip: tap anywhere on the map to check that spot.')}</Text>
+              </>
             )}
 
             {!!err && <Text style={styles.err}>{err}</Text>}
@@ -193,6 +200,7 @@ const styles = StyleSheet.create({
   chipSoon: { borderStyle: 'dashed', backgroundColor: 'transparent' },
   chipText: { fontSize: 13, fontWeight: '600', color: bf.ink2 },
   sub: { fontSize: 14, color: bf.muted },
+  tip: { fontSize: 12.5, color: bf.muted, marginTop: -4 },
   cta: { marginTop: 6, height: 56, borderRadius: 16, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: '#f5f2ea', fontSize: 16.5, fontWeight: '700' },
 });

@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ZoneMap } from '@/components/ZoneMap';
+import { CoverageMap } from '@/components/CoverageMap';
 import { tenant } from '@/config/tenant';
 import { fmtDuration, getServices, slotMinutes, type ServiceRow } from '@/lib/booking';
 import { money } from '@/lib/format';
@@ -26,6 +26,7 @@ export default function Info() {
   const { t } = useT();
   const insets = useSafeAreaInsets();
   const { kind } = useLocalSearchParams<{ kind?: string }>();
+  const [hold, setHold] = useState(false);
   const [tab, setTab] = useState<InfoKind>(KINDS.some(x => x.k === kind) ? (kind as InfoKind) : 'prices');
 
   return (
@@ -43,9 +44,9 @@ export default function Info() {
           </Pressable>
         ))}
       </View>
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: 32 + insets.bottom }]}>
+      <ScrollView scrollEnabled={!hold} contentContainerStyle={[styles.body, { paddingBottom: 32 + insets.bottom }]}>
         {tab === 'prices' && <Prices />}
-        {tab === 'coverage' && <Coverage />}
+        {tab === 'coverage' && <Coverage onTouching={setHold} />}
         {tab === 'policy' && <Policy />}
         {tab === 'reviews' && <Reviews />}
       </ScrollView>
@@ -93,8 +94,8 @@ function Prices() {
   );
 }
 
-// ─── Coverage (web CoverageMap: the zones, drawn from their outlines) ───────
-function Coverage() {
+// ─── Coverage (web CoverageMap: the zones on a Google map) ──────────────────
+function Coverage({ onTouching }: { onTouching: (on: boolean) => void }) {
   const { t } = useT();
   const s = useDisplaySettings();
   const zones = s.data?.coverage?.zones ?? [];
@@ -104,7 +105,7 @@ function Coverage() {
   if (!zones.length) return <Empty text={t('Ask us whether we cover your area.')} />;
   return (
     <>
-      <ZoneMap zones={zones} />
+      <CoverageMap zones={zones} height={300} onTouching={onTouching} />
       <View style={styles.legend}>
         <View style={styles.legendItem}><View style={[styles.sw, { backgroundColor: accent }]} /><Text style={styles.rowSub}>{t('We clean here')}</Text></View>
         {soon.length > 0 && <View style={styles.legendItem}><View style={[styles.sw, styles.swSoon]} /><Text style={styles.rowSub}>{t('Coming soon')}</Text></View>}
