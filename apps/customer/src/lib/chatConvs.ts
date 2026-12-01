@@ -6,10 +6,12 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
-import { useOutboxEntries } from '@/lib/chatOutbox';
+import { tenant } from '@/config/tenant';
+import { inOutbox, useOutboxEntries } from '@/lib/chatOutbox';
 import { useChatReads } from '@/lib/chatReads';
 import { chatList, supportList, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
+import { holdLive, useHeldAll, useLiveTopics, withHeld } from '@/lib/live';
 import { queryClient, useBookings } from '@/lib/queries';
 
 export interface Conv { id: string; name: string; channel: 'web' | 'booking'; preview: string; at: string; unread: boolean; tags?: string[]; pinned?: boolean;
@@ -28,11 +30,38 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
     queries: live.map(b => ({ queryKey: ['chat', b.id], queryFn: () => chatList(token, b.id), refetchInterval: every.chats })),
   });
 
+  // Live, as the web's chat button: each open booking chat's topic and the
+  // Customer Service one bring a new message the moment it is sent (held
+  // until the server has it), and the bookings topic brings a chat that has
+  // just opened. The timed checks stay as a backstop.
+  const tid = tenant.tenantId;
+  const thread0 = support.data?.thread ?? null;
+  const chatTopic = (id: string) => `tenant-${tid}-chat-${id}`;
+  const supportTopic = thread0 ? `tenant-${tid}-support-${thread0.id}` : null;
+  useLiveTopics(
+    [`tenant-${tid}-appointments`, ...live.map(b => chatTopic(b.id)), ...(supportTopic ? [supportTopic] : [])],
+    (topic, event, p) => {
+      if (topic === `tenant-${tid}-appointments`) {
+        if (event === 'changed') void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+        return;
+      }
+      if (topic === supportTopic) {
+        if (event === 'message' && p?.id && !inOutbox(String(p.id))) holdLive('s:support', p);
+        else if (event === 'status' || event === 'joined') void queryClient.invalidateQueries({ queryKey: ['support'] });
+        return;
+      }
+      const id = topic.slice(`tenant-${tid}-chat-`.length);
+      if (event === 'message' && p?.id && !inOutbox(String(p.id))) holdLive(`b:${id}`, p);
+      else if (event === 'joined') void queryClient.invalidateQueries({ queryKey: ['chat', id] });
+    },
+  );
+  const heldAll = useHeldAll();
+
   const msgText = (m: ChatMessage) => (m.image_url ? `📷 ${t('Photo')}` : String(m.body ?? ''));
   const unreadSince = (id: string, at: string) => !reads[id] || reads[id] < at;
 
   const thread = support.data?.thread ?? null;
-  const sLast = (support.data?.messages ?? []).slice(-1)[0];
+  const sLast = withHeld(support.data?.messages ?? [], heldAll.get('s:support')).slice(-1)[0];
   const convs: Conv[] = [{
     id: 's:support',
     name: t('Customer Service'),
@@ -46,7 +75,7 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
     pinned: true,
   }];
   live.forEach((b, i) => {
-    const msgs = bookingChats[i]?.data?.messages ?? [];
+    const msgs = withHeld(bookingChats[i]?.data?.messages ?? [], heldAll.get(`b:${b.id}`));
     const last = msgs[msgs.length - 1];
     convs.push({
       id: `b:${b.id}`,

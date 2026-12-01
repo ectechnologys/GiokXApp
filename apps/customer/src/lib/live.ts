@@ -188,7 +188,9 @@ type Held = Msg;
 const held = new Map<string, Held[]>();
 const heldSubs = new Set<() => void>();
 const EMPTY: Held[] = [];
-const heldChanged = () => heldSubs.forEach(f => f());
+let heldAll: ReadonlyMap<string, Held[]> = new Map();
+const heldChanged = () => { heldAll = new Map(held); heldSubs.forEach(f => f()); };
+const heldSub = (f: () => void) => { heldSubs.add(f); return () => { heldSubs.delete(f); }; };
 const holdTimes = new Map<string, number>();
 
 /** Hold a live message for this chat (`b:<booking>` / `s:support`). */
@@ -216,7 +218,7 @@ export function editHeld(chat: string, m: Held) {
 /** The server's messages plus the held live ones it doesn't have yet, by
  *  time. Held ones the server now has are let go. */
 export function useWithHeld<T extends Msg>(chat: string, server: T[]): T[] {
-  const mine = useSyncExternalStore(f => { heldSubs.add(f); return () => { heldSubs.delete(f); }; }, () => held.get(chat) ?? EMPTY);
+  const mine = useSyncExternalStore(heldSub, () => held.get(chat) ?? EMPTY);
   const ids = new Set(server.map(m => String(m.id)));
   const extra = mine.filter(m => !ids.has(String(m.id)));
   useEffect(() => {
@@ -230,4 +232,29 @@ export function useWithHeld<T extends Msg>(chat: string, server: T[]): T[] {
   let out = server;
   for (const m of extra) out = placeMessage(out, m as unknown as T);
   return out;
+}
+
+/** Every chat's held live messages (for the Chats list), redrawn on change. */
+export const useHeldAll = () => useSyncExternalStore(heldSub, () => heldAll);
+
+/** A chat's server messages with its held live ones, by time (no hook). */
+export function withHeld<T extends Msg>(server: T[], extra: readonly Msg[] | undefined): T[] {
+  if (!extra?.length) return server;
+  const ids = new Set(server.map(m => String(m.id)));
+  let out = server;
+  for (const m of extra) if (!ids.has(String(m.id))) out = placeMessage(out, m as unknown as T);
+  return out;
+}
+
+/** Listen to several topics at once (the Chats list: one per open chat). */
+export function useLiveTopics(topics: string[], handler: (topic: string, event: string, payload: any) => void) {
+  const h = useRef(handler);
+  useEffect(() => { h.current = handler; });
+  const key = topics.join(',');
+  useEffect(() => {
+    if (!key) return;
+    const offs = key.split(',').map(topic => listen(topic,
+      new Proxy({} as Handlers, { get: (_, ev: string) => (p: unknown) => h.current(topic, ev, p) })));
+    return () => offs.forEach(off => off());
+  }, [key]);
 }
