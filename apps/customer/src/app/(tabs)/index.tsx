@@ -1,10 +1,11 @@
 // Home (design B, "your next visit first"): the job happening now or the next
-// one up, with its live progress and the crew's chat; then the services to
-// book, "Book again" with the last service, and credits + membership.
+// one up, with its live progress and the crew's chat; then Price list,
+// Coverage, Policy and Reviews; "Book again" with the last service; credits
+// and membership.
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
-  Building2, Camera, ChevronRight, Coins, Crown, Home as HomeIcon, MessageCircle, RotateCcw, Shirt, Sofa, Sparkles, Truck, Wind,
+  Camera, ChevronRight, Coins, Crown, MapPinned, MessageCircle, RotateCcw, ShieldCheck, Star, Tag,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -18,6 +19,7 @@ import { fmtBookingDate, fmtShortDate, useT } from '@/lib/i18n';
 import { useBookings, useCoins, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
+import { avgRating, useReviews } from '@/lib/siteInfo';
 import { accent, accentDeep, bf } from '@/lib/theme';
 
 const ink = '#29292f';
@@ -25,18 +27,6 @@ const cream = '#f5f2ea';
 const live = '#4cc28c';
 
 type Icon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
-
-/** A service's icon from its name (the services have no icon of their own). */
-function iconFor(name: string): Icon {
-  const n = name.toLowerCase();
-  if (/move|shift|pindah/.test(n)) return Truck;
-  if (/office|commercial|pejabat/.test(n)) return Building2;
-  if (/aircon|air-con|air con/.test(n)) return Wind;
-  if (/iron|laundry/.test(n)) return Shirt;
-  if (/sofa|mattress|carpet|curtain/.test(n)) return Sofa;
-  if (/deep|spring|post|renovat/.test(n)) return Sparkles;
-  return HomeIcon;
-}
 
 const minutes = (t: string | null | undefined) => {
   const [h, m] = String(t ?? '').split(':').map(Number);
@@ -90,6 +80,16 @@ export default function Home() {
     ? Math.ceil((Date.parse(`${cust.member_expires.slice(0, 10)}T23:59:59`) - now) / 86_400_000) : null;
   const isMember = !!cust?.is_member && (memberDays == null || memberDays >= 0);
 
+  const zones = useDisplaySettings().data?.coverage?.zones ?? [];
+  const reviews = useReviews().data ?? [];
+  const avg = avgRating(reviews);
+  const tiles: { kind: string; label: string; icon: Icon; badge?: string }[] = [
+    { kind: 'prices', label: t('Price list'), icon: Tag },
+    { kind: 'coverage', label: t('Coverage'), icon: MapPinned, badge: zones.length ? String(zones.filter(z => z.stage === 'active').length) : undefined },
+    { kind: 'policy', label: t('Policy'), icon: ShieldCheck },
+    { kind: 'reviews', label: t('Reviews'), icon: Star, badge: avg ? `${avg.toFixed(1)}★` : undefined },
+  ];
+
   const refresh = () => { void bookings.refetch(); void profileQ.refetch(); void coinsQ.refetch(); void svcQ.refetch(); };
   const book = (s?: ServiceRow) => router.push(s ? { pathname: '/book', params: { service: s.id } } : '/book');
 
@@ -111,20 +111,18 @@ export default function Home() {
         {job ? <JobCard b={job} now={now} today={today} timeFormat={timeFormat} /> : <EmptyCard onBook={() => book()} />}
 
         <View style={{ gap: 12 }}>
-          <View style={styles.secHead}>
-            <Text style={styles.secTitle}>{t('Book a clean')}</Text>
-            <Pressable onPress={() => book()} hitSlop={8}><Text style={styles.link}>{t('See all')}</Text></Pressable>
-          </View>
+          <Text style={styles.secTitle}>{t('Good to know')}</Text>
           <View style={styles.grid}>
-            {services.slice(0, 8).map(s => {
-              const I = iconFor(s.name);
-              return (
-                <Pressable key={s.id} onPress={() => book(s)} style={({ pressed }) => [styles.svc, pressed && { opacity: 0.7 }]}>
-                  <View style={styles.tile}><I size={25} color={accentDeep} strokeWidth={1.9} /></View>
-                  <Text style={styles.svcText} numberOfLines={2}>{s.name}</Text>
-                </Pressable>
-              );
-            })}
+            {tiles.map(x => (
+              <Pressable key={x.kind} onPress={() => router.push({ pathname: '/info', params: { kind: x.kind } })}
+                style={({ pressed }) => [styles.svc, pressed && { opacity: 0.7 }]}>
+                <View style={styles.tile}>
+                  <x.icon size={25} color={accentDeep} strokeWidth={1.9} />
+                  {x.badge ? <View style={styles.tileBadge}><Text style={styles.tileBadgeText}>{x.badge}</Text></View> : null}
+                </View>
+                <Text style={styles.svcText} numberOfLines={2}>{x.label}</Text>
+              </Pressable>
+            ))}
           </View>
         </View>
 
@@ -280,6 +278,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
   svc: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 3 },
   tile: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, alignItems: 'center', justifyContent: 'center' },
+  tileBadge: { position: 'absolute', top: -4, right: -10, backgroundColor: '#29292f', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 2, borderColor: bf.ground },
+  tileBadgeText: { color: '#e9cf9c', fontSize: 10.5, fontWeight: '800' },
   svcText: { fontSize: 12.5, fontWeight: '500', color: bf.ink2, textAlign: 'center', lineHeight: 16 },
 
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18, padding: 12 },
