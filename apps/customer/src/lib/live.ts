@@ -9,7 +9,7 @@
 // is where sockets die unnoticed. After every (re)join the listeners hear
 // `joined`, so a screen can fetch whatever was said while it wasn't
 // listening. The timed checks stay as a backstop.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/config/backend';
@@ -174,4 +174,60 @@ export function editMessage<T extends Msg>(list: readonly T[] | undefined, msg: 
   const next = prev.slice();
   next[at] = { ...prev[at], ...msg };
   return next;
+}
+
+// ─── live messages held until the server has them ───────────────────────────
+// A live copy can arrive before the server has stored it (the sender's own
+// instant announcement, web broadcastBookingChat). A refresh in that moment
+// doesn't have it yet, and replacing the list with the refresh made the
+// bubble vanish and come back. So a live message is held beside the server's
+// list, by chat, until the list has it (or a minute has passed, web's
+// live-bubble grace).
+const HOLD_MS = 60_000;
+type Held = Msg;
+const held = new Map<string, Held[]>();
+const heldSubs = new Set<() => void>();
+const EMPTY: Held[] = [];
+const heldChanged = () => heldSubs.forEach(f => f());
+const holdTimes = new Map<string, number>();
+
+/** Hold a live message for this chat (`b:<booking>` / `s:support`). */
+export function holdLive(chat: string, m: Held) {
+  const list = held.get(chat) ?? [];
+  held.set(chat, placeMessage(list, m));
+  holdTimes.set(`${chat}|${m.id}`, Date.now());
+  setTimeout(() => {
+    const cur = held.get(chat);
+    if (!cur) return;
+    const next = cur.filter(x => Date.now() - (holdTimes.get(`${chat}|${x.id}`) ?? 0) < HOLD_MS);
+    if (next.length !== cur.length) { held.set(chat, next); heldChanged(); }
+  }, HOLD_MS + 100);
+  heldChanged();
+}
+
+/** An edit to a held message (the server list is edited separately). */
+export function editHeld(chat: string, m: Held) {
+  const cur = held.get(chat);
+  if (!cur?.some(x => String(x.id) === String(m.id))) return;
+  held.set(chat, editMessage(cur, m));
+  heldChanged();
+}
+
+/** The server's messages plus the held live ones it doesn't have yet, by
+ *  time. Held ones the server now has are let go. */
+export function useWithHeld<T extends Msg>(chat: string, server: T[]): T[] {
+  const mine = useSyncExternalStore(f => { heldSubs.add(f); return () => { heldSubs.delete(f); }; }, () => held.get(chat) ?? EMPTY);
+  const ids = new Set(server.map(m => String(m.id)));
+  const extra = mine.filter(m => !ids.has(String(m.id)));
+  useEffect(() => {
+    if (extra.length === mine.length) return;
+    // Let go of what the server has now (after this render).
+    const keep = (held.get(chat) ?? []).filter(m => !ids.has(String(m.id)));
+    held.set(chat, keep);
+    heldChanged();
+  });
+  if (!extra.length) return server;
+  let out = server;
+  for (const m of extra) out = placeMessage(out, m as unknown as T);
+  return out;
 }

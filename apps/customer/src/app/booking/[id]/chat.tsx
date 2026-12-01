@@ -13,7 +13,7 @@ import { dropMessage, inOutbox, queueMessage, retryMessage, useOutbox } from '@/
 import { markRead } from '@/lib/chatReads';
 import { chatList, uuid, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
-import { editMessage, placeMessage, useLive } from '@/lib/live';
+import { editHeld, editMessage, holdLive, useLive, useWithHeld } from '@/lib/live';
 import { useBookings } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
@@ -37,12 +37,14 @@ export default function BookingChat() {
       // Everything else lands now — the team's, and this customer's own from
       // the web or another phone.
       if (!m?.id || inOutbox(String(m.id))) return;
-      qc.setQueryData(['chat', id], (old: any) => (old ? { ...old, messages: placeMessage(old.messages, m) } : old));
-      void qc.invalidateQueries({ queryKey: ['chat', id] });
+      // Held beside the server's list until it has it: a refresh made before
+      // it is stored would otherwise drop it and it would flick back.
+      holdLive(`b:${id}`, m);
     },
     edit: (m: ChatMessage) => {
       if (!m?.id) return;
       qc.setQueryData(['chat', id], (old: any) => (old ? { ...old, messages: editMessage(old.messages, m) } : old));
+      editHeld(`b:${id}`, m);
     },
     joined: () => { void qc.invalidateQueries({ queryKey: ['chat', id] }); },
   });
@@ -50,7 +52,7 @@ export default function BookingChat() {
   const outbox = useOutbox(`b:${id}`, session!.customer.id);
 
   const server = q.data?.messages ?? [];
-  const messages = outbox.merge(server);
+  const messages = outbox.merge(useWithHeld(`b:${id}`, server));
   const lastAt = server[server.length - 1]?.created_at;
   useEffect(() => { if (lastAt) markRead(`b:${id}`, lastAt); }, [id, lastAt]);
 

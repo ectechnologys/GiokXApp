@@ -12,7 +12,7 @@ import { dropMessage, inOutbox, queueMessage, retryMessage, useOutbox } from '@/
 import { markRead } from '@/lib/chatReads';
 import { supportList, uuid, type ChatMessage } from '@/lib/extras';
 import { useT } from '@/lib/i18n';
-import { editMessage, placeMessage, useLive } from '@/lib/live';
+import { editHeld, editMessage, holdLive, useLive, useWithHeld } from '@/lib/live';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
 import { tenant } from '@/config/tenant';
@@ -34,12 +34,14 @@ export default function Support() {
       // Everything else lands now — the team's, and this customer's own from
       // the web or another phone.
       if (!m?.id || inOutbox(String(m.id))) return;
-      qc.setQueryData(['support'], (old: any) => (old ? { ...old, messages: placeMessage(old.messages, m) } : old));
-      void qc.invalidateQueries({ queryKey: ['support'] });
+      // Held beside the server's list until it has it: a refresh made before
+      // it is stored would otherwise drop it and it would flick back.
+      holdLive('s:support', m);
     },
     edit: (m: ChatMessage) => {
       if (!m?.id) return;
       qc.setQueryData(['support'], (old: any) => (old ? { ...old, messages: editMessage(old.messages, m) } : old));
+      editHeld('s:support', m);
     },
     status: () => { void qc.invalidateQueries({ queryKey: ['support'] }); },
     joined: () => { void qc.invalidateQueries({ queryKey: ['support'] }); },
@@ -49,7 +51,7 @@ export default function Support() {
 
   const thread = q.data?.thread && q.data.thread.status !== 'closed' ? q.data.thread : null;
   const server = thread ? q.data?.messages ?? [] : [];
-  const messages = outbox.merge(server);
+  const messages = outbox.merge(useWithHeld('s:support', server));
   const lastAt = server[server.length - 1]?.created_at;
   useEffect(() => { if (lastAt) markRead('s:support', lastAt); }, [lastAt]);
 
