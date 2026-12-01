@@ -10,6 +10,11 @@ export class ApiError extends Error {
   }
 }
 
+/** The server never answered (no signal, airplane mode: fetch's own failure,
+ *  e.g. "Network request failed" / "fetch failed: UnknownHostException").
+ *  Anything the server said comes back as an ApiError instead. */
+export const isNoConnection = (e: unknown) => !!e && !(e instanceof ApiError);
+
 export async function callFunction<T>(
   fn: string,
   body: Record<string, unknown>,

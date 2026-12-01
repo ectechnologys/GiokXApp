@@ -8,6 +8,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ChatThread } from '@/components/ChatThread';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import { useOutbox } from '@/components/chat/useOutbox';
+import { isNoConnection } from '@/lib/api';
 import { markRead } from '@/lib/chatReads';
 import { supportList, supportRequest, supportSend, supportSendImage, uuid, type ChatMessage } from '@/lib/extras';
 import { useT } from '@/lib/i18n';
@@ -61,7 +62,7 @@ export default function Support() {
       ) : null}
       messages={messages}
       loading={q.isPending}
-      error={err ?? (q.isError ? t((q.error as Error).message) : null)}
+      error={err ?? (q.isError && !isNoConnection(q.error) ? t((q.error as Error).message) : null)}
       canSend={canSend}
       closedNote={!allowed ? t("Messaging isn't available right now. Please call us instead.") : pending ? t('You can write again once the team opens the chat.') : null}
       emptyHint={!thread ? t("We'll open the chat as soon as someone picks it up, and you'll see their reply here.") : undefined}

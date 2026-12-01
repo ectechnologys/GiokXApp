@@ -9,6 +9,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ChatThread, CrewStrip } from '@/components/ChatThread';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import { useOutbox } from '@/components/chat/useOutbox';
+import { isNoConnection } from '@/lib/api';
 import { markRead } from '@/lib/chatReads';
 import { chatList, chatSend, chatSendImage, uuid, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
@@ -75,7 +76,7 @@ export default function BookingChat() {
         banner={crew}
         messages={messages}
         loading={q.isPending}
-        error={err ?? (q.isError ? t((q.error as Error).message) : null)}
+        error={err ?? (q.isError && !isNoConnection(q.error) ? t((q.error as Error).message) : null)}
         canSend={open}
         closedNote={!q.data ? null
           : !q.data.enabled ? t('Chat isn’t available for this booking.')
