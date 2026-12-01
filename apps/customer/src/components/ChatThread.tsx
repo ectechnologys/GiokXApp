@@ -50,11 +50,6 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
   // Other chats with unread messages, on the back arrow (web, 2026-11-30).
   const backUnread = useOtherUnread(useSession().session!.token, id);
   const list = useRef<FlatList<Row>>(null);
-  const atBottom = useRef(true);
-  // Only a finger moving the list decides "not at the bottom": the list's own
-  // jumps fire scroll events while rows are still being laid out, which used
-  // to leave a chat opening a little short of the latest message.
-  const touching = useRef(false);
   const [showJump, setShowJump] = useState(false);
   const [photo, setPhoto] = useState<{ urls: string[]; index: number } | null>(null);
 
@@ -63,28 +58,17 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
   const slots = useMemo(() => nameSlots(msgs), [msgs]);
   const byId = useMemo(() => new Map(msgs.map(m => [String(m.id), m])), [msgs]);
 
-  // The scroll view's own end (its real height), not the list's estimate,
-  // which lags while rows are still being measured.
-  const toEnd = (animated: boolean) => {
-    const sv = list.current?.getScrollResponder() as { scrollToEnd?: (o: { animated: boolean }) => void } | undefined;
-    if (sv?.scrollToEnd) sv.scrollToEnd({ animated }); else list.current?.scrollToEnd({ animated });
-  };
-  // Rows grow the list in steps while the chat opens; the phone draws each
-  // step a moment after it is reported, so a jump made right away stops at the
-  // old end. Jump again once it is drawn.
-  const follow = () => {
-    if (!atBottom.current) return;
-    toEnd(false);
-    requestAnimationFrame(() => { if (atBottom.current) toEnd(false); });
-    setTimeout(() => { if (atBottom.current) toEnd(false); }, 150);
-  };
+  // The list is drawn newest-first and flipped (inverted), so it starts at the
+  // latest message with no scrolling on open; the bottom is offset 0.
+  const shownRows = useMemo(() => [...rows].reverse(), [rows]);
+  const toEnd = (animated: boolean) => list.current?.scrollToOffset({ offset: 0, animated });
   const openPhoto = useCallback((urls: string[], index: number) => setPhoto({ urls, index }), []);
   const retry = useCallback((m: Msg) => onRetry?.(m), [onRetry]);
 
   const handleAttach = async (source: 'library' | 'camera') => {
     try {
       const files = await pickPhotos(source);
-      if (files.length && onSendPhotos) { atBottom.current = true; onSendPhotos(files); }
+      if (files.length && onSendPhotos) { onSendPhotos(files); setTimeout(() => toEnd(true), 50); }
     } catch (e) { onError?.(t((e as Error).message)); }
   };
 
@@ -116,24 +100,21 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
           ) : (
             <FlatList
               ref={list}
-              data={rows}
+              data={shownRows}
+              inverted
               keyExtractor={r => r.key}
-              contentContainerStyle={{ paddingBottom: 12, flexGrow: 1 }}
+              // Flipped: this top padding is the gap above the composer.
+              contentContainerStyle={{ paddingTop: 12, flexGrow: 1 }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="interactive"
+              // Reading older messages: a new one arriving doesn't move them;
+              // at the latest, it comes into view.
+              maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 }}
               onScroll={e => {
-                const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-                const near = contentSize.height - contentOffset.y - layoutMeasurement.height < 120;
-                if (touching.current) atBottom.current = near;
+                const near = e.nativeEvent.contentOffset.y < 120;
                 if (near === showJump) setShowJump(!near);
               }}
               scrollEventThrottle={100}
-              onScrollBeginDrag={() => { touching.current = true; }}
-              onScrollEndDrag={() => { touching.current = false; }}
-              onMomentumScrollBegin={() => { touching.current = true; }}
-              onMomentumScrollEnd={() => { touching.current = false; }}
-              onContentSizeChange={follow}
-              onLayout={follow}
               ListEmptyComponent={(
                 <View style={styles.emptyRow}>
                   <View style={styles.emptyPill}><Text style={styles.emptyText}>{emptyHint ?? t('No messages yet.')}</Text></View>
@@ -149,7 +130,7 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
             />
           )}
           {showJump && !loading ? (
-            <Pressable onPress={() => { atBottom.current = true; toEnd(true); }} style={styles.jump} accessibilityLabel={t('Jump to latest')}>
+            <Pressable onPress={() => toEnd(true)} style={styles.jump} accessibilityLabel={t('Jump to latest')}>
               <ChevronDown size={20} color={cw.sub} strokeWidth={2.2} />
             </Pressable>
           ) : null}
@@ -158,8 +139,8 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
         {canSend ? (
           <Composer
             placeholder={placeholder}
-            onFocus={() => { atBottom.current = true; setTimeout(() => toEnd(true), 300); }}
-            onSendText={body => { atBottom.current = true; onSendText(body); }}
+            onFocus={() => { setTimeout(() => toEnd(true), 300); }}
+            onSendText={body => { onSendText(body); setTimeout(() => toEnd(true), 50); }}
             onAttach={onSendPhotos ? src => { void handleAttach(src); } : undefined}
           />
         ) : closedNote ? (
