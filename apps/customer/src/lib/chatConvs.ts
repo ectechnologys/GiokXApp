@@ -3,10 +3,10 @@
 // (web ChatWorkspace backUnread, 2026-11-30). Same query keys as before, so
 // the two screens share one cache and one poll.
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
-import { onOutbox, outboxFor } from '@/lib/chatOutbox';
+import { useOutboxEntries } from '@/lib/chatOutbox';
 import { useChatReads } from '@/lib/chatReads';
 import { chatList, supportList, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
@@ -63,10 +63,9 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
 
   // A message still waiting in the outbox is the chat's last line, with a
   // clock (or ⚠ if refused), as WhatsApp shows it (web 766bbac).
-  const [, bump] = useState(0);
-  useEffect(() => onOutbox(() => bump(n => n + 1)), []);
+  const waitingAll = useOutboxEntries();
   for (const c of convs) {
-    const box = outboxFor(c.id);
+    const box = waitingAll.filter(e => e.key === c.id);
     const e = box[box.length - 1];
     if (!e || (c.at && e.msg.created_at < c.at)) continue;
     c.preview = `${t('You')}: ${e.photo ? `📷 ${t('Photo')}` : e.body}`;

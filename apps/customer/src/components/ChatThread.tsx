@@ -107,9 +107,6 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
               contentContainerStyle={{ paddingTop: 12, flexGrow: 1 }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="interactive"
-              // Reading older messages: a new one arriving doesn't move them;
-              // at the latest, it comes into view.
-              maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 }}
               onScroll={e => {
                 const near = e.nativeEvent.contentOffset.y < 120;
                 if (near === showJump) setShowJump(!near);

@@ -12,7 +12,7 @@
 // so a message that got through just as the connection dropped is never
 // delivered twice.
 import { Directory, File, Paths } from 'expo-file-system';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { rememberPreview } from '@/components/chat/preview';
@@ -79,15 +79,16 @@ const changed = () => {
 
 export function onOutbox(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
 
-/** What is still on its way in one conversation, as bubbles. */
-export const outboxFor = (key: string, who?: string) =>
-  entries.filter(e => e.key === key && (!who || e.who === who));
+/** Every waiting message, as a value that changes whenever the outbox does
+ *  (a new array each time), so screens — memoized by the React Compiler —
+ *  redraw on every change instead of keeping a stale list. */
+export const useOutboxEntries = () => useSyncExternalStore(onOutbox, () => entries);
 
 export function useOutbox(key: string, who: string) {
-  const [, bump] = useState(0);
-  useEffect(() => onOutbox(() => bump(n => n + 1)), []);
-  const mine = outboxFor(key, who);
-  const shown = mine.map(e => ({ ...e.msg, pending: e.state === 'sending', failed: e.state === 'refused' ? (e.reason || 'not sent') : null }));
+  const all = useOutboxEntries();
+  const shown = all
+    .filter(e => e.key === key && e.who === who)
+    .map(e => ({ ...e.msg, pending: e.state === 'sending', failed: e.state === 'refused' ? (e.reason || 'not sent') : null }));
   return {
     /** Server rows first, then what is still on its way. */
     merge: (server: ChatMessage[]) => {
