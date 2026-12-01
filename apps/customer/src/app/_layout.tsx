@@ -8,6 +8,7 @@ import { useColorScheme } from 'react-native';
 
 import { queryClient } from '@/lib/queries';
 import { accent } from '@/lib/theme';
+import { setOutboxSession } from '@/lib/chatOutbox';
 import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
@@ -39,6 +40,11 @@ function Routes() {
   // Signing out drops every cached screen's data.
   useEffect(() => {
     if (!session) queryClient.clear();
+  }, [session]);
+
+  // Chat messages waiting to go send from any screen (lib/chatOutbox).
+  useEffect(() => {
+    setOutboxSession(session?.token ?? null, session?.customer.id ?? null);
   }, [session]);
 
   if (loading) return null;

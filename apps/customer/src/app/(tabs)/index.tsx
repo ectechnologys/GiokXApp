@@ -1,7 +1,8 @@
 // Appt. tab — the web /account "My appointments" card: Upcoming (sort toggle),
-// Past and Cancelled, each row with its own actions.
+// Past and Cancelled, each row with its own actions. Past and Cancelled start
+// folded under a header with a count and an arrow (web 6d7b9c2).
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpDown, CalendarDays, ChevronRight, Star } from 'lucide-react-native';
+import { ArrowUpDown, CalendarDays, ChevronDown, ChevronRight, Star } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -34,7 +35,11 @@ export default function Appointments() {
   const cancel = useCancelBooking(token, settings, profile, pointsName);
   const [sort, setSort] = useState<'soonest' | 'latest'>('soonest');
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const rowY = useRef<Record<string, number>>({});
+  /** Each row, measured against the list (rows sit inside folded groups). */
+  const rows = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
+  const content = useRef<React.ComponentRef<typeof View>>(null);
+  const [pastOpen, setPastOpen] = useState(false);
+  const [cancelledOpen, setCancelledOpen] = useState(false);
   const today = todayIso();
 
   const all = useMemo(() => q.data ?? [], [q.data]);
@@ -48,18 +53,28 @@ export default function Appointments() {
     ? all.filter(b => b.team_completed_at && b.status !== 'cancelled' && !reviewBy[b.id]) : [];
 
   const row = (b: (typeof all)[number], opts: { muted?: boolean; cancellable?: boolean; upcoming?: boolean }) => (
-    <View key={b.id} onLayout={e => { rowY.current[b.id] = e.nativeEvent.layout.y; }}>
+    <View key={b.id} ref={r => { rows.current[b.id] = r; }} collapsable={false}>
       <BookingRow b={b} token={token} timeFormat={timeFormat} muted={opts.muted} canAdd={opts.upcoming}
         onCancel={opts.cancellable && canCancel(b) ? cancel.confirm : undefined} cancelling={cancel.busyId === b.id}
         review={reviewBy[b.id]} googleUrl={settings?.reviews?.googleUrl} googleThreshold={settings?.reviews?.googleThreshold} tenantName={tenant.name} />
     </View>
   );
 
+  // The job to review is usually under Past, which starts folded: open it, then scroll.
+  const toReview = (b: (typeof all)[number]) => {
+    if (b.booking_date < today && b.status !== 'cancelled') setPastOpen(true);
+    setTimeout(() => {
+      const r = rows.current[b.id];
+      if (r && content.current) r.measureLayout(content.current, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - 80), animated: true }));
+    }, 80);
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
       <AppHeader />
       <ScrollView ref={scroll} contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); reviews.refetch(); }} colors={[accent]} />}>
+        <View ref={content} collapsable={false} style={{ gap: 20 }}>
         {cancel.msg && <Notice tone={cancel.msg.tone}>{cancel.msg.text}</Notice>}
         <PageCard>
           <View style={styles.head}>
@@ -77,7 +92,7 @@ export default function Appointments() {
           ) : (
             <View style={{ marginTop: 16, gap: 20 }}>
               {pendingReviews.length > 0 && (
-                <Pressable onPress={() => scroll.current?.scrollTo({ y: Math.max(0, (rowY.current[pendingReviews[0].id] ?? 0)), animated: true })} style={styles.nudge}>
+                <Pressable onPress={() => toReview(pendingReviews[0])} style={styles.nudge}>
                   <View style={styles.nudgeIcon}><Star size={16} color={accentDeep} strokeWidth={2.5} /></View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.nudgeTitle}>{pendingReviews.length === 1 ? t('How was your service?') : t('How was your {n} recent services?', { n: pendingReviews.length })}</Text>
@@ -102,26 +117,39 @@ export default function Appointments() {
               )}
               {past.length > 0 && (
                 <View>
-                  <Text style={[styles.group, { marginBottom: 8 }]}>{`${t('Past')} · ${past.length}`.toUpperCase()}</Text>
-                  <View style={{ gap: 8 }}>{past.map(b => row(b, { muted: true }))}</View>
+                  <SectionToggle open={pastOpen} onToggle={() => setPastOpen(o => !o)} label={`${t('Past')} · ${past.length}`} />
+                  {pastOpen && <View style={{ gap: 8 }}>{past.map(b => row(b, { muted: true }))}</View>}
                 </View>
               )}
               {cancelled.length > 0 && (
                 <View>
-                  <Text style={[styles.group, { marginBottom: 8 }]}>{`${t('Cancelled')} · ${cancelled.length}`.toUpperCase()}</Text>
-                  <View style={{ gap: 8 }}>{cancelled.map(b => row(b, {}))}</View>
+                  <SectionToggle open={cancelledOpen} onToggle={() => setCancelledOpen(o => !o)} label={`${t('Cancelled')} · ${cancelled.length}`} />
+                  {cancelledOpen && <View style={{ gap: 8 }}>{cancelled.map(b => row(b, {}))}</View>}
                 </View>
               )}
             </View>
           )}
         </PageCard>
+        </View>
       </ScrollView>
       <CancelSheet {...cancel.sheet} />
     </View>
   );
 }
 
+/** Folded group header (web SectionToggle): "PAST · 12  ⌄" — tap to open. */
+function SectionToggle({ open, onToggle, label }: { open: boolean; onToggle: () => void; label: string }) {
+  return (
+    <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
+      style={({ pressed }) => [styles.toggle, open && { marginBottom: 8 }, pressed && { backgroundColor: gray[100] }]}>
+      <Text style={[styles.group, { color: gray[500] }]}>{label.toUpperCase()}</Text>
+      <ChevronDown size={16} color={gray[400]} strokeWidth={2.5} style={open ? { transform: [{ rotate: '180deg' }] } : undefined} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100] },
   content: { padding: 16, paddingTop: 24, paddingBottom: 32, gap: 20 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   icon: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },

@@ -8,10 +8,10 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ChatThread, CrewStrip } from '@/components/ChatThread';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
-import { useOutbox } from '@/components/chat/useOutbox';
 import { isNoConnection } from '@/lib/api';
+import { dropMessage, queueMessage, retryMessage, useOutbox } from '@/lib/chatOutbox';
 import { markRead } from '@/lib/chatReads';
-import { chatList, chatSend, chatSendImage, uuid, type ChatMessage } from '@/lib/extras';
+import { chatList, uuid, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
 import { useBookings } from '@/lib/queries';
 import { useSession } from '@/lib/session';
@@ -26,7 +26,7 @@ export default function BookingChat() {
   const b = useBookings().data?.find(x => x.id === id);
   const q = useQuery({ queryKey: ['chat', id], queryFn: () => chatList(token, id), refetchInterval: 4000 });
   const [err, setErr] = useState<string | null>(null);
-  const outbox = useOutbox(q.refetch);
+  const outbox = useOutbox(`b:${id}`, session!.customer.id);
 
   const server = q.data?.messages ?? [];
   const messages = outbox.merge(server);
@@ -34,8 +34,14 @@ export default function BookingChat() {
   useEffect(() => { if (lastAt) markRead(`b:${id}`, lastAt); }, [id, lastAt]);
 
   const base = (at = new Date()): ChatMessage => ({ id: uuid(), sender_type: 'customer', sender_name: session!.customer.name, body: '', created_at: at.toISOString(), pending: true });
-  const sendText = (m: ChatMessage) => { setErr(null); outbox.send(m, () => chatSend(token, id, m.body, m.id, m.created_at)); };
-  const sendPhoto = (m: ChatMessage, f: PickedPhoto) => { setErr(null); outbox.send(m, () => chatSendImage(token, id, f, m.id, m.created_at), f); };
+  // Through the app-wide outbox (lib/chatOutbox): it keeps going after this
+  // screen closes, and waits for the connection when there is none.
+  const queue = (m: ChatMessage, photo?: PickedPhoto) => {
+    setErr(null);
+    queueMessage({ id: m.id, key: `b:${id}`, who: session!.customer.id, appointmentId: id, body: m.body, photo, msg: m });
+  };
+  const sendText = (m: ChatMessage) => queue(m);
+  const sendPhoto = (m: ChatMessage, f: PickedPhoto) => queue(m, f);
 
   // Who is on the job, as the web crew strip lists them.
   const people = q.data?.participants ?? [];
@@ -88,12 +94,7 @@ export default function BookingChat() {
           const now = Date.now();
           files.forEach((f, i) => sendPhoto({ ...base(new Date(now + i)), image_url: f.uri }, f));
         }}
-        onRetry={m => {
-          const f = outbox.photoFor(m.id);
-          outbox.drop(m.id);
-          if (f) sendPhoto({ ...base(), image_url: f.uri }, f);
-          else if (m.body) sendText({ ...m, failed: null, pending: true, created_at: new Date().toISOString() });
-        }}
+        onRetry={m => { setErr(null); if (m.image_url || m.body) retryMessage(m.id); else dropMessage(m.id); }}
         onError={setErr}
       />
     </>

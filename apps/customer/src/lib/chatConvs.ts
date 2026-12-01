@@ -3,15 +3,18 @@
 // (web ChatWorkspace backUnread, 2026-11-30). Same query keys as before, so
 // the two screens share one cache and one poll.
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { onOutbox, outboxFor } from '@/lib/chatOutbox';
 import { useChatReads } from '@/lib/chatReads';
 import { chatList, supportList, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
 import { queryClient, useBookings } from '@/lib/queries';
 
-export interface Conv { id: string; name: string; channel: 'web' | 'booking'; preview: string; at: string; unread: boolean; tags?: string[]; pinned?: boolean }
+export interface Conv { id: string; name: string; channel: 'web' | 'booking'; preview: string; at: string; unread: boolean; tags?: string[]; pinned?: boolean;
+  /** Its last line is a message still on its way: a clock, or ⚠ if refused. */
+  waiting?: 'sending' | 'refused' }
 
 /** `every`: how often to ask for new messages (ms). The open chat's badge asks
  *  more often, since the web gets them live. */
@@ -57,6 +60,19 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
       tags: [`${t('Live')} · ${fmtBookingDate(b.booking_date)}`],
     });
   });
+
+  // A message still waiting in the outbox is the chat's last line, with a
+  // clock (or ⚠ if refused), as WhatsApp shows it (web 766bbac).
+  const [, bump] = useState(0);
+  useEffect(() => onOutbox(() => bump(n => n + 1)), []);
+  for (const c of convs) {
+    const box = outboxFor(c.id);
+    const e = box[box.length - 1];
+    if (!e || (c.at && e.msg.created_at < c.at)) continue;
+    c.preview = `${t('You')}: ${e.photo ? `📷 ${t('Photo')}` : e.body}`;
+    c.at = e.msg.created_at;
+    c.waiting = e.state;
+  }
 
   const refresh = () => { void support.refetch(); void bookings.refetch(); };
   return { convs, refreshing: support.isRefetching, refresh };

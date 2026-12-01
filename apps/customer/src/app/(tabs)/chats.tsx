@@ -1,7 +1,7 @@
 // Chat tab — the web "Chats" screen: Customer Service (always there, pinned)
 // plus each booking whose team chat is live today. Search, All / Unread.
 import { router } from 'expo-router';
-import { Pin, Search, X } from 'lucide-react-native';
+import { CircleAlert, Clock, Pin, Search, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,6 +75,8 @@ export default function Chats() {
                 <Text style={[styles.when, c.unread && { color: cw.accent, fontWeight: '600' }]}>{whenLabel(c.at, timeFormat) === 'Yesterday' ? t('Yesterday') : whenLabel(c.at, timeFormat)}</Text>
               </View>
               <View style={[styles.line, { marginTop: 2 }]}>
+                {c.waiting === 'sending' && <Clock size={13} color={cw.sub} strokeWidth={2.2} />}
+                {c.waiting === 'refused' && <CircleAlert size={14} color="#dc2626" strokeWidth={2.4} />}
                 <Text style={styles.preview} numberOfLines={1}>{c.preview}</Text>
                 {c.pinned && <Pin size={14} color={cw.muted} strokeWidth={2.2} style={{ transform: [{ rotate: '45deg' }] }} />}
                 {c.unread && <View style={styles.dot} />}

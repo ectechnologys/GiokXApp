@@ -2,17 +2,16 @@
 // first message is a request; it becomes a two-way chat once the business
 // opens it.
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ChatThread } from '@/components/ChatThread';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
-import { useOutbox } from '@/components/chat/useOutbox';
 import { isNoConnection } from '@/lib/api';
+import { dropMessage, queueMessage, retryMessage, useOutbox } from '@/lib/chatOutbox';
 import { markRead } from '@/lib/chatReads';
-import { supportList, supportRequest, supportSend, supportSendImage, uuid, type ChatMessage } from '@/lib/extras';
+import { supportList, uuid, type ChatMessage } from '@/lib/extras';
 import { useT } from '@/lib/i18n';
-import { queryClient } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
 
@@ -23,8 +22,7 @@ export default function Support() {
   const timeFormat = useDisplaySettings().data?.timeFormat ?? '12h';
   const q = useQuery({ queryKey: ['support'], queryFn: () => supportList(token), refetchInterval: 4000 });
   const [err, setErr] = useState<string | null>(null);
-  const refetch = useCallback(() => queryClient.invalidateQueries({ queryKey: ['support'] }), []);
-  const outbox = useOutbox(refetch);
+  const outbox = useOutbox('s:support', session!.customer.id);
 
   const thread = q.data?.thread && q.data.thread.status !== 'closed' ? q.data.thread : null;
   const server = thread ? q.data?.messages ?? [] : [];
@@ -34,15 +32,14 @@ export default function Support() {
 
   const base = (at = new Date()): ChatMessage => ({ id: uuid(), sender_type: 'customer', sender_name: session!.customer.name, body: '', created_at: at.toISOString(), pending: true });
 
-  const sendText = (m: ChatMessage) => {
+  // Through the app-wide outbox (lib/chatOutbox): it keeps going after this
+  // screen closes, and waits for the connection when there is none.
+  const queue = (m: ChatMessage, photo?: PickedPhoto) => {
     setErr(null);
-    outbox.send(m, () => (thread ? supportSend(token, thread.id, m.body, m.id) : supportRequest(token, m.body)));
+    queueMessage({ id: m.id, key: 's:support', who: session!.customer.id, threadId: thread?.id ?? null, body: m.body, photo, msg: m });
   };
-  const sendPhoto = (m: ChatMessage, f: PickedPhoto) => {
-    if (!thread) return;
-    setErr(null);
-    outbox.send(m, () => supportSendImage(token, thread.id, f, m.id), f);
-  };
+  const sendText = (m: ChatMessage) => queue(m);
+  const sendPhoto = (m: ChatMessage, f: PickedPhoto) => { if (thread) queue(m, f); };
 
   const allowed = q.data?.allowed !== false;
   const status = thread?.status;
@@ -73,12 +70,7 @@ export default function Support() {
         const now = Date.now();
         files.forEach((f, i) => sendPhoto({ ...base(new Date(now + i)), image_url: f.uri }, f));
       } : undefined}
-      onRetry={m => {
-        const f = outbox.photoFor(m.id);
-        outbox.drop(m.id);
-        if (f) sendPhoto({ ...base(), image_url: f.uri }, f);
-        else if (m.body) sendText({ ...m, failed: null, pending: true, created_at: new Date().toISOString() });
-      }}
+      onRetry={m => { setErr(null); if (m.image_url || m.body) retryMessage(m.id); else dropMessage(m.id); }}
       onError={setErr}
     />
   );
