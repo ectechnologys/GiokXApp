@@ -40,7 +40,13 @@ export default function Chats() {
   const needle = q.trim().toLowerCase();
   const shown = convs
     .filter(c => (filter === 'unread' ? c.unread : true))
-    .filter(c => !needle || c.name.toLowerCase().includes(needle) || c.preview.toLowerCase().includes(needle));
+    .filter(c => !needle || c.name.toLowerCase().includes(needle) || c.preview.toLowerCase().includes(needle))
+    // As the web: Customer Service pinned on top, then the newest message
+    // first, so a chat that just got a message rises. Compared as times, not
+    // text ("+00:00" and "Z" sort differently); the id breaks a tie.
+    .sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned))
+      || ((Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
+      || a.id.localeCompare(b.id));
 
   const open = (c: Conv) => {
     if (c.id === 's:support') router.push('/support');
