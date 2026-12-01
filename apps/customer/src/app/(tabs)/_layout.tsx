@@ -1,24 +1,29 @@
-// The web portal's bottom bar: Booking · Appt. · Chat · Credits · Account.
+// Bottom bar (home demo): Home · Appt. · Book (round, centre) · Chat · Account.
+// Credits opens from Home and Account.
 // Icon over label; the current one is accent + bold with a short bar on top.
 // Booking opens the booking page (like the web, where it is a link out).
 import { Tabs, router } from 'expo-router';
-import { CalendarDays, CalendarPlus, Coins, MessageCircle, User } from 'lucide-react-native';
+import { CalendarDays, Home, MessageCircle, Plus, User } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useOtherUnread } from '@/lib/chatConvs';
 import { useT } from '@/lib/i18n';
-import { useCoins } from '@/lib/queries';
+import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
 import { accent, gray } from '@/lib/theme';
 
-function Item({ label, icon, active, onPress }: { label: string; icon: (c: string) => ReactNode; active?: boolean; onPress: () => void }) {
+function Item({ label, icon, active, badge, onPress }: { label: string; icon: (c: string) => ReactNode; active?: boolean; badge?: number; onPress: () => void }) {
   const color = active ? accent : gray[700];
   return (
     <Pressable onPress={onPress} style={styles.item} accessibilityRole="tab" accessibilityState={{ selected: !!active }}>
       {active && <View style={styles.mark} />}
-      {icon(color)}
+      <View>
+        {icon(color)}
+        {!!badge && <View style={styles.badge}><Text style={styles.badgeText}>{badge > 9 ? '9+' : badge}</Text></View>}
+      </View>
       <Text style={[styles.label, { color, fontWeight: active ? '700' : '500' }]}>{label}</Text>
     </Pressable>
   );
@@ -29,11 +34,8 @@ export const unstable_settings = { initialRouteName: 'index' };
 export default function TabsLayout() {
   const { t } = useT();
   const insets = useSafeAreaInsets();
-  const coins = useCoins().data;
-  const coinsOn = coins?.enabled === true;
   const chatOn = useDisplaySettings().data?.chatEnabled !== false;
-  const pointsName = coins?.points_name ?? '';
-  const pointsShort = pointsName.split(' ').filter(Boolean).slice(-1)[0] || pointsName;
+  const unread = useOtherUnread(useSession().session?.token ?? '', '');
   // The web bar sits under the keyboard; here it would ride on top of it.
   const [kb, setKb] = useState(false);
   useEffect(() => {
@@ -51,15 +53,19 @@ export default function TabsLayout() {
         const go = (name: string) => { const r = state.routes.find(x => x.name === name); if (r) navigateToTab(r.key); };
         return (
           <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-            <Item label={t('Booking')} icon={c => <CalendarPlus size={20} color={c} strokeWidth={2} />} onPress={() => router.push('/book')} />
-            <Item label={t('Appt.')} icon={c => <CalendarDays size={20} color={c} strokeWidth={2} />} active={current === 'index'} onPress={() => go('index')} />
-            {chatOn && <Item label={t('Chat')} icon={c => <MessageCircle size={20} color={c} strokeWidth={2} />} active={current === 'chats'} onPress={() => go('chats')} />}
-            {coinsOn && <Item label={pointsShort} icon={c => <Coins size={20} color={c} strokeWidth={2} />} active={current === 'credits'} onPress={() => go('credits')} />}
-            <Item label={t('Account')} icon={c => <User size={20} color={c} strokeWidth={2} />} active={current === 'account'} onPress={() => go('account')} />
+            <Item label={t('Home')} icon={c => <Home size={21} color={c} strokeWidth={2} />} active={current === 'index'} onPress={() => go('index')} />
+            <Item label={t('Appt.')} icon={c => <CalendarDays size={21} color={c} strokeWidth={2} />} active={current === 'appointments'} onPress={() => go('appointments')} />
+            <Pressable onPress={() => router.push('/book')} style={styles.item} accessibilityRole="button" accessibilityLabel={t('Book a clean')}>
+              <View style={styles.bookBtn}><Plus size={26} color="#e9cf9c" strokeWidth={2.6} /></View>
+              <Text style={[styles.label, { color: gray[700], fontWeight: '600' }]}>{t('Book')}</Text>
+            </Pressable>
+            {chatOn && <Item label={t('Chat')} badge={unread} icon={c => <MessageCircle size={21} color={c} strokeWidth={2} />} active={current === 'chats'} onPress={() => go('chats')} />}
+            <Item label={t('Account')} icon={c => <User size={21} color={c} strokeWidth={2} />} active={current === 'account' || current === 'credits'} onPress={() => go('account')} />
           </View>
         );
       }}>
       <Tabs.Screen name="index" />
+      <Tabs.Screen name="appointments" />
       <Tabs.Screen name="chats" />
       <Tabs.Screen name="credits" />
       <Tabs.Screen name="account" />
@@ -72,4 +78,7 @@ const styles = StyleSheet.create({
   item: { flex: 1, alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6 },
   mark: { position: 'absolute', top: -10, left: 12, right: 12, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: accent },
   label: { fontSize: 12.5 },
+  bookBtn: { width: 54, height: 54, borderRadius: 27, marginTop: -30, backgroundColor: '#29292f', alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#fff', boxShadow: '0 8px 18px -6px rgba(41,41,47,0.55)' },
+  badge: { position: 'absolute', top: -5, right: -11, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: '#d9481e', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
+  badgeText: { color: '#fff', fontSize: 10.5, fontWeight: '800' },
 });

@@ -10,7 +10,7 @@
 // as the web; the server re-checks everything. Presentation lives in
 // src/components/bookflow/.
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { ArrowLeft, ArrowRight, Check, CreditCard } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -101,6 +101,17 @@ export default function Book() {
   const [failed, setFailed] = useState<Failed | null>(null);
   const [done, setDone] = useState<(BookingSuccess & { booking_ref?: string }) | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // From Home (a service tile, "Book again"): start service-first with it picked.
+  const { service: wantService } = useLocalSearchParams<{ service?: string }>();
+  const usedWant = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wantService || usedWant.current === wantService || !svcQ.data) return;
+    const s = svcQ.data.find(x => x.id === wantService);
+    usedWant.current = wantService;
+    if (!s) return;
+    setOrder('service-first'); setStep(1); setService(s); setAddonIds([]); setDate(null); setTime(null);
+  }, [wantService, svcQ.data]);
+
   const [skipOpen, setSkipOpen] = useState(false);
 
   // ── Multi-date checkout (web multiOn / multiDates / multiPicks) ───────────
@@ -756,7 +767,7 @@ export default function Book() {
         more={(done.bookings?.length ?? 0) > 1 ? done.bookings!.slice(1).map(b => ({
           ref: formatBookingId(b.booking_id), serviceName: b.service_name, date: b.appointment_date, time: b.appointment_time,
         })) : undefined}
-        onBookAgain={reset} onViewBookings={() => { reset(); router.navigate('/'); }} />;
+        onBookAgain={reset} onViewBookings={() => { reset(); router.navigate('/appointments'); }} />;
     }
     return null;
   })();

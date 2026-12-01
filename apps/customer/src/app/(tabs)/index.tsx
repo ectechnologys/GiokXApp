@@ -1,167 +1,297 @@
-// Appt. tab — the web /account "My appointments" card: Upcoming (sort toggle),
-// Past and Cancelled, each row with its own actions. Past and Cancelled start
-// folded under a header with a count and an arrow (web 6d7b9c2).
+// Home (design B, "your next visit first"): the job happening now or the next
+// one up, with its live progress and the crew's chat; then the services to
+// book, "Book again" with the last service, and credits + membership.
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpDown, CalendarDays, ChevronDown, ChevronRight, Star } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import {
+  Building2, Camera, ChevronRight, Coins, Crown, Home as HomeIcon, MessageCircle, RotateCcw, Shirt, Sofa, Sparkles, Truck, Wind,
+} from 'lucide-react-native';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@/components/AppHeader';
-import { BookingRow } from '@/components/BookingRow';
-import { CancelSheet } from '@/components/booking/CancelSheet';
-import { Notice } from '@/components/ui';
-import { PageCard } from '@/components/web';
-import { canCancel, useCancelBooking } from '@/lib/cancel';
-import { myReviews } from '@/lib/extras';
-import { todayIso } from '@/lib/format';
-import { useT } from '@/lib/i18n';
+import { LangSwitch } from '@/components/AppHeader';
+import type { CustomerBooking } from '@/lib/api';
+import { getServices, type ServiceRow } from '@/lib/booking';
+import { fmtTime, todayIso } from '@/lib/format';
+import { fmtBookingDate, fmtShortDate, useT } from '@/lib/i18n';
 import { useBookings, useCoins, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
-import { tenant } from '@/config/tenant';
-import { accent, accentDeep, accentSoft, accentTint, bf, gray } from '@/lib/theme';
+import { accent, accentDeep, bf } from '@/lib/theme';
 
-export default function Appointments() {
+const ink = '#29292f';
+const cream = '#f5f2ea';
+const live = '#4cc28c';
+
+type Icon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
+
+/** A service's icon from its name (the services have no icon of their own). */
+function iconFor(name: string): Icon {
+  const n = name.toLowerCase();
+  if (/move|shift|pindah/.test(n)) return Truck;
+  if (/office|commercial|pejabat/.test(n)) return Building2;
+  if (/aircon|air-con|air con/.test(n)) return Wind;
+  if (/iron|laundry/.test(n)) return Shirt;
+  if (/sofa|mattress|carpet|curtain/.test(n)) return Sofa;
+  if (/deep|spring|post|renovat/.test(n)) return Sparkles;
+  return HomeIcon;
+}
+
+const minutes = (t: string | null | undefined) => {
+  const [h, m] = String(t ?? '').split(':').map(Number);
+  return Number.isFinite(h) ? h * 60 + (m || 0) : null;
+};
+const clock = (iso: string | null | undefined, f: '12h' | '24h') => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return fmtTime(`${d.getHours()}:${d.getMinutes()}`, f);
+};
+
+/** The job to lead with: one under way, else the crew is there, else the next one. */
+function pickFeatured(all: CustomerBooking[], today: string) {
+  const open = all.filter(b => b.status !== 'cancelled' && !b.team_completed_at);
+  const going = open.find(b => b.team_started_at) ?? open.find(b => b.team_arrived_at);
+  if (going) return going;
+  return open
+    .filter(b => b.booking_date >= today)
+    .sort((a, b) => (a.booking_date + a.start_time).localeCompare(b.booking_date + b.start_time))[0] ?? null;
+}
+
+export default function Home() {
   const { t } = useT();
+  const insets = useSafeAreaInsets();
   const { session } = useSession();
-  const token = session!.token;
-  const q = useBookings();
-  const profile = useProfile().data?.customer;
-  const settings = useDisplaySettings().data;
-  const pointsName = useCoins().data?.points_name ?? '';
-  const timeFormat = settings?.timeFormat ?? '12h';
-  const reviewsOn = settings?.reviews?.enabled !== false;
-  const reviews = useQuery({ queryKey: ['my-reviews'], queryFn: () => myReviews(token), enabled: reviewsOn });
-  const cancel = useCancelBooking(token, settings, profile, pointsName);
-  const [sort, setSort] = useState<'soonest' | 'latest'>('soonest');
-  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  /** Each row, measured against the list (rows sit inside folded groups). */
-  const rows = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
-  const content = useRef<React.ComponentRef<typeof View>>(null);
-  const [pastOpen, setPastOpen] = useState(false);
-  const [cancelledOpen, setCancelledOpen] = useState(false);
+  const bookings = useBookings();
+  const profileQ = useProfile();
+  const coinsQ = useCoins();
+  const svcQ = useQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000 });
+  const timeFormat = useDisplaySettings().data?.timeFormat ?? '12h';
   const today = todayIso();
 
-  const all = useMemo(() => q.data ?? [], [q.data]);
-  const cancelled = all.filter(b => b.status === 'cancelled');
-  const active = all.filter(b => b.status !== 'cancelled');
-  const upcomingBase = active.filter(b => b.booking_date >= today);
-  const upcoming = sort === 'soonest' ? [...upcomingBase].reverse() : upcomingBase;
-  const past = active.filter(b => b.booking_date < today);
-  const reviewBy = Object.fromEntries((reviews.data ?? []).map(r => [r.appointment_id, r]));
-  const pendingReviews = reviewsOn && settings?.reviews?.nudge !== false
-    ? all.filter(b => b.team_completed_at && b.status !== 'cancelled' && !reviewBy[b.id]) : [];
+  // The progress bar moves while the job is on.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id); }, []);
 
-  const row = (b: (typeof all)[number], opts: { muted?: boolean; cancellable?: boolean; upcoming?: boolean }) => (
-    <View key={b.id} ref={r => { rows.current[b.id] = r; }} collapsable={false}>
-      <BookingRow b={b} token={token} timeFormat={timeFormat} muted={opts.muted} canAdd={opts.upcoming}
-        onCancel={opts.cancellable && canCancel(b) ? cancel.confirm : undefined} cancelling={cancel.busyId === b.id}
-        review={reviewBy[b.id]} googleUrl={settings?.reviews?.googleUrl} googleThreshold={settings?.reviews?.googleThreshold} tenantName={tenant.name} />
-    </View>
-  );
+  const all = useMemo(() => bookings.data ?? [], [bookings.data]);
+  const job = pickFeatured(all, today);
+  const services = svcQ.data ?? [];
+  const last = all
+    .filter(b => b.status !== 'cancelled' && (b.team_completed_at || b.booking_date < today))
+    .sort((a, b) => (b.booking_date + b.start_time).localeCompare(a.booking_date + a.start_time))[0];
+  const lastService = last ? services.find(s => s.name === last.service_name) : undefined;
 
-  // The job to review is usually under Past, which starts folded: open it, then scroll.
-  const toReview = (b: (typeof all)[number]) => {
-    if (b.booking_date < today && b.status !== 'cancelled') setPastOpen(true);
-    setTimeout(() => {
-      const r = rows.current[b.id];
-      if (r && content.current) r.measureLayout(content.current, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - 80), animated: true }));
-    }, 80);
-  };
+  const cust = profileQ.data?.customer;
+  const firstName = (cust?.name ?? session?.customer.name ?? '').split(' ')[0];
+  const hour = new Date(now).getHours();
+  const greeting = hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
+  const coins = coinsQ.data;
+  const memberDays = cust?.member_expires
+    ? Math.ceil((Date.parse(`${cust.member_expires.slice(0, 10)}T23:59:59`) - now) / 86_400_000) : null;
+  const isMember = !!cust?.is_member && (memberDays == null || memberDays >= 0);
+
+  const refresh = () => { void bookings.refetch(); void profileQ.refetch(); void coinsQ.refetch(); void svcQ.refetch(); };
+  const book = (s?: ServiceRow) => router.push(s ? { pathname: '/book', params: { service: s.id } } : '/book');
 
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
-      <AppHeader />
-      <ScrollView ref={scroll} contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); reviews.refetch(); }} colors={[accent]} />}>
-        <View ref={content} collapsable={false} style={{ gap: 20 }}>
-        {cancel.msg && <Notice tone={cancel.msg.tone}>{cancel.msg.text}</Notice>}
-        <PageCard>
-          <View style={styles.head}>
-            <View style={styles.icon}><CalendarDays size={16} color={accent} /></View>
-            <Text style={styles.h2}>{t('My appointments')}</Text>
-            <Text style={styles.count}>· {t('{n} total', { n: all.length })}</Text>
+      <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} colors={[accent]} />}>
+        <View style={styles.head}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.hello}>{firstName ? `${greeting}, ${firstName}` : greeting}</Text>
+            <Text style={styles.title}>{t('Your home, today')}</Text>
           </View>
+          <LangSwitch />
+          <Pressable onPress={() => router.navigate('/account')} style={styles.avatar} accessibilityLabel={t('My account')}>
+            <Text style={styles.avatarText}>{(firstName.charAt(0) || '?').toUpperCase()}</Text>
+          </Pressable>
+        </View>
 
-          {q.isPending ? (
-            <ActivityIndicator style={{ marginTop: 16 }} color={accent} />
-          ) : q.isError ? (
-            <View style={{ marginTop: 16 }}><Notice tone="error">{(q.error as Error).message}</Notice></View>
-          ) : all.length === 0 ? (
-            <Text style={styles.empty}>{t('No appointments yet — your past and upcoming bookings will show here.')}</Text>
-          ) : (
-            <View style={{ marginTop: 16, gap: 20 }}>
-              {pendingReviews.length > 0 && (
-                <Pressable onPress={() => toReview(pendingReviews[0])} style={styles.nudge}>
-                  <View style={styles.nudgeIcon}><Star size={16} color={accentDeep} strokeWidth={2.5} /></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.nudgeTitle}>{pendingReviews.length === 1 ? t('How was your service?') : t('How was your {n} recent services?', { n: pendingReviews.length })}</Text>
-                    <Text style={styles.nudgeSub}>{t('Tap to leave a quick rating — it only takes a second.')}</Text>
-                  </View>
-                  <ChevronRight size={16} color={accentDeep} strokeWidth={2.5} />
+        {job ? <JobCard b={job} now={now} today={today} timeFormat={timeFormat} /> : <EmptyCard onBook={() => book()} />}
+
+        <View style={{ gap: 12 }}>
+          <View style={styles.secHead}>
+            <Text style={styles.secTitle}>{t('Book a clean')}</Text>
+            <Pressable onPress={() => book()} hitSlop={8}><Text style={styles.link}>{t('See all')}</Text></Pressable>
+          </View>
+          <View style={styles.grid}>
+            {services.slice(0, 8).map(s => {
+              const I = iconFor(s.name);
+              return (
+                <Pressable key={s.id} onPress={() => book(s)} style={({ pressed }) => [styles.svc, pressed && { opacity: 0.7 }]}>
+                  <View style={styles.tile}><I size={25} color={accentDeep} strokeWidth={1.9} /></View>
+                  <Text style={styles.svcText} numberOfLines={2}>{s.name}</Text>
                 </Pressable>
-              )}
-              {upcoming.length > 0 && (
-                <View>
-                  <View style={styles.groupHead}>
-                    <Text style={styles.group}>{`${t('Upcoming')} · ${upcoming.length}`.toUpperCase()}</Text>
-                    {upcoming.length > 1 && (
-                      <Pressable onPress={() => setSort(s => (s === 'soonest' ? 'latest' : 'soonest'))} style={styles.sort} hitSlop={8}>
-                        <ArrowUpDown size={12} color={gray[500]} strokeWidth={2.5} />
-                        <Text style={styles.sortText}>{sort === 'soonest' ? t('Soonest first') : t('Latest first')}</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                  <View style={{ gap: 8 }}>{upcoming.map(b => row(b, { cancellable: true, upcoming: true }))}</View>
-                </View>
-              )}
-              {past.length > 0 && (
-                <View>
-                  <SectionToggle open={pastOpen} onToggle={() => setPastOpen(o => !o)} label={`${t('Past')} · ${past.length}`} />
-                  {pastOpen && <View style={{ gap: 8 }}>{past.map(b => row(b, { muted: true }))}</View>}
-                </View>
-              )}
-              {cancelled.length > 0 && (
-                <View>
-                  <SectionToggle open={cancelledOpen} onToggle={() => setCancelledOpen(o => !o)} label={`${t('Cancelled')} · ${cancelled.length}`} />
-                  {cancelledOpen && <View style={{ gap: 8 }}>{cancelled.map(b => row(b, {}))}</View>}
-                </View>
-              )}
+              );
+            })}
+          </View>
+        </View>
+
+        {last && (
+          <Pressable onPress={() => book(lastService)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}>
+            <View style={styles.rowIcon}><RotateCcw size={21} color={accentDeep} strokeWidth={2} /></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.rowTitle}>{t('Book again')}</Text>
+              <Text style={styles.rowSub} numberOfLines={1}>
+                {`${last.service_name} · ${fmtTime(last.start_time, timeFormat)} · ${t('last on {date}', { date: fmtShortDate(last.booking_date) })}`}
+              </Text>
             </View>
+            <ChevronRight size={18} color={bf.muted} />
+          </Pressable>
+        )}
+
+        <View style={styles.pair}>
+          {coins?.enabled && (
+            <Pressable onPress={() => router.navigate('/credits')} style={({ pressed }) => [styles.small, pressed && { opacity: 0.85 }]}>
+              <View style={styles.smallHead}><Coins size={15} color={accentDeep} /><Text style={styles.smallKey} numberOfLines={1}>{coins.points_name || t('Credits')}</Text></View>
+              <Text style={styles.smallVal}>{Number(coins.balance || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
+              <Text style={styles.smallAct}>{`+ ${t('Reload')}`}</Text>
+            </Pressable>
           )}
-        </PageCard>
+          <Pressable onPress={() => router.navigate('/credits')} style={({ pressed }) => [styles.small, styles.member, pressed && { opacity: 0.85 }]}>
+            <View style={styles.smallHead}><Crown size={15} color="#6b5226" /><Text style={[styles.smallKey, { color: '#6b5226' }]}>{t('Membership')}</Text></View>
+            {isMember ? (
+              <>
+                <Text style={styles.smallVal}>{cust?.member_expires ? t('Until {date}', { date: fmtShortDate(cust.member_expires) }) : t('Lifetime')}</Text>
+                <Text style={[styles.smallAct, { color: '#6b5226' }]}>
+                  {memberDays != null ? `${t('{n} days left', { n: memberDays })} · ${t('Extend')}` : t('Member')}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.smallVal}>{t('Not a member')}</Text>
+                <Text style={[styles.smallAct, { color: '#6b5226' }]}>{t('See benefits')}</Text>
+              </>
+            )}
+          </Pressable>
         </View>
       </ScrollView>
-      <CancelSheet {...cancel.sheet} />
     </View>
   );
 }
 
-/** Folded group header (web SectionToggle): "PAST · 12  ⌄" — tap to open. */
-function SectionToggle({ open, onToggle, label }: { open: boolean; onToggle: () => void; label: string }) {
+function JobCard({ b, now, today, timeFormat }: { b: CustomerBooking; now: number; today: string; timeFormat: '12h' | '24h' }) {
+  const { t } = useT();
+  const started = b.team_started_at ? Date.parse(b.team_started_at) : null;
+  const crew = (b.assignees ?? []).filter(a => !/driver/i.test(a.role)).map(a => a.nickname || a.name).filter(Boolean);
+  const state = started ? 'now' : b.team_arrived_at ? 'arrived' : 'next';
+  const label = state === 'now' ? t('HAPPENING NOW') : state === 'arrived' ? t('CREW HAS ARRIVED') : b.booking_date === today ? t('LATER TODAY') : t('NEXT VISIT');
+  const s = minutes(b.start_time);
+  const e = minutes(b.end_time);
+  const length = s != null && e != null && e > s ? (e - s) * 60_000 : null;
+  const pct = started && length ? Math.max(0.03, Math.min(1, (now - started) / length)) : 0;
+  const ends = started && length ? clock(new Date(started + length).toISOString(), timeFormat) : fmtTime(b.end_time, timeFormat);
+  const when = `${b.booking_date === today ? t('Today') : fmtBookingDate(b.booking_date)} · ${fmtTime(b.start_time, timeFormat)}${b.end_time ? ` – ${fmtTime(b.end_time, timeFormat)}` : ''}`;
+
   return (
-    <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
-      style={({ pressed }) => [styles.toggle, open && { marginBottom: 8 }, pressed && { backgroundColor: gray[100] }]}>
-      <Text style={[styles.group, { color: gray[500] }]}>{label.toUpperCase()}</Text>
-      <ChevronDown size={16} color={gray[400]} strokeWidth={2.5} style={open ? { transform: [{ rotate: '180deg' }] } : undefined} />
-    </Pressable>
+    <View style={styles.card}>
+      <View style={styles.cardTop}>
+        <View style={styles.liveRow}>
+          <View style={[styles.liveDot, { backgroundColor: state === 'next' ? accent : live }]} />
+          <Text style={[styles.liveText, { color: state === 'next' ? '#e9cf9c' : '#8fdcb6' }]}>{label}</Text>
+        </View>
+        <Text style={styles.cardRef}>{`BK-${b.id.replace(/-/g, '').slice(0, 8).toUpperCase()}`}</Text>
+      </View>
+      <View style={{ gap: 2 }}>
+        <Text style={styles.cardTitle}>{b.service_name}</Text>
+        <Text style={styles.cardSub}>{when}</Text>
+        {crew.length > 0 && <Text style={styles.cardSub}>{`${t('Crew')}: ${crew.join(', ')}`}</Text>}
+      </View>
+      <View style={styles.steps}>
+        <Step done={!!b.team_arrived_at} label={t('Arrived')} at={clock(b.team_arrived_at, timeFormat)} />
+        <Step done={!!started} label={t('Started')} at={clock(b.team_started_at, timeFormat)} />
+        <Step done={false} label={started ? t('Finishes around') : t('Ends')} at={ends} />
+        {started ? <View style={styles.bar}><View style={[styles.fill, { width: `${pct * 100}%` }]} /></View> : null}
+      </View>
+      <View style={styles.btns}>
+        {b.chat_open ? (
+          <Pressable onPress={() => router.push(`/booking/${b.id}/chat`)} style={({ pressed }) => [styles.btnGold, pressed && { opacity: 0.85 }]}>
+            <MessageCircle size={17} color="#1b1710" strokeWidth={2.2} /><Text style={styles.btnGoldText}>{t('Message crew')}</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={() => router.navigate('/appointments')} style={({ pressed }) => [styles.btnGhost, pressed && { opacity: 0.8 }]}>
+          <Camera size={17} color={cream} strokeWidth={2.2} /><Text style={styles.btnGhostText}>{b.chat_open ? t('Details') : t('Details & photos')}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function Step({ done, label, at }: { done: boolean; label: string; at: string }) {
+  return (
+    <View style={styles.step}>
+      <View style={[styles.stepDot, done ? { backgroundColor: live } : { borderWidth: 2, borderColor: accent }]}>
+        {done && <Text style={styles.tick}>✓</Text>}
+      </View>
+      <Text style={[styles.stepLabel, !done && { color: 'rgba(245,242,234,0.75)' }]}>{label}</Text>
+      <Text style={styles.stepAt}>{at || '—'}</Text>
+    </View>
+  );
+}
+
+function EmptyCard({ onBook }: { onBook: () => void }) {
+  const { t } = useT();
+  return (
+    <View style={styles.card}>
+      <Text style={[styles.liveText, { color: '#e9cf9c' }]}>{t('NO VISIT BOOKED')}</Text>
+      <Text style={styles.cardTitle}>{t('Ready for a fresh home?')}</Text>
+      <Text style={styles.cardSub}>{t('Pick a date and we will send a crew. You can follow them live here.')}</Text>
+      <Pressable onPress={onBook} style={({ pressed }) => [styles.btnGold, { alignSelf: 'flex-start', paddingHorizontal: 20 }, pressed && { opacity: 0.85 }]}>
+        <Text style={styles.btnGoldText}>{t('Book a clean')}</Text>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100] },
-  content: { padding: 16, paddingTop: 24, paddingBottom: 32, gap: 20 },
+  page: { paddingHorizontal: 16, paddingBottom: 32, gap: 20 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  icon: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
-  h2: { fontSize: 16, fontWeight: '700', color: gray[900], letterSpacing: -0.2 },
-  count: { fontSize: 12.5, color: gray[400], fontWeight: '500' },
-  empty: { fontSize: 14, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center', marginTop: 16 },
-  groupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  group: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, color: gray[400] },
-  sort: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sortText: { fontSize: 11.5, fontWeight: '600', color: gray[500] },
-  nudge: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: accentTint, borderWidth: 1, borderColor: accentSoft },
-  nudgeIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
-  nudgeTitle: { fontSize: 16, fontWeight: '700', color: accentDeep },
-  nudgeSub: { fontSize: 14, color: gray[500] },
+  hello: { fontSize: 14.5, color: bf.muted },
+  title: { fontSize: 26, fontWeight: '800', color: bf.ink, letterSpacing: -0.5 },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#e9cf9c', fontWeight: '800', fontSize: 15 },
+
+  card: { backgroundColor: ink, borderRadius: 24, padding: 16, gap: 14, boxShadow: '0 20px 40px -24px rgba(20,18,14,0.6)' },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  liveDot: { width: 8, height: 8, borderRadius: 4 },
+  liveText: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
+  cardRef: { fontSize: 12.5, color: 'rgba(245,242,234,0.6)', fontVariant: ['tabular-nums'] },
+  cardTitle: { fontSize: 22, fontWeight: '800', color: cream, letterSpacing: -0.3 },
+  cardSub: { fontSize: 14, color: 'rgba(245,242,234,0.72)' },
+  steps: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: 12, gap: 9 },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stepDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  tick: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  stepLabel: { flex: 1, fontSize: 14, color: cream },
+  stepAt: { fontSize: 13.5, color: 'rgba(245,242,234,0.65)', fontVariant: ['tabular-nums'] },
+  bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3, backgroundColor: accent },
+  btns: { flexDirection: 'row', gap: 8 },
+  btnGold: { flex: 1, height: 46, borderRadius: 12, backgroundColor: accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  btnGoldText: { color: '#1b1710', fontWeight: '700', fontSize: 15 },
+  btnGhost: { flex: 1, height: 46, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(245,242,234,0.22)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  btnGhostText: { color: cream, fontWeight: '600', fontSize: 15 },
+
+  secHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  secTitle: { fontSize: 18, fontWeight: '800', color: bf.ink },
+  link: { fontSize: 14.5, fontWeight: '600', color: accentDeep },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
+  svc: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 3 },
+  tile: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, alignItems: 'center', justifyContent: 'center' },
+  svcText: { fontSize: 12.5, fontWeight: '500', color: bf.ink2, textAlign: 'center', lineHeight: 16 },
+
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18, padding: 12 },
+  rowIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#f1e6cf', alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontSize: 15.5, fontWeight: '700', color: bf.ink },
+  rowSub: { fontSize: 13, color: bf.muted, marginTop: 1 },
+
+  pair: { flexDirection: 'row', gap: 10 },
+  small: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18, padding: 13, gap: 3 },
+  member: { backgroundColor: '#f6ecd6', borderColor: '#e8d6ae' },
+  smallHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  smallKey: { fontSize: 13, color: bf.muted, flexShrink: 1 },
+  smallVal: { fontSize: 17, fontWeight: '800', color: bf.ink, fontVariant: ['tabular-nums'] },
+  smallAct: { fontSize: 13, fontWeight: '600', color: accentDeep },
 });
