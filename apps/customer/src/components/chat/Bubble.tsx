@@ -110,7 +110,9 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
     && !(hasImg && isImageName(m.body)) && !(audio && isAudioLabel(m.body));
   const bg = m.failed ? FAILED : mine ? accent : cw.theirs;
   const fg = mine || m.failed ? '#fff' : cw.text;
-  const metaText = m.pending ? t('Sending…') : timeText;
+  // As the web: a text on its way shows its time with a small clock, like any
+  // message (the clock turns into a tick); a photo still says "Sending…".
+  const metaText = m.pending && hasImg ? t('Sending…') : timeText;
   const failed = !!m.failed;
   // Time + ticks float at the bottom right and the text wraps around them:
   // an invisible copy at the end of the text holds their place.
@@ -118,7 +120,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
 
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
-      <View style={[styles.bubble, hasImg && styles.bubbleImg, { backgroundColor: bg, opacity: m.pending ? 0.75 : 1 },
+      <View style={[styles.bubble, hasImg && styles.bubbleImg, { backgroundColor: bg, opacity: m.pending && hasImg ? 0.75 : 1 },
         first && (mine ? { borderTopRightRadius: 0 } : { borderTopLeftRadius: 0 })]}>
         {first ? <Tail mine={mine} color={bg} /> : null}
         {m.reply_to_id ? <View style={hasImg ? { paddingHorizontal: 2, paddingTop: 2 } : null}><Quote m={m} mine={mine} byId={byId} /></View> : null}

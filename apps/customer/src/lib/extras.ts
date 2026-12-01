@@ -35,6 +35,53 @@ async function postForm<T>(fn: string, token: string, form: FormData): Promise<T
   return data as T;
 }
 
+/** A chat send that asks for the early reply (web lib/earlyReply,
+ *  2026-11-26): the server answers with the stored message as its first line
+ *  the moment it is saved, then keeps the reply open while it notifies the
+ *  team's phones. Waiting for the whole reply (what fetch does) waited for
+ *  those notifications too — about 2 s before the tick. fetch here can't read
+ *  a reply part-way, so this uses XMLHttpRequest, which hands over the text as
+ *  it arrives. The reply is read to the end in the background, never cut off,
+ *  so the notifications aren't cut short. A no-signal failure is a plain Error
+ *  (isNoConnection); anything the server said is an ApiError. */
+function postEarly<T>(fn: string, token: string, body: Record<string, unknown> | FormData): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (text: string, whole: boolean) => {
+      if (settled) return;
+      const nl = text.indexOf('\n');
+      if (!whole && nl < 0) return;
+      settled = true;
+      let data: any = {};
+      try { data = JSON.parse(whole && nl < 0 ? text : text.slice(0, nl)); } catch { /* not JSON */ }
+      const status = xhr.status;
+      if (status >= 400 || data?.error || (status === 0 && whole)) {
+        if (status === 0) reject(new Error('Network request failed'));
+        else reject(new ApiError(data?.error || `Request failed (${status})`, data?.code || 'unknown', status));
+        return;
+      }
+      resolve(data as T);
+    };
+    xhr.open('POST', `${FN_BASE}/${fn}`);
+    xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.responseType = 'text';
+    xhr.onprogress = () => { if (xhr.status && xhr.status < 400) finish(xhr.responseText ?? '', false); };
+    xhr.onload = () => finish(xhr.responseText ?? '', true);
+    xhr.onerror = () => { if (!settled) { settled = true; reject(new Error('Network request failed')); } };
+    xhr.ontimeout = xhr.onerror;
+    if (body instanceof FormData) {
+      body.append('host', tenant.host);
+      body.append('early', '1');
+      xhr.send(body);
+    } else {
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.send(JSON.stringify({ host: tenant.host, early: 1, ...body }));
+    }
+  });
+}
+
 const returnOrigin = paymentReturnOrigin;
 
 // ── HitPay checkout shared by every payment button ───────────────────────────
@@ -189,7 +236,7 @@ export async function chatList(token: string, bookingId: string): Promise<ChatSt
 /** Plain JSON reply (no `early` streaming: React Native can't read a stream
  *  body, and the full reply only adds the server's notification time). */
 export const chatSend = (token: string, bookingId: string, body: string, messageId: string, sentAt: string) =>
-  postJson<{ message: ChatMessage }>('customer-chat', token, {
+  postEarly<{ message: ChatMessage }>('customer-chat', token, {
     action: 'send', appointment_id: bookingId, body, message_id: messageId, sent_at: sentAt,
   });
 
@@ -200,7 +247,7 @@ export function chatSendImage(token: string, bookingId: string, f: { uri: string
   form.append('file', filePart(f));
   form.append('message_id', messageId);
   form.append('sent_at', sentAt);
-  return postForm<{ message: ChatMessage }>('customer-chat', token, form);
+  return postEarly<{ message: ChatMessage }>('customer-chat', token, form);
 }
 
 export const uuid = () =>
@@ -322,7 +369,7 @@ export const supportRequest = (token: string, body: string, bookingId?: string |
   postJson<{ thread: SupportThread; messages?: ChatMessage[] }>('customer-support', token, { action: 'request', body, booking_id: bookingId ?? null });
 
 export const supportSend = (token: string, threadId: string, body: string, messageId: string) =>
-  postJson<{ message: ChatMessage }>('customer-support', token, { action: 'send', thread_id: threadId, body, message_id: messageId });
+  postEarly<{ message: ChatMessage }>('customer-support', token, { action: 'send', thread_id: threadId, body, message_id: messageId });
 
 export function supportSendImage(token: string, threadId: string, f: { uri: string; name: string }, messageId: string) {
   const form = new FormData();
@@ -330,5 +377,5 @@ export function supportSendImage(token: string, threadId: string, f: { uri: stri
   form.append('thread_id', threadId);
   form.append('message_id', messageId);
   form.append('file', filePart(f));
-  return postForm<{ message: ChatMessage }>('customer-support', token, form);
+  return postEarly<{ message: ChatMessage }>('customer-support', token, form);
 }

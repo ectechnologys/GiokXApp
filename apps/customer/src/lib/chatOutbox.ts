@@ -20,6 +20,7 @@ import { isNoConnection } from '@/lib/api';
 import {
   chatSend, chatSendImage, supportRequest, supportSend, supportSendImage, type ChatMessage,
 } from '@/lib/extras';
+import { placeMessage } from '@/lib/live';
 import { queryClient } from '@/lib/queries';
 
 export interface OutboxEntry {
@@ -175,8 +176,13 @@ async function kick() {
         const r = await withTimeout(go(t, e));
         const stored = (r as { message?: ChatMessage } | undefined)?.message;
         if (e.photo) rememberPreview(stored?.image_url, e.photo.uri);
-        // Show the stored message before the bubble goes, so nothing blinks.
-        await withTimeout(queryClient.invalidateQueries({ queryKey: e.key === 's:support' ? ['support'] : ['chat', e.appointmentId] })).catch(() => {});
+        // Sent: the tick shows now (as the web), not after a second round trip.
+        // The stored copy goes straight into the chat before the waiting bubble
+        // leaves, so nothing blinks; a refresh then confirms it in the background.
+        const key = e.key === 's:support' ? ['support'] : ['chat', e.appointmentId];
+        const done: ChatMessage = { ...e.msg, ...(stored ?? {}), pending: false, failed: null };
+        queryClient.setQueryData(key, (old: any) => (old && Array.isArray(old.messages) ? { ...old, messages: placeMessage(old.messages, done) } : old));
+        void queryClient.invalidateQueries({ queryKey: key });
         entries = entries.filter(x => x.id !== e.id);
         // Keep the photo file: the bubble now shows it from this copy.
         changed();
