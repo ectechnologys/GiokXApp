@@ -8,7 +8,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ChatThread } from '@/components/ChatThread';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import { isNoConnection } from '@/lib/api';
-import { dropMessage, queueMessage, retryMessage, useOutbox } from '@/lib/chatOutbox';
+import { dropMessage, inOutbox, queueMessage, retryMessage, useOutbox } from '@/lib/chatOutbox';
 import { markRead } from '@/lib/chatReads';
 import { supportList, uuid, type ChatMessage } from '@/lib/extras';
 import { useT } from '@/lib/i18n';
@@ -29,9 +29,11 @@ export default function Support() {
   const watchId = q.data?.thread?.id ?? null;
   useLive(watchId ? `tenant-${tenant.tenantId}-support-${watchId}` : null, {
     message: (m: ChatMessage) => {
-      // Only the other side's (web): our own are on screen already, and our
-      // instant announcement must not show a tick before the server has it.
-      if (!m?.id || m.sender_type === 'customer') return;
+      // Not one this phone is still sending: its live copy is our own instant
+      // announcement, which must not show a tick before the server has it.
+      // Everything else lands now — the team's, and this customer's own from
+      // the web or another phone.
+      if (!m?.id || inOutbox(String(m.id))) return;
       qc.setQueryData(['support'], (old: any) => (old ? { ...old, messages: placeMessage(old.messages, m) } : old));
       void qc.invalidateQueries({ queryKey: ['support'] });
     },

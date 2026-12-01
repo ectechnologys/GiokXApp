@@ -83,6 +83,9 @@ const changed = () => {
 
 export function onOutbox(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
 
+/** Still on its way from this phone (its live copy is our own announcement). */
+export const inOutbox = (id: string) => entries.some(e => e.id === id);
+
 /** Every waiting message, as a value that changes whenever the outbox does
  *  (a new array each time), so screens — memoized by the React Compiler —
  *  redraw on every change instead of keeping a stale list. */
