@@ -1,6 +1,7 @@
 // Prices · Coverage · Policy · Reviews — what the company's website shows
 // (web PublicSite pricing / coverage / policy / testimonials), opened from the
-// four tiles on Home. One screen with a switch along the top.
+// four tiles on Home. Each tile opens its own page (/info?kind=…), titled
+// for that section, with no switch to the others.
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, Star } from 'lucide-react-native';
@@ -19,7 +20,7 @@ import { accentDeep, bf } from '@/lib/theme';
 
 export type InfoKind = 'prices' | 'coverage' | 'policy' | 'reviews';
 const KINDS: { k: InfoKind; label: string }[] = [
-  { k: 'prices', label: 'Prices' }, { k: 'coverage', label: 'Coverage' }, { k: 'policy', label: 'Policy' }, { k: 'reviews', label: 'Reviews' },
+  { k: 'prices', label: 'Price list' }, { k: 'coverage', label: 'Coverage' }, { k: 'policy', label: 'Policy' }, { k: 'reviews', label: 'Reviews' },
 ];
 
 export default function Info() {
@@ -27,7 +28,8 @@ export default function Info() {
   const insets = useSafeAreaInsets();
   const { kind } = useLocalSearchParams<{ kind?: string }>();
   const [hold, setHold] = useState(false);
-  const [tab, setTab] = useState<InfoKind>(KINDS.some(x => x.k === kind) ? (kind as InfoKind) : 'prices');
+  const page = KINDS.find(x => x.k === kind) ?? KINDS[0];
+  const tab = page.k;
 
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
@@ -35,14 +37,7 @@ export default function Info() {
         <Pressable onPress={() => router.back()} hitSlop={10} style={styles.back} accessibilityLabel={t('Back')}>
           <ChevronLeft size={24} color={bf.ink} strokeWidth={2.2} />
         </Pressable>
-        <Text style={styles.headTitle}>{tenant.name}</Text>
-      </View>
-      <View style={styles.seg}>
-        {KINDS.map(x => (
-          <Pressable key={x.k} onPress={() => setTab(x.k)} style={[styles.segBtn, tab === x.k && styles.segOn]}>
-            <Text style={[styles.segText, tab === x.k && styles.segTextOn]}>{t(x.label)}</Text>
-          </Pressable>
-        ))}
+        <Text style={styles.headTitle}>{t(page.label)}</Text>
       </View>
       <ScrollView scrollEnabled={!hold} contentContainerStyle={[styles.body, { paddingBottom: 32 + insets.bottom }]}>
         {tab === 'prices' && <Prices />}
@@ -210,11 +205,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 8, backgroundColor: bf.ground },
   back: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   headTitle: { fontSize: 18, fontWeight: '700', color: bf.ink },
-  seg: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 6, backgroundColor: '#ece8dd', borderRadius: 12, padding: 3 },
-  segBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
-  segOn: { backgroundColor: '#fff', boxShadow: '0 1px 3px rgba(20,20,15,0.12)' },
-  segText: { fontSize: 14, fontWeight: '600', color: bf.muted },
-  segTextOn: { color: bf.ink },
   body: { padding: 16, gap: 14 },
   lead: { fontSize: 14, color: bf.muted, lineHeight: 20 },
   empty: { textAlign: 'center', color: bf.muted, fontSize: 15, paddingVertical: 40 },
