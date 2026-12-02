@@ -186,39 +186,46 @@ const vanStart = new Map<string, number>();
 
 /** "Crew arrives at 10:02 AM": the van's road distance and drive time left
  *  (gps-tracker customer_eta, as the Appointments card's van line), with a
- *  line from where it was to the home. Only on the day, before the crew is
- *  there, while a driver is on the job and the van is reporting. */
+ *  line from where it was to the home. Shown until the crew arrives; until
+ *  the van is on the way it stays empty (dashes, van at the start). */
 function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: string; timeFormat: '12h' | '24h' }) {
   const { t } = useT();
-  const on = b.status !== 'cancelled' && !b.team_arrived_at && !b.team_completed_at && b.booking_date === todayIso()
-    && (b.assignees ?? []).some(a => a.role.startsWith('Driver'));
+  // Always there until the crew arrives; filled in once the van is on the
+  // way (on the day, with a driver, while it reports), blank until then.
+  const show = b.status !== 'cancelled' && !b.team_arrived_at && !b.team_completed_at;
+  const on = show && b.booking_date === todayIso() && (b.assignees ?? []).some(a => a.role.startsWith('Driver'));
   // Same key and shape as the Appointments card, so the two share one fetch.
   const q = useQuery({
     queryKey: ['van-eta', b.id],
     queryFn: async () => ({ vans: await vanEta(token, b.id), now: Date.now() }),
     enabled: on, refetchInterval: 30_000,
   });
-  const van = q.data?.vans.find(v => v.leg !== 'pickup' && v.km != null && v.min != null);
-  if (!on || !van || van.km == null || van.min == null) return null;
+  if (!show) return null;
+  const found = on ? q.data?.vans.find(v => v.leg !== 'pickup' && v.km != null && v.min != null) : undefined;
+  const van = found && found.km != null && found.min != null ? { ...found, km: found.km, min: found.min } : null;
 
-  const start = Math.max(vanStart.get(b.id) ?? 0, van.km);
-  vanStart.set(b.id, start);
-  const done = start > 0 ? Math.min(1, Math.max(0, 1 - van.km / start)) : 0;
-  // From when we asked, not the GPS fix time: a parked van's fix can be old,
-  // which would put the arrival in the past.
-  const arrive = clock(new Date(q.data!.now + van.min * 60_000).toISOString(), timeFormat);
-  const dist = van.km < 1 ? `${Math.round(van.km * 1000)} m` : `${van.km.toFixed(1)} km`;
-  const left = van.min < 60 ? `${van.min} min` : `${Math.floor(van.min / 60)} h ${van.min % 60} min`;
-  const plate = van.plate || (b.assignees ?? []).find(a => a.role.startsWith('Driver') && !a.role.includes('Pickup'))?.vehicle;
+  let done = 0, arrive = '—', sub = '— km · — min';
+  if (van) {
+    const start = Math.max(vanStart.get(b.id) ?? 0, van.km);
+    vanStart.set(b.id, start);
+    done = start > 0 ? Math.min(1, Math.max(0, 1 - van.km / start)) : 0;
+    // From when we asked, not the GPS fix time: a parked van's fix can be old,
+    // which would put the arrival in the past.
+    arrive = clock(new Date(q.data!.now + van.min * 60_000).toISOString(), timeFormat);
+    const dist = van.km < 1 ? `${Math.round(van.km * 1000)} m` : `${van.km.toFixed(1)} km`;
+    const left = van.min < 60 ? `${van.min} min` : `${Math.floor(van.min / 60)} h ${van.min % 60} min`;
+    const plate = van.plate || (b.assignees ?? []).find(a => a.role.startsWith('Driver') && !a.role.includes('Pickup'))?.vehicle;
+    sub = [`${dist} ${t('away')}`, left, plate].filter(Boolean).join(' · ');
+  }
 
   return (
-    <View style={styles.eta} accessible accessibilityLabel={t('Crew arrives at {time}, {dist} away, {min}', { time: arrive, dist, min: left })}>
-      <Text style={styles.etaHead}>{t('Crew arrives at')} <Text style={{ color: live }}>{arrive}</Text></Text>
-      <Text style={styles.etaSub}>{[`${dist} ${t('away')}`, left, plate].filter(Boolean).join(' · ')}</Text>
+    <View style={[styles.eta, !van && styles.etaIdle]} accessible accessibilityLabel={`${t('Crew arrives at')} ${arrive}. ${sub}`}>
+      <Text style={styles.etaHead}>{t('Crew arrives at')} <Text style={{ color: van ? live : 'rgba(245,242,234,0.5)' }}>{arrive}</Text></Text>
+      <Text style={styles.etaSub}>{sub}</Text>
       <View style={styles.track}>
         <View style={styles.trackLine} />
         <View style={[styles.trackDone, { width: `${done * 100}%` }]} />
-        <View style={[styles.trackVan, { left: `${done * 100}%` }]}>
+        <View style={[styles.trackVan, { left: `${done * 100}%` }, !van && { opacity: 0.55 }]}>
           <Truck size={15} color={ink} strokeWidth={2.4} />
         </View>
         <View style={styles.trackPin}><MapPin size={20} color="#fff" fill="#ea4335" strokeWidth={1.6} /></View>
@@ -384,6 +391,7 @@ const styles = StyleSheet.create({
   crewCount: { color: cream, fontSize: 13, fontWeight: '700' },
   photoErr: { color: '#f2a58e', fontSize: 13, marginTop: -6 },
   eta: { backgroundColor: 'rgba(76,194,140,0.10)', borderWidth: 1, borderColor: 'rgba(76,194,140,0.3)', borderRadius: 16, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 2 },
+  etaIdle: { backgroundColor: 'rgba(245,242,234,0.05)', borderColor: 'rgba(245,242,234,0.16)' },
   etaHead: { color: cream, fontSize: 19, fontWeight: '800', letterSpacing: -0.2, fontVariant: ['tabular-nums'] },
   etaSub: { color: 'rgba(245,242,234,0.72)', fontSize: 13.5, fontVariant: ['tabular-nums'] },
   track: { height: 26, marginTop: 10, marginRight: 22, justifyContent: 'center' },
