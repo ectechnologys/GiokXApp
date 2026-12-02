@@ -37,9 +37,8 @@ const CODE_LENGTH = 6;
 
 const ink = '#29292f';
 const night = '#1d1d22'; // also the launch screen's colour (app.config.ts)
-// The opening logo's size in the middle, against its size on the page: the
-// launch screen draws it the same size, so the hand-over doesn't jump.
-const INTRO_SCALE = 192 / 164; // splash imageWidth 320 × the logo's 614/1024 share of splash.png
+// The opening logo's size in the middle, against its size on the page.
+const INTRO_SCALE = 192 / 164;
 let introShown = false;
 const cream = '#f5f2ea';
 const creamSoft = 'rgba(245,242,234,0.72)';
@@ -120,6 +119,7 @@ export default function SignIn() {
   const [intro, setIntro] = useState(() => !introShown);
   const [glide] = useState(() => new Animated.Value(0));
   const [veil] = useState(() => new Animated.Value(1));
+  const [appear] = useState(() => new Animated.Value(0));
   useEffect(() => {
     let off = false;
     introShown = true;
@@ -132,7 +132,8 @@ export default function SignIn() {
       if (reduce) { rise.setValue(1); panel.setValue(1); setIntro(false); return; }
       if (!intro) { enter().start(); return; }
       Animated.sequence([
-        Animated.delay(450),
+        Animated.timing(appear, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.delay(500),
         Animated.parallel([
           Animated.timing(glide, { toValue: 1, duration: 760, easing: Easing.bezier(0.65, 0, 0.25, 1), useNativeDriver: true }),
           Animated.sequence([Animated.delay(260), Animated.timing(veil, { toValue: 0, duration: 520, useNativeDriver: true })]),
@@ -388,14 +389,15 @@ export default function SignIn() {
 
       <CoverageCheck open={areaOpen} onClose={() => setAreaOpen(false)}
         onSignIn={() => { setAreaOpen(false); setTimeout(() => phoneInput.current?.focus(), 650); }} />
-      {intro && <Intro glide={glide} veil={veil} top={insets.top + 44} />}
+      {intro && <Intro glide={glide} veil={veil} appear={appear} top={insets.top + 44} />}
     </View>
   );
 }
 
-/** The opening: the logo alone in the middle on the launch screen's colour,
- *  gliding to where the sign-in page shows it (top left) as the colour lifts. */
-function Intro({ glide, veil, top }: { glide: Animated.Value; veil: Animated.Value; top: number }) {
+/** The opening: the logo fades in alone in the middle on the launch screen's
+ *  charcoal, then glides to where the sign-in page shows it (top left) as the
+ *  charcoal lifts. */
+function Intro({ glide, veil, appear, top }: { glide: Animated.Value; veil: Animated.Value; appear: Animated.Value; top: number }) {
   const { width, height } = useWindowDimensions();
   const w = styles.wordmark.width, h = styles.wordmark.height;
   const fromX = (width - w) / 2, fromY = (height - h) / 2;
@@ -404,8 +406,9 @@ function Intro({ glide, veil, top }: { glide: Animated.Value; veil: Animated.Val
     transform: [
       { translateX: glide.interpolate({ inputRange: [0, 1], outputRange: [fromX, toX] }) },
       { translateY: glide.interpolate({ inputRange: [0, 1], outputRange: [fromY, toY] }) },
-      { scale: glide.interpolate({ inputRange: [0, 1], outputRange: [INTRO_SCALE, 1] }) },
+      { scale: Animated.multiply(glide.interpolate({ inputRange: [0, 1], outputRange: [INTRO_SCALE, 1] }), appear.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] })) },
     ],
+    opacity: appear,
   };
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
