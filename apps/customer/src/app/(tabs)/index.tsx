@@ -5,18 +5,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
-  Camera, ChevronRight, Coins, Crown, MapPinned, MessageCircle, RotateCcw, ShieldCheck, Star, Tag,
+  Camera, ChevronRight, Coins, Crown, MapPinned, MessageCircle, RotateCcw, ShieldCheck, Star, Tag, Users,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LangSwitch } from '@/components/AppHeader';
+import { CrewModal } from '@/components/booking/Crew';
 import type { CustomerBooking } from '@/lib/api';
 import { getServices, type ServiceRow } from '@/lib/booking';
+import { isImageUrl, pickPhoto, uploadBookingPhoto } from '@/lib/extras';
 import { fmtTime, todayIso } from '@/lib/format';
 import { fmtBookingDate, fmtShortDate, useT } from '@/lib/i18n';
-import { useBookings, useCoins, useProfile } from '@/lib/queries';
+import { queryClient, useBookings, useCoins, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews } from '@/lib/siteInfo';
@@ -114,7 +116,7 @@ export default function Home() {
           </Pressable>
         </View>
 
-        {job ? <JobCard b={job} now={now} today={today} timeFormat={timeFormat} /> : <EmptyCard onBook={() => book()} />}
+        {job && session ? <JobCard b={job} now={now} today={today} timeFormat={timeFormat} token={session.token} /> : <EmptyCard onBook={() => book()} />}
 
         <View style={{ gap: 12 }}>
           <Text style={styles.secTitle}>{t('Good to know')}</Text>
@@ -175,8 +177,58 @@ export default function Home() {
   );
 }
 
-function JobCard({ b, now, today, timeFormat }: { b: CustomerBooking; now: number; today: string; timeFormat: '12h' | '24h' }) {
+const MAX_PHOTOS = 5; // as the Appointments card
+
+/** The payment pill under the booking number, in colours that read on the
+ *  dark card (the Appointments badges are made for a white one). */
+function PayPill({ b }: { b: CustomerBooking }) {
   const { t } = useT();
+  const st = b.payment_status || 'unpaid';
+  const owing = st === 'redemption' && b.outstanding_amount > 0;
+  const tone = st === 'paid' || st === 'cash' ? 'good' : st === 'unpaid' || st === 'partial' || owing ? 'due' : 'plain';
+  const c = PILL[tone];
+  const label = owing ? t('Unpaid') : t(st.charAt(0).toUpperCase() + st.slice(1));
+  return (
+    <View style={[styles.pill, { backgroundColor: c.bg, borderColor: c.ring }]}>
+      <Text style={[styles.pillText, { color: c.text }]}>{label.toUpperCase()}</Text>
+    </View>
+  );
+}
+const PILL = {
+  good: { bg: 'rgba(76,194,140,0.16)', ring: 'rgba(76,194,140,0.38)', text: '#8fdcb6' },
+  due: { bg: 'rgba(195,164,111,0.16)', ring: 'rgba(195,164,111,0.42)', text: '#e9cf9c' },
+  plain: { bg: 'rgba(245,242,234,0.08)', ring: 'rgba(245,242,234,0.2)', text: 'rgba(245,242,234,0.8)' },
+};
+
+function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now: number; today: string; timeFormat: '12h' | '24h'; token: string }) {
+  const { t } = useT();
+  const [crewOpen, setCrewOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [photoErr, setPhotoErr] = useState<string | null>(null);
+  const photos = (b.attachment_urls ?? []).filter(u => u && isImageUrl(u)).length;
+  const full = photos >= MAX_PHOTOS;
+  // Add photo, as on the Appointments card: camera or gallery, onto this booking.
+  const addPhoto = () => {
+    const go = (src: 'camera' | 'library') => async () => {
+      setPhotoErr(null);
+      try {
+        const f = await pickPhoto(src);
+        if (!f) return;
+        setUploading(true);
+        await uploadBookingPhoto(token, b.id, f);
+        await queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      } catch (e) {
+        setPhotoErr((e as Error).message);
+      } finally {
+        setUploading(false);
+      }
+    };
+    Alert.alert(t('Add photo'), undefined, [
+      { text: t('Take photo'), onPress: go('camera') },
+      { text: t('Choose from gallery'), onPress: go('library') },
+      { text: t('Cancel'), style: 'cancel' },
+    ]);
+  };
   const started = b.team_started_at ? Date.parse(b.team_started_at) : null;
   const crew = (b.assignees ?? []).filter(a => !/driver/i.test(a.role)).map(a => a.nickname || a.name).filter(Boolean);
   const state = started ? 'now' : b.team_arrived_at ? 'arrived' : 'next';
@@ -197,10 +249,21 @@ function JobCard({ b, now, today, timeFormat }: { b: CustomerBooking; now: numbe
         </View>
         <Text style={styles.cardRef}>{`BK-${b.id.replace(/-/g, '').slice(0, 8).toUpperCase()}`}</Text>
       </View>
-      <View style={{ gap: 2 }}>
-        <Text style={styles.cardTitle}>{b.service_name}</Text>
-        <Text style={styles.cardSub}>{when}</Text>
-        {crew.length > 0 && <Text style={styles.cardSub}>{`${t('Crew')}: ${crew.join(', ')}`}</Text>}
+      <View style={styles.titleRow}>
+        <View style={{ gap: 2, flex: 1, minWidth: 0 }}>
+          <Text style={styles.cardTitle}>{b.service_name}</Text>
+          <Text style={styles.cardSub}>{when}</Text>
+        </View>
+        <View style={styles.side}>
+          <PayPill b={b} />
+          {crew.length > 0 && (
+            <Pressable onPress={() => setCrewOpen(true)} hitSlop={8} style={({ pressed }) => [styles.crewBtn, pressed && { opacity: 0.75 }]}
+              accessibilityRole="button" accessibilityLabel={t('View assigned crew')}>
+              <Users size={15} color={cream} strokeWidth={2.2} />
+              <Text style={styles.crewCount}>{crew.length}</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
       <View style={styles.steps}>
         <Step done={!!b.team_arrived_at} label={t('Arrived')} at={clock(b.team_arrived_at, timeFormat)} />
@@ -214,10 +277,16 @@ function JobCard({ b, now, today, timeFormat }: { b: CustomerBooking; now: numbe
             <MessageCircle size={17} color="#1b1710" strokeWidth={2.2} /><Text style={styles.btnGoldText}>{t('Message crew')}</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={() => router.navigate('/appointments')} style={({ pressed }) => [styles.btnGhost, pressed && { opacity: 0.8 }]}>
-          <Camera size={17} color={cream} strokeWidth={2.2} /><Text style={styles.btnGhostText}>{b.chat_open ? t('Details') : t('Details & photos')}</Text>
+        <Pressable onPress={addPhoto} disabled={uploading || full}
+          style={({ pressed }) => [styles.btnGhost, (uploading || full) && { opacity: 0.6 }, pressed && { opacity: 0.8 }]}>
+          {uploading ? <ActivityIndicator size="small" color={cream} /> : <Camera size={17} color={cream} strokeWidth={2.2} />}
+          <Text style={styles.btnGhostText}>
+            {uploading ? t('Uploading…') : full ? t('Max {n} photos', { n: MAX_PHOTOS }) : photos > 0 ? `${t('Add photo')} · ${photos}/${MAX_PHOTOS}` : t('Add photo')}
+          </Text>
         </Pressable>
       </View>
+      {photoErr && <Text style={styles.photoErr}>{photoErr}</Text>}
+      <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)} />
     </View>
   );
 }
@@ -258,6 +327,13 @@ const styles = StyleSheet.create({
 
   card: { backgroundColor: ink, borderRadius: 24, padding: 16, gap: 14, boxShadow: '0 20px 40px -24px rgba(20,18,14,0.6)' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  side: { alignItems: 'flex-end', gap: 8 },
+  pill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
+  pillText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8 },
+  crewBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: 'rgba(245,242,234,0.1)', borderWidth: 1, borderColor: 'rgba(245,242,234,0.2)' },
+  crewCount: { color: cream, fontSize: 13, fontWeight: '700' },
+  photoErr: { color: '#f2a58e', fontSize: 13, marginTop: -6 },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   liveDot: { width: 8, height: 8, borderRadius: 4 },
   liveText: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
