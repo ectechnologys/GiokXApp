@@ -85,7 +85,7 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
               <X size={17} color={bf.ink3} strokeWidth={2.6} />
             </Pressable>
           </View>
-          <ScrollView scrollEnabled={!hold} contentContainerStyle={[styles.body, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+          <ScrollView scrollEnabled={!hold} contentContainerStyle={[styles.body, { paddingBottom: 16 }]} keyboardShouldPersistTaps="handled">
             <View style={styles.search}>
               <Search size={19} color={bf.muted} />
               <TextInput value={q} onChangeText={v => { typed.current = true; setQ(v); if (v.trim().length < 3) setList([]); }}
@@ -158,11 +158,12 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
               </View>
             )}
             {!zones.length && <Text style={styles.sub}>{t('Ask us whether we cover your area.')}</Text>}
-
+          </ScrollView>
+          <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
             <Pressable onPress={onSignIn} style={({ pressed }) => [styles.cta, pressed && { opacity: 0.88 }]}>
               <Text style={styles.ctaText}>{t('Sign in to book')}</Text>
             </Pressable>
-          </ScrollView>
+          </View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -201,6 +202,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: '600', color: bf.ink2 },
   sub: { fontSize: 14, color: bf.muted },
   tip: { fontSize: 12.5, color: bf.muted, marginTop: -4 },
-  cta: { marginTop: 6, height: 56, borderRadius: 16, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' },
+  foot: { paddingHorizontal: 20, paddingTop: 10, backgroundColor: bf.ground, borderTopWidth: 1, borderTopColor: bf.line },
+  cta: { height: 56, borderRadius: 16, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: '#f5f2ea', fontSize: 16.5, fontWeight: '700' },
 });
