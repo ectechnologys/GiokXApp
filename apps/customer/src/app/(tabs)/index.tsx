@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
-  Camera, ChevronRight, Coins, Crown, MapPinned, MessageCircle, RotateCcw, ShieldCheck, Star, Tag, Users,
+  Camera, ChevronRight, Coins, Crown, MapPin, MapPinned, MessageCircle, RotateCcw, ShieldCheck, Star, Tag, Truck, Users,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -15,7 +15,7 @@ import { LangSwitch } from '@/components/AppHeader';
 import { CrewModal } from '@/components/booking/Crew';
 import type { CustomerBooking } from '@/lib/api';
 import { getServices, type ServiceRow } from '@/lib/booking';
-import { isImageUrl, pickPhoto, uploadBookingPhoto } from '@/lib/extras';
+import { isImageUrl, pickPhoto, uploadBookingPhoto, vanEta } from '@/lib/extras';
 import { fmtTime, todayIso } from '@/lib/format';
 import { fmtBookingDate, fmtShortDate, useT } from '@/lib/i18n';
 import { queryClient, useBookings, useCoins, useProfile } from '@/lib/queries';
@@ -179,6 +179,54 @@ export default function Home() {
 
 const MAX_PHOTOS = 5; // as the Appointments card
 
+// The furthest the van has been from the home on each booking this session:
+// the server gives only what's left (road km and minutes), so the line's
+// start is where we first saw it.
+const vanStart = new Map<string, number>();
+
+/** "Crew arrives at 10:02 AM": the van's road distance and drive time left
+ *  (gps-tracker customer_eta, as the Appointments card's van line), with a
+ *  line from where it was to the home. Only on the day, before the crew is
+ *  there, while a driver is on the job and the van is reporting. */
+function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: string; timeFormat: '12h' | '24h' }) {
+  const { t } = useT();
+  const on = b.status !== 'cancelled' && !b.team_arrived_at && !b.team_completed_at && b.booking_date === todayIso()
+    && (b.assignees ?? []).some(a => a.role.startsWith('Driver'));
+  // Same key and shape as the Appointments card, so the two share one fetch.
+  const q = useQuery({
+    queryKey: ['van-eta', b.id],
+    queryFn: async () => ({ vans: await vanEta(token, b.id), now: Date.now() }),
+    enabled: on, refetchInterval: 30_000,
+  });
+  const van = q.data?.vans.find(v => v.leg !== 'pickup' && v.km != null && v.min != null);
+  if (!on || !van || van.km == null || van.min == null) return null;
+
+  const start = Math.max(vanStart.get(b.id) ?? 0, van.km);
+  vanStart.set(b.id, start);
+  const done = start > 0 ? Math.min(1, Math.max(0, 1 - van.km / start)) : 0;
+  // From when we asked, not the GPS fix time: a parked van's fix can be old,
+  // which would put the arrival in the past.
+  const arrive = clock(new Date(q.data!.now + van.min * 60_000).toISOString(), timeFormat);
+  const dist = van.km < 1 ? `${Math.round(van.km * 1000)} m` : `${van.km.toFixed(1)} km`;
+  const left = van.min < 60 ? `${van.min} min` : `${Math.floor(van.min / 60)} h ${van.min % 60} min`;
+  const plate = van.plate || (b.assignees ?? []).find(a => a.role.startsWith('Driver') && !a.role.includes('Pickup'))?.vehicle;
+
+  return (
+    <View style={styles.eta} accessible accessibilityLabel={t('Crew arrives at {time}, {dist} away, {min}', { time: arrive, dist, min: left })}>
+      <Text style={styles.etaHead}>{t('Crew arrives at')} <Text style={{ color: live }}>{arrive}</Text></Text>
+      <Text style={styles.etaSub}>{[`${dist} ${t('away')}`, left, plate].filter(Boolean).join(' · ')}</Text>
+      <View style={styles.track}>
+        <View style={styles.trackLine} />
+        <View style={[styles.trackDone, { width: `${done * 100}%` }]} />
+        <View style={[styles.trackVan, { left: `${done * 100}%` }]}>
+          <Truck size={15} color={ink} strokeWidth={2.4} />
+        </View>
+        <View style={styles.trackPin}><MapPin size={20} color="#fff" fill="#ea4335" strokeWidth={1.6} /></View>
+      </View>
+    </View>
+  );
+}
+
 /** The payment pill under the booking number, in colours that read on the
  *  dark card (the Appointments badges are made for a white one). */
 function PayPill({ b }: { b: CustomerBooking }) {
@@ -265,6 +313,7 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
           )}
         </View>
       </View>
+      <VanArrival b={b} token={token} timeFormat={timeFormat} />
       <View style={styles.steps}>
         <Step done={!!b.team_arrived_at} label={t('Arrived')} at={clock(b.team_arrived_at, timeFormat)} />
         <Step done={!!started} label={t('Started')} at={clock(b.team_started_at, timeFormat)} />
@@ -334,6 +383,14 @@ const styles = StyleSheet.create({
   crewBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: 'rgba(245,242,234,0.1)', borderWidth: 1, borderColor: 'rgba(245,242,234,0.2)' },
   crewCount: { color: cream, fontSize: 13, fontWeight: '700' },
   photoErr: { color: '#f2a58e', fontSize: 13, marginTop: -6 },
+  eta: { backgroundColor: 'rgba(76,194,140,0.10)', borderWidth: 1, borderColor: 'rgba(76,194,140,0.3)', borderRadius: 16, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 2 },
+  etaHead: { color: cream, fontSize: 19, fontWeight: '800', letterSpacing: -0.2, fontVariant: ['tabular-nums'] },
+  etaSub: { color: 'rgba(245,242,234,0.72)', fontSize: 13.5, fontVariant: ['tabular-nums'] },
+  track: { height: 26, marginTop: 10, marginRight: 22, justifyContent: 'center' },
+  trackLine: { height: 4, borderRadius: 2, backgroundColor: 'rgba(245,242,234,0.18)' },
+  trackDone: { position: 'absolute', left: 0, height: 4, borderRadius: 2, backgroundColor: live },
+  trackVan: { position: 'absolute', width: 28, height: 22, marginLeft: -14, borderRadius: 11, backgroundColor: cream, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(0,0,0,0.35)' },
+  trackPin: { position: 'absolute', right: -22, top: 0 },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   liveDot: { width: 8, height: 8, borderRadius: 4 },
   liveText: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
