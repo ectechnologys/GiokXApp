@@ -10,7 +10,7 @@ import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
 import { ChevronDown, ChevronLeft, Clock, MapPin, MessageCircle, Star } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  AccessibilityInfo, ActivityIndicator, Animated, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -72,6 +72,17 @@ export default function SignIn() {
   const [ticket, setTicket] = useState<string | null>(null);
   const [areaOpen, setAreaOpen] = useState(false);
   const phoneInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  // The phone box and its button sit at the bottom: when the keyboard opens,
+  // scroll them up to just above it (Android draws edge to edge, so the
+  // window doesn't shrink for the keyboard by itself).
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);
+    });
+    return () => sub.remove();
+  }, []);
   const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   // The badges: real numbers from the reviews and the coverage zones.
@@ -167,8 +178,8 @@ export default function SignIn() {
   return (
     <View style={{ flex: 1, backgroundColor: night }}>
       <Glow />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView ref={scroller} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
 
           {step === 'phone' && (
             <>
