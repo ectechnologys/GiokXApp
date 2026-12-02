@@ -54,6 +54,7 @@ export function judgeCoverage(cfg: CoverageConfig | null | undefined, pt: LatLng
 }
 
 export interface DisplaySettings {
+  phoneCountry: string;
   timeFormat: '12h' | '24h';
   chatEnabled: boolean;
   reviews: { enabled: boolean; nudge: boolean; googleUrl: string; googleThreshold: number };
@@ -76,11 +77,14 @@ export function useDisplaySettings() {
         'chat_enabled',
         'review_settings',
         'coverage_map',
+        'customer_phone_country',
       ]);
       const cov = s.coverage_map as { value?: CoverageConfig } & CoverageConfig | undefined;
       const rv = (s.review_settings ?? {}) as { enabled?: boolean; nudge_enabled?: boolean; google_review_url?: string; google_threshold?: number };
       return {
         timeFormat: s.time_format === '24h' ? '24h' : '12h',
+        // Settings → General → Country: where a number typed without "+" is from.
+        phoneCountry: String(s.customer_phone_country || 'MY').toUpperCase(),
         coverage: (cov?.value ?? cov ?? null) as CoverageConfig | null,
         chatEnabled: s.chat_enabled !== false,
         reviews: { enabled: rv.enabled !== false, nudge: rv.nudge_enabled !== false, googleUrl: String(rv.google_review_url ?? ''), googleThreshold: Number(rv.google_threshold ?? 5) },

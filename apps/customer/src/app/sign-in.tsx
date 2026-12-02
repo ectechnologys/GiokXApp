@@ -6,7 +6,7 @@
 // cream and a light panel that rises from the bottom. Before signing in, a
 // visitor can check whether we clean in their area (CoverageCheck).
 import { Image } from 'expo-image';
-import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
+import { getCountryCallingCode, isSupportedCountry, type CountryCode } from 'libphonenumber-js';
 import { ChevronDown, ChevronLeft, Clock, MapPin, MessageCircle, Star } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -48,9 +48,12 @@ export default function SignIn() {
 
   const [step, setStep] = useState<Step>('phone');
   const [phoneText, setPhoneText] = useState('');
-  // Web PhoneInput: a picked country, which also follows what's typed
+  // Web PhoneInput: starts on the company's country (Settings → General →
+  // Country, as the web login does), then follows a pick or what's typed
   // ("+65…" flips it to Singapore).
-  const [country, setCountry] = useState<CountryCode>(DEFAULT_COUNTRY);
+  const home = useDisplaySettings().data?.phoneCountry;
+  const [picked, setCountry] = useState<CountryCode | null>(null);
+  const country: CountryCode = picked ?? (home && isSupportedCountry(home) ? home : DEFAULT_COUNTRY);
   const [picking, setPicking] = useState(false);
   const parsed = parseFlexible(phoneText, country);
   const typedE164 = parsed?.isValid() ? parsed.number : null;
