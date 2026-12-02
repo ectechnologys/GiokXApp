@@ -193,7 +193,9 @@ function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: strin
   // Always there until the crew arrives; filled in once the van is on the
   // way (on the day, with a driver, while it reports), blank until then.
   const show = b.status !== 'cancelled' && !b.team_arrived_at && !b.team_completed_at;
-  const on = show && b.booking_date === todayIso() && (b.assignees ?? []).some(a => a.role.startsWith('Driver'));
+  // Only the van bringing the crew (send); the pick-up run afterwards isn't shown.
+  const sender = (b.assignees ?? []).find(a => a.role.startsWith('Driver') && !a.role.includes('Pickup'));
+  const on = show && b.booking_date === todayIso() && !!sender;
   // Same key and shape as the Appointments card, so the two share one fetch.
   const q = useQuery({
     queryKey: ['van-eta', b.id],
@@ -214,21 +216,22 @@ function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: strin
     arrive = clock(new Date(q.data!.now + van.min * 60_000).toISOString(), timeFormat);
     const dist = van.km < 1 ? `${Math.round(van.km * 1000)} m` : `${van.km.toFixed(1)} km`;
     const left = van.min < 60 ? `${van.min} min` : `${Math.floor(van.min / 60)} h ${van.min % 60} min`;
-    const plate = van.plate || (b.assignees ?? []).find(a => a.role.startsWith('Driver') && !a.role.includes('Pickup'))?.vehicle;
-    sub = [`${dist} ${t('away')}`, left, plate].filter(Boolean).join(' · ');
+    sub = `${dist} · ${left}`;
   }
 
   return (
     <View style={[styles.eta, !van && styles.etaIdle]} accessible accessibilityLabel={`${t('Crew arrives at')} ${arrive}. ${sub}`}>
-      <Text style={styles.etaHead}>{t('Crew arrives at')} <Text style={{ color: van ? live : 'rgba(245,242,234,0.5)' }}>{arrive}</Text></Text>
-      <Text style={styles.etaSub}>{sub}</Text>
+      <View style={styles.etaRow}>
+        <Text style={styles.etaHead} numberOfLines={1}>{t('Crew arrives at')} <Text style={{ color: van ? live : 'rgba(245,242,234,0.5)' }}>{arrive}</Text></Text>
+        <Text style={styles.etaSub} numberOfLines={1}>{sub}</Text>
+      </View>
       <View style={styles.track}>
         <View style={styles.trackLine} />
         <View style={[styles.trackDone, { width: `${done * 100}%` }]} />
         <View style={[styles.trackVan, { left: `${done * 100}%` }, !van && { opacity: 0.55 }]}>
-          <Truck size={15} color={ink} strokeWidth={2.4} />
+          <Truck size={12} color={ink} strokeWidth={2.4} />
         </View>
-        <View style={styles.trackPin}><MapPin size={20} color="#fff" fill="#ea4335" strokeWidth={1.6} /></View>
+        <View style={styles.trackPin}><MapPin size={16} color="#fff" fill="#ea4335" strokeWidth={1.6} /></View>
       </View>
     </View>
   );
@@ -324,7 +327,7 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
       <View style={styles.steps}>
         <Step done={!!b.team_arrived_at} label={t('Arrived')} at={clock(b.team_arrived_at, timeFormat)} />
         <Step done={!!started} label={t('Started')} at={clock(b.team_started_at, timeFormat)} />
-        <Step done={false} label={started ? t('Finishes around') : t('Ends')} at={ends} />
+        <Step done={!!b.team_completed_at} label={t('Completed')} at={b.team_completed_at ? clock(b.team_completed_at, timeFormat) : started && ends ? `~${ends}` : '—'} />
         {started ? <View style={styles.bar}><View style={[styles.fill, { width: `${pct * 100}%` }]} /></View> : null}
       </View>
       <View style={styles.btns}>
@@ -390,15 +393,16 @@ const styles = StyleSheet.create({
   crewBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: 'rgba(245,242,234,0.1)', borderWidth: 1, borderColor: 'rgba(245,242,234,0.2)' },
   crewCount: { color: cream, fontSize: 13, fontWeight: '700' },
   photoErr: { color: '#f2a58e', fontSize: 13, marginTop: -6 },
-  eta: { backgroundColor: 'rgba(76,194,140,0.10)', borderWidth: 1, borderColor: 'rgba(76,194,140,0.3)', borderRadius: 16, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 2 },
+  eta: { backgroundColor: 'rgba(76,194,140,0.10)', borderWidth: 1, borderColor: 'rgba(76,194,140,0.3)', borderRadius: 14, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 8 },
+  etaRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   etaIdle: { backgroundColor: 'rgba(245,242,234,0.05)', borderColor: 'rgba(245,242,234,0.16)' },
-  etaHead: { color: cream, fontSize: 19, fontWeight: '800', letterSpacing: -0.2, fontVariant: ['tabular-nums'] },
-  etaSub: { color: 'rgba(245,242,234,0.72)', fontSize: 13.5, fontVariant: ['tabular-nums'] },
-  track: { height: 26, marginTop: 10, marginRight: 22, justifyContent: 'center' },
-  trackLine: { height: 4, borderRadius: 2, backgroundColor: 'rgba(245,242,234,0.18)' },
-  trackDone: { position: 'absolute', left: 0, height: 4, borderRadius: 2, backgroundColor: live },
-  trackVan: { position: 'absolute', width: 28, height: 22, marginLeft: -14, borderRadius: 11, backgroundColor: cream, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(0,0,0,0.35)' },
-  trackPin: { position: 'absolute', right: -22, top: 0 },
+  etaHead: { flexShrink: 1, color: cream, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  etaSub: { color: 'rgba(245,242,234,0.72)', fontSize: 12.5, fontVariant: ['tabular-nums'] },
+  track: { height: 18, marginTop: 6, marginLeft: 11, marginRight: 18, justifyContent: 'center' },
+  trackLine: { height: 3, borderRadius: 2, backgroundColor: 'rgba(245,242,234,0.18)' },
+  trackDone: { position: 'absolute', left: 0, height: 3, borderRadius: 2, backgroundColor: live },
+  trackVan: { position: 'absolute', width: 22, height: 16, marginLeft: -11, borderRadius: 8, backgroundColor: cream, alignItems: 'center', justifyContent: 'center', boxShadow: '0 1px 4px rgba(0,0,0,0.35)' },
+  trackPin: { position: 'absolute', right: -18, top: 0 },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   liveDot: { width: 8, height: 8, borderRadius: 4 },
   liveText: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
