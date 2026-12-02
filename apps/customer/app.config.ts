@@ -128,7 +128,9 @@ const config: ExpoConfig = {
     [
       'expo-splash-screen',
       {
-        backgroundColor: tenant.primaryColor,
+        // The sign-in page's charcoal, so the launch screen hands straight
+        // over to its opening (the logo alone in the middle).
+        backgroundColor: '#1d1d22',
         image: asset('splash.png', 'splash-icon.png'),
         imageWidth: 200,
       },

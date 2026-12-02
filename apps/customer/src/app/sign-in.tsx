@@ -6,11 +6,11 @@
 // cream and a light panel that rises from the bottom. Before signing in, a
 // visitor can check whether we clean in their area (CoverageCheck).
 import { Image } from 'expo-image';
-import { getCountryCallingCode, isSupportedCountry, type CountryCode } from 'libphonenumber-js';
+import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
 import { ChevronDown, ChevronLeft, Clock, MapPin, MessageCircle, Star } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  AccessibilityInfo, ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -25,6 +25,7 @@ import { requestOtp, verifyOtp } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { DEFAULT_COUNTRY, flagOf, formatPhone, parseFlexible } from '@/lib/phone';
 import { useSession } from '@/lib/session';
+import { useHomeCountry } from '@/lib/homeCountry';
 import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews } from '@/lib/siteInfo';
 import { accent, accentDeep, bf } from '@/lib/theme';
@@ -35,7 +36,11 @@ const SMS_FALLBACK_WAIT_S = 60;
 const CODE_LENGTH = 6;
 
 const ink = '#29292f';
-const night = '#1d1d22';
+const night = '#1d1d22'; // also the launch screen's colour (app.config.ts)
+// The opening logo's size in the middle, against its size on the page: the
+// launch screen draws it the same size, so the hand-over doesn't jump.
+const INTRO_SCALE = 120 / 164; // splash imageWidth 200 × the logo's 614/1024 share of splash.png
+let introShown = false;
 const cream = '#f5f2ea';
 const creamSoft = 'rgba(245,242,234,0.72)';
 
@@ -51,9 +56,10 @@ export default function SignIn() {
   // Web PhoneInput: starts on the company's country (Settings → General →
   // Country, as the web login does), then follows a pick or what's typed
   // ("+65…" flips it to Singapore).
-  const home = useDisplaySettings().data?.phoneCountry;
+  const home = useHomeCountry();
   const [picked, setCountry] = useState<CountryCode | null>(null);
-  const country: CountryCode = picked ?? (home && isSupportedCountry(home) ? home : DEFAULT_COUNTRY);
+  const country: CountryCode = picked ?? home ?? DEFAULT_COUNTRY;
+  const countryKnown = picked != null || home != null;
   const [picking, setPicking] = useState(false);
   const parsed = parseFlexible(phoneText, country);
   const typedE164 = parsed?.isValid() ? parsed.number : null;
@@ -108,17 +114,34 @@ export default function SignIn() {
   // phone asks for less motion.
   const [rise] = useState(() => new Animated.Value(0));
   const [panel] = useState(() => new Animated.Value(0));
+  // On opening the app the company's logo first sits alone in the middle of
+  // the screen (carrying on from the launch screen), then glides up into its
+  // place as the sign-in page appears around it. Once per launch.
+  const [intro, setIntro] = useState(() => !introShown);
+  const [glide] = useState(() => new Animated.Value(0));
+  const [veil] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let off = false;
+    introShown = true;
+    const enter = () => Animated.stagger(140, [
+      Animated.timing(rise, { toValue: 1, duration: 520, useNativeDriver: true }),
+      Animated.spring(panel, { toValue: 1, damping: 18, stiffness: 140, useNativeDriver: true }),
+    ]);
     AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
       if (off) return;
-      if (reduce) { rise.setValue(1); panel.setValue(1); return; }
-      Animated.stagger(140, [
-        Animated.timing(rise, { toValue: 1, duration: 520, useNativeDriver: true }),
-        Animated.spring(panel, { toValue: 1, damping: 18, stiffness: 140, useNativeDriver: true }),
-      ]).start();
-    }).catch(() => { rise.setValue(1); panel.setValue(1); });
+      if (reduce) { rise.setValue(1); panel.setValue(1); setIntro(false); return; }
+      if (!intro) { enter().start(); return; }
+      Animated.sequence([
+        Animated.delay(450),
+        Animated.parallel([
+          Animated.timing(glide, { toValue: 1, duration: 760, easing: Easing.bezier(0.65, 0, 0.25, 1), useNativeDriver: true }),
+          Animated.sequence([Animated.delay(260), Animated.timing(veil, { toValue: 0, duration: 520, useNativeDriver: true })]),
+          Animated.sequence([Animated.delay(380), enter()]),
+        ]),
+      ]).start(() => { if (!off) setIntro(false); });
+    }).catch(() => { rise.setValue(1); panel.setValue(1); setIntro(false); });
     return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rise, panel]);
 
   // Countdown until "Send by SMS instead" opens.
@@ -198,7 +221,7 @@ export default function SignIn() {
           {step === 'phone' && (
             <>
               <Animated.View style={[styles.hero, { paddingTop: insets.top + 44 }, riseStyle]}>
-                <Image source={require('@/assets/tenant/wordmark.png')} style={styles.wordmark} contentFit="contain" tintColor={cream} />
+                <Image source={require('@/assets/tenant/wordmark.png')} style={[styles.wordmark, intro && { opacity: 0 }]} contentFit="contain" tintColor={cream} />
                 <Text style={styles.headline}>
                   {t('A spotless home,')} <Text style={{ color: accent }}>{t('one tap away.')}</Text>
                 </Text>
@@ -232,7 +255,7 @@ export default function SignIn() {
                 <View style={styles.phoneRow}>
                   <Pressable onPress={() => setPicking(true)} disabled={busy} style={({ pressed }) => [styles.cc, pressed && { backgroundColor: '#f3efe6' }]}
                     accessibilityRole="button" accessibilityLabel={`${t('Country code')}: ${countryName(country, lang)} +${getCountryCallingCode(country)}`}>
-                    <Text style={styles.ccText}>{`${flagOf(country)} +${getCountryCallingCode(country)}`}</Text>
+                    <Text style={[styles.ccText, !countryKnown && { opacity: 0 }]}>{`${flagOf(country)} +${getCountryCallingCode(country)}`}</Text>
                     <ChevronDown size={14} color={bf.muted} strokeWidth={2.6} />
                   </Pressable>
                   <TextInput
@@ -365,6 +388,31 @@ export default function SignIn() {
 
       <CoverageCheck open={areaOpen} onClose={() => setAreaOpen(false)}
         onSignIn={() => { setAreaOpen(false); setTimeout(() => phoneInput.current?.focus(), 650); }} />
+      {intro && <Intro glide={glide} veil={veil} top={insets.top + 44} />}
+    </View>
+  );
+}
+
+/** The opening: the logo alone in the middle on the launch screen's colour,
+ *  gliding to where the sign-in page shows it (top left) as the colour lifts. */
+function Intro({ glide, veil, top }: { glide: Animated.Value; veil: Animated.Value; top: number }) {
+  const { width, height } = useWindowDimensions();
+  const w = styles.wordmark.width, h = styles.wordmark.height;
+  const fromX = (width - w) / 2, fromY = (height - h) / 2;
+  const toX = 26, toY = top;
+  const logo = {
+    transform: [
+      { translateX: glide.interpolate({ inputRange: [0, 1], outputRange: [fromX, toX] }) },
+      { translateY: glide.interpolate({ inputRange: [0, 1], outputRange: [fromY, toY] }) },
+      { scale: glide.interpolate({ inputRange: [0, 1], outputRange: [INTRO_SCALE, 1] }) },
+    ],
+  };
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: night, opacity: veil }]} />
+      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: w, height: h }, logo]}>
+        <Image source={require('@/assets/tenant/wordmark.png')} style={{ width: w, height: h }} contentFit="contain" tintColor={cream} />
+      </Animated.View>
     </View>
   );
 }
