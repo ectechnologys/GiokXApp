@@ -47,7 +47,7 @@ export function ZoneMap({ zones, pin, height = 260, highlight }: {
     };
   }, [zones, pin, H]);
   if (!view) return null;
-  const pinColor = pin?.tone === 'good' ? '#1f8a5b' : pin?.tone === 'soon' ? '#b7791f' : '#a4381f';
+  const pinColor = '#ea4335'; // Google's red marker, as on the web
   const at = pin && view.near ? view.xy(pin) : null;
   return (
     <View style={{ backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: bf.line, padding: 6 }}>

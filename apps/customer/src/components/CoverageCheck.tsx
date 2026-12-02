@@ -83,6 +83,13 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
     finally { setBusy(false); }
   };
 
+  // Start over: empty box, no pin, the map back on all the areas.
+  const clear = () => {
+    typed.current = false;
+    setQ(''); setList([]); setErr(null); setSpot(null);
+    session.current = newSessionToken();
+  };
+
   const verdict: CoverageVerdict | null = spot ? judgeCoverage(cov, spot) : null;
   const tone = verdict?.kind === 'covered' ? 'good' : verdict?.kind === 'coming_soon' ? 'soon' : 'out';
   const zoneName = verdict && verdict.kind !== 'outside' ? verdict.zoneName.trim() : null;
@@ -122,10 +129,18 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
                 ))}
               </View>
             )}
-            <Pressable onPress={here} disabled={busy} style={styles.here} hitSlop={6}>
-              <Crosshair size={16} color={accentDeep} strokeWidth={2.2} />
-              <Text style={styles.hereText}>{t('Use my current location')}</Text>
-            </Pressable>
+            <View style={styles.links}>
+              <Pressable onPress={here} disabled={busy} style={styles.here} hitSlop={6}>
+                <Crosshair size={16} color={accentDeep} strokeWidth={2.2} />
+                <Text style={styles.hereText}>{t('Use my current location')}</Text>
+              </Pressable>
+              {(!!q || !!spot) && (
+                <Pressable onPress={clear} style={styles.here} hitSlop={6} accessibilityLabel={t('Clear address')}>
+                  <X size={16} color={bf.muted} strokeWidth={2.4} />
+                  <Text style={[styles.hereText, { color: bf.muted }]}>{t('Clear address')}</Text>
+                </Pressable>
+              )}
+            </View>
 
             {zones.length > 0 && (
               <>
@@ -201,6 +216,7 @@ const styles = StyleSheet.create({
   line: { borderTopWidth: 1, borderTopColor: bf.line },
   sugMain: { fontSize: 15, fontWeight: '600', color: bf.ink },
   sugSub: { fontSize: 13, color: bf.muted },
+  links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   here: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', paddingVertical: 2 },
   hereText: { fontSize: 14.5, fontWeight: '600', color: accentDeep },
   err: { fontSize: 14, color: bf.danger },

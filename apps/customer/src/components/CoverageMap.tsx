@@ -14,7 +14,6 @@ import { zoneColor, zoneFill, type CoverageZone, type LatLng } from '@/lib/setti
 import { bf, rgba } from '@/lib/theme';
 
 export type PinTone = 'good' | 'soon' | 'out';
-const PIN: Record<PinTone, string> = { good: '#1f8a5b', soon: '#b7791f', out: '#a4381f' };
 const EDGE = { top: 36, right: 36, bottom: 36, left: 36 };
 
 export function CoverageMap({ zones, pin, highlight, height = 260, onPick, onTouching }: {
@@ -36,11 +35,21 @@ export function CoverageMap({ zones, pin, highlight, height = 260, onPick, onTou
     if (all.length) map.current?.fitToCoordinates(all, { edgePadding: EDGE, animated });
   };
 
-  // A new pin: fly to it (close enough to see the streets around it).
+  // A new pin: fly to it (close enough to see the streets around it). Pin
+  // cleared: back to all the areas.
+  const hadPin = useRef(false);
   useEffect(() => {
-    if (!pin) return;
+    if (!pin) {
+      if (hadPin.current) fitZones();
+      hadPin.current = false;
+      return;
+    }
+    hadPin.current = true;
     map.current?.animateToRegion({ latitude: pin.lat, longitude: pin.lng, latitudeDelta: 0.06, longitudeDelta: 0.06 }, 450);
-  }, [pin]);
+    // Only when the spot itself moves: the pin object is new on every render,
+    // and re-flying then would yank the map back while a finger is on it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pin?.lat, pin?.lng]);
 
   if (!GMAPS_KEY) return <ZoneMap zones={zones} pin={pin} highlight={highlight} height={height} />;
 
@@ -78,7 +87,8 @@ export function CoverageMap({ zones, pin, highlight, height = 260, onPick, onTou
               tappable={false} />
           );
         })}
-        {pin && <Marker coordinate={{ latitude: pin.lat, longitude: pin.lng }} pinColor={PIN[pin.tone]} />}
+        {/* Google's own red marker, as the web's address check uses. */}
+        {pin && <Marker coordinate={{ latitude: pin.lat, longitude: pin.lng }} />}
       </MapView>
       <View style={styles.tools}>
         <Pressable onPress={() => zoom(0.5)} style={styles.tool} accessibilityLabel="Zoom in"><Plus size={19} color={bf.ink3} /></Pressable>
