@@ -7,15 +7,16 @@ import { router } from 'expo-router';
 import {
   Camera, ChevronRight, Coins, Crown, MapPin, MapPinned, MessageCircle, RotateCcw, ShieldCheck, Star, Tag, Truck, Users,
 } from 'lucide-react-native';
+import * as SecureStore from 'expo-secure-store';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LangSwitch } from '@/components/AppHeader';
 import { CrewModal } from '@/components/booking/Crew';
 import type { CustomerBooking } from '@/lib/api';
 import { getServices, type ServiceRow } from '@/lib/booking';
-import { isImageUrl, pickPhoto, uploadBookingPhoto, vanEta } from '@/lib/extras';
+import { isImageUrl, pickPhoto, uploadBookingPhoto, vanEta, type VanEta } from '@/lib/extras';
 import { fmtTime, todayIso } from '@/lib/format';
 import { fmtBookingDate, fmtShortDate, useT } from '@/lib/i18n';
 import { queryClient, useBookings, useCoins, useProfile } from '@/lib/queries';
@@ -182,7 +183,25 @@ const MAX_PHOTOS = 5; // as the Appointments card
 // The furthest the van has been from the home on each booking this session:
 // the server gives only what's left (road km and minutes), so the line's
 // start is where we first saw it.
+// Kept on the phone too, so closing and reopening the app mid-trip doesn't
+// send the van back to the start of the line.
 const vanStart = new Map<string, number>();
+const startKey = (id: string) => `van_start_${id.replace(/[^A-Za-z0-9]/g, '')}`;
+const loadStart = (id: string) => {
+  if (vanStart.has(id)) return;
+  vanStart.set(id, 0);
+  SecureStore.getItemAsync(startKey(id)).then(v => {
+    const n = Number(v);
+    if (n > (vanStart.get(id) ?? 0)) vanStart.set(id, n);
+  }).catch(() => {});
+};
+const saveStart = (id: string, km: number) => {
+  if (km <= (vanStart.get(id) ?? 0)) return;
+  vanStart.set(id, km);
+  SecureStore.setItemAsync(startKey(id), String(km)).catch(() => {});
+};
+const vanArrive = new Map<string, { km: number; min: number; at: number }>();
+const sendVan = (vans: VanEta[] | undefined) => vans?.find(v => v.leg !== 'pickup' && v.km != null && v.min != null);
 
 /** "Crew arrives at 10:02 AM": the van's road distance and drive time left
  *  (gps-tracker customer_eta, as the Appointments card's van line), with a
@@ -200,24 +219,41 @@ function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: strin
   const q = useQuery({
     queryKey: ['van-eta', b.id],
     queryFn: async () => ({ vans: await vanEta(token, b.id), now: Date.now() }),
-    enabled: on, refetchInterval: 30_000,
+    enabled: on,
+    // Every 5 s once the van is on the way (as the Fleet Map), 30 s before.
+    // The server re-works the road route every 20–60 s, so km and minutes
+    // step at that pace. Stops while the app is in the background.
+    refetchInterval: query => (sendVan(query.state.data?.vans) ? 5_000 : 30_000),
   });
-  if (!show) return null;
-  const found = on ? q.data?.vans.find(v => v.leg !== 'pickup' && v.km != null && v.min != null) : undefined;
+  useEffect(() => { if (on) loadStart(b.id); }, [on, b.id]);
+  const [slide] = useState(() => new Animated.Value(0));
+  const found = on ? sendVan(q.data?.vans) : undefined;
   const van = found && found.km != null && found.min != null ? { ...found, km: found.km, min: found.min } : null;
 
   let done = 0, arrive = '—', sub = '— km · — min';
   if (van) {
-    const start = Math.max(vanStart.get(b.id) ?? 0, van.km);
-    vanStart.set(b.id, start);
+    saveStart(b.id, van.km);
+    const start = vanStart.get(b.id) ?? van.km;
     done = start > 0 ? Math.min(1, Math.max(0, 1 - van.km / start)) : 0;
     // From when we asked, not the GPS fix time: a parked van's fix can be old,
     // which would put the arrival in the past.
-    arrive = clock(new Date(q.data!.now + van.min * 60_000).toISOString(), timeFormat);
+    // Held until the server's km / minutes change: they step every 20–60 s,
+    // so "now + minutes" on every 5 s fetch would creep a minute late.
+    const last = vanArrive.get(b.id);
+    const at = last && last.km === van.km && last.min === van.min ? last.at : q.data!.now + van.min * 60_000;
+    vanArrive.set(b.id, { km: van.km, min: van.min, at });
+    arrive = clock(new Date(at).toISOString(), timeFormat);
     const dist = van.km < 1 ? `${Math.round(van.km * 1000)} m` : `${van.km.toFixed(1)} km`;
     const left = van.min < 60 ? `${van.min} min` : `${Math.floor(van.min / 60)} h ${van.min % 60} min`;
     sub = `${dist} · ${left}`;
   }
+
+  // Glide the van to its new place rather than jumping.
+  useEffect(() => {
+    Animated.timing(slide, { toValue: done, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [slide, done]);
+
+  if (!show) return null;
 
   return (
     <View style={[styles.eta, !van && styles.etaIdle]} accessible accessibilityLabel={`${t('Crew arrives at')} ${arrive}. ${sub}`}>
@@ -227,10 +263,10 @@ function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: strin
       </View>
       <View style={styles.track}>
         <View style={styles.trackLine} />
-        <View style={[styles.trackDone, { width: `${done * 100}%` }]} />
-        <View style={[styles.trackVan, { left: `${done * 100}%` }, !van && { opacity: 0.55 }]}>
+        <Animated.View style={[styles.trackDone, { width: slide.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+        <Animated.View style={[styles.trackVan, { left: slide.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }, !van && { opacity: 0.55 }]}>
           <Truck size={12} color={ink} strokeWidth={2.4} />
-        </View>
+        </Animated.View>
         <View style={styles.trackPin}><MapPin size={16} color="#fff" fill="#ea4335" strokeWidth={1.6} /></View>
       </View>
     </View>
