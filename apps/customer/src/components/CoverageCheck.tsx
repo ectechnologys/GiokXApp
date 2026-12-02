@@ -100,7 +100,7 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Close')} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.sheet, { marginTop: insets.top + 40 }]}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.sheet, { marginTop: insets.top + 6 }]}>
           <View style={styles.grip} />
           <View style={styles.head}>
             <Text style={styles.title}>{t('Do we clean in your area?')}</Text>
