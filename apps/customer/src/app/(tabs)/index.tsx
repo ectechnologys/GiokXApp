@@ -38,10 +38,16 @@ const clock = (iso: string | null | undefined, f: '12h' | '24h') => {
   return fmtTime(`${d.getHours()}:${d.getMinutes()}`, f);
 };
 
-/** The job to lead with: one under way, else the crew is there, else the next one. */
-function pickFeatured(all: CustomerBooking[], today: string) {
-  const open = all.filter(b => b.status !== 'cancelled' && !b.team_completed_at);
-  const going = open.find(b => b.team_started_at) ?? open.find(b => b.team_arrived_at);
+/** The job to lead with: one under way, else the crew is there, else the next
+ *  one. A past day's job the crew never marked finished isn't "under way":
+ *  it only counts if it's today's or started in the last 12 hours (a job
+ *  running past midnight). With nothing current or ahead: null, the
+ *  "No visit booked" card. */
+function pickFeatured(all: CustomerBooking[], today: string, now: number) {
+  const open = all.filter(b => b.status !== 'cancelled' && b.status !== 'completed' && !b.team_completed_at);
+  const current = (b: CustomerBooking, at: string | null | undefined) =>
+    !!at && (b.booking_date >= today || now - Date.parse(at) < 12 * 3_600_000);
+  const going = open.find(b => current(b, b.team_started_at)) ?? open.find(b => current(b, b.team_arrived_at));
   if (going) return going;
   return open
     .filter(b => b.booking_date >= today)
@@ -64,7 +70,7 @@ export default function Home() {
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id); }, []);
 
   const all = useMemo(() => bookings.data ?? [], [bookings.data]);
-  const job = pickFeatured(all, today);
+  const job = pickFeatured(all, today, now);
   const services = svcQ.data ?? [];
   const last = all
     .filter(b => b.status !== 'cancelled' && (b.team_completed_at || b.booking_date < today))
