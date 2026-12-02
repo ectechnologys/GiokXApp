@@ -7,7 +7,7 @@
 // visitor can check whether we clean in their area (CoverageCheck).
 import { Image } from 'expo-image';
 import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
-import { ChevronDown, ChevronLeft, ChevronRight, Clock, MapPin, MessageCircle, Search, Star } from 'lucide-react-native';
+import { ChevronDown, ChevronLeft, Clock, MapPin, MessageCircle, Search, Star } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -193,14 +193,18 @@ export default function SignIn() {
                     )}
                   </View>
                 )}
-                <Pressable onPress={() => setAreaOpen(true)} style={({ pressed }) => [styles.areaBtn, pressed && { opacity: 0.85 }]}
-                  accessibilityRole="button">
-                  <View style={styles.areaIcon}><Search size={20} color="#1b1710" strokeWidth={2.2} /></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.areaTitle}>{t('Do we clean in your area?')}</Text>
-                    <Text style={styles.areaSub}>{t('Check your address, no sign-in needed')}</Text>
-                  </View>
-                  <ChevronRight size={18} color="#e9cf9c" strokeWidth={2.4} />
+                {/* Reads as the address checker it opens: a label, a search box
+                    with the address prompt, and a Check button. */}
+                <View style={styles.areaLabelRow}>
+                  <MapPin size={13} color={accent} strokeWidth={2.6} />
+                  <Text style={styles.areaLabel}>{t('Check coverage')}</Text>
+                  <Text style={styles.areaLabelNote}>{`· ${t('no sign-in needed')}`}</Text>
+                </View>
+                <Pressable onPress={() => setAreaOpen(true)} style={({ pressed }) => [styles.areaBtn, pressed && { opacity: 0.9 }]}
+                  accessibilityRole="button" accessibilityLabel={t('Check coverage: do we clean in your area?')}>
+                  <Search size={19} color={bf.muted} strokeWidth={2.3} />
+                  <Text style={styles.areaPrompt} numberOfLines={1}>{t('Type your address or postcode')}</Text>
+                  <View style={styles.areaGo}><Text style={styles.areaGoText}>{t('Check')}</Text></View>
                 </Pressable>
               </Animated.View>
 
@@ -379,10 +383,13 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(245,242,234,0.08)', borderWidth: 1, borderColor: 'rgba(245,242,234,0.14)' },
   badgeText: { color: cream, fontSize: 13, fontWeight: '600' },
-  areaBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: 'rgba(195,164,111,0.14)', borderWidth: 1, borderColor: 'rgba(195,164,111,0.45)' },
-  areaIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
-  areaTitle: { color: cream, fontSize: 15.5, fontWeight: '700' },
-  areaSub: { color: creamSoft, fontSize: 13, marginTop: 1 },
+  areaLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  areaLabel: { color: accent, fontSize: 12.5, fontWeight: '800', letterSpacing: 1.1, textTransform: 'uppercase' },
+  areaLabelNote: { color: creamSoft, fontSize: 12.5 },
+  areaBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 58, paddingLeft: 16, paddingRight: 6, borderRadius: 18, backgroundColor: cream, borderWidth: 2, borderColor: accent, boxShadow: '0 6px 22px rgba(195,164,111,0.35)' },
+  areaPrompt: { flex: 1, color: bf.muted, fontSize: 15.5 },
+  areaGo: { height: 44, paddingHorizontal: 18, borderRadius: 13, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
+  areaGoText: { color: '#1b1710', fontSize: 15.5, fontWeight: '800' },
 
   sheet: { backgroundColor: bf.ground, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 22, paddingTop: 24, gap: 12, boxShadow: '0 -20px 50px -20px rgba(0,0,0,0.5)' },
   codeSheet: { flex: 1 },
