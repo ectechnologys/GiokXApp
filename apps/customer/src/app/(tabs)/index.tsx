@@ -200,7 +200,6 @@ const saveStart = (id: string, km: number) => {
   vanStart.set(id, km);
   SecureStore.setItemAsync(startKey(id), String(km)).catch(() => {});
 };
-const vanArrive = new Map<string, { km: number; min: number; at: number }>();
 const sendVan = (vans: VanEta[] | undefined) => vans?.find(v => v.leg !== 'pickup' && v.km != null && v.min != null);
 
 /** "Crew arrives at 10:02 AM": the van's road distance and drive time left
@@ -237,12 +236,9 @@ function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: strin
     done = start > 0 ? Math.min(1, Math.max(0, 1 - van.km / start)) : 0;
     // From when we asked, not the GPS fix time: a parked van's fix can be old,
     // which would put the arrival in the past.
-    // Held until the server's km / minutes change: they step every 20–60 s,
-    // so "now + minutes" on every 5 s fetch would creep a minute late.
-    const last = vanArrive.get(b.id);
-    const at = last && last.km === van.km && last.min === van.min ? last.at : q.data!.now + van.min * 60_000;
-    vanArrive.set(b.id, { km: van.km, min: van.min, at });
-    arrive = clock(new Date(at).toISOString(), timeFormat);
+    // When we last asked + minutes left (the server re-works the route
+    // every 10 s, so the minutes are never more than a few seconds old).
+    arrive = clock(new Date(q.data!.now + van.min * 60_000).toISOString(), timeFormat);
     const dist = van.km < 1 ? `${Math.round(van.km * 1000)} m` : `${van.km.toFixed(1)} km`;
     const left = van.min < 60 ? `${van.min} min` : `${Math.floor(van.min / 60)} h ${van.min % 60} min`;
     sub = `${dist} · ${left}`;
