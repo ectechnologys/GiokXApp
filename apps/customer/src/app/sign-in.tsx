@@ -10,7 +10,7 @@ import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
 import { ChevronDown, ChevronLeft, Clock, MapPin, MessageCircle, Star } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  AccessibilityInfo, ActivityIndicator, Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -74,15 +74,26 @@ export default function SignIn() {
   const phoneInput = useRef<ComponentRef<typeof TextInput>>(null);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  // The phone box and its button sit at the bottom: when the keyboard opens,
-  // scroll them up to just above it (Android draws edge to edge, so the
-  // window doesn't shrink for the keyboard by itself).
+  // When the keyboard opens on the phone step, the background and headline
+  // stay put and only the sign-in panel slides up to sit on the keyboard.
+  // The code and profile steps scroll their fields above it instead.
+  // (Android draws edge to edge, so the window doesn't shrink by itself.)
+  const [lift] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    const sub = Keyboard.addListener('keyboardDidShow', () => {
-      setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);
+    if (step !== 'phone') lift.setValue(0);
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', e => {
+      if (step === 'phone') {
+        Animated.timing(lift, { toValue: -(e.endCoordinates.height - insets.bottom), duration: ios ? e.duration || 250 : 220, useNativeDriver: true }).start();
+      } else {
+        setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);
+      }
     });
-    return () => sub.remove();
-  }, []);
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', e => {
+      Animated.timing(lift, { toValue: 0, duration: ios ? e.duration || 250 : 200, useNativeDriver: true }).start();
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, [step, lift, insets.bottom]);
   const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   // The badges: real numbers from the reviews and the coverage zones.
@@ -173,12 +184,12 @@ export default function SignIn() {
   };
 
   const riseStyle = { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] };
-  const panelStyle = { opacity: panel, transform: [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [80, 0] }) }] };
+  const panelStyle = { opacity: panel, transform: [{ translateY: Animated.add(panel.interpolate({ inputRange: [0, 1], outputRange: [80, 0] }), lift) }] };
 
   return (
     <View style={{ flex: 1, backgroundColor: night }}>
       <Glow />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={step !== 'phone'}>
         <ScrollView ref={scroller} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
 
           {step === 'phone' && (
