@@ -22,7 +22,13 @@ export async function getPublicSettings(keys: string[]): Promise<Record<string, 
 }
 
 export interface LatLng { lat: number; lng: number }
-export interface CoverageZone { id: string; name: string; stage: 'active' | 'coming_soon'; path: LatLng[]; service_ids?: string[] | null }
+export interface CoverageZone { id: string; name: string; color?: string; stage: 'active' | 'coming_soon'; path: LatLng[]; service_ids?: string[] | null }
+
+/** Web ZONE_COLORS: a zone drawn before colours were saved gets one by its place. */
+export const ZONE_COLORS = ['#9C27B0', '#3F51B5', '#009688', '#E53935', '#FB8C00', '#795548', '#C0CA33', '#00ACC1', '#F06292', '#607D8B'];
+export const zoneColor = (z: CoverageZone, i: number) => z.color || ZONE_COLORS[i % ZONE_COLORS.length];
+/** Web fillOpacityFor: active zones stronger than coming-soon ones. */
+export const zoneFill = (stage: CoverageZone['stage']) => (stage === 'active' ? 0.28 : 0.12);
 export interface CoverageConfig { zones: CoverageZone[]; enforce_booking?: boolean }
 
 function inside(pt: LatLng, path: LatLng[]): boolean {
@@ -34,16 +40,16 @@ function inside(pt: LatLng, path: LatLng[]): boolean {
   return hit;
 }
 
-export type CoverageVerdict = { kind: 'covered' | 'coming_soon'; zoneName: string } | { kind: 'outside' };
+export type CoverageVerdict = { kind: 'covered' | 'coming_soon'; zoneName: string; zone: CoverageZone } | { kind: 'outside' };
 
 /** Web judgeCoverage (no service filter): which zone a pin falls in. */
 export function judgeCoverage(cfg: CoverageConfig | null | undefined, pt: LatLng | null | undefined): CoverageVerdict | null {
   const zones = (cfg?.zones ?? []).filter(z => (z.path?.length ?? 0) >= 3);
   if (!zones.length || !pt || !isFinite(pt.lat) || !isFinite(pt.lng)) return null;
   const a = zones.find(z => z.stage === 'active' && inside(pt, z.path));
-  if (a) return { kind: 'covered', zoneName: a.name };
+  if (a) return { kind: 'covered', zoneName: a.name, zone: a };
   const s = zones.find(z => z.stage === 'coming_soon' && inside(pt, z.path));
-  if (s) return { kind: 'coming_soon', zoneName: s.name };
+  if (s) return { kind: 'coming_soon', zoneName: s.name, zone: s };
   return { kind: 'outside' };
 }
 

@@ -3,7 +3,7 @@
 // four tiles on Home. One screen with a switch along the top.
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, MapPin, Star } from 'lucide-react-native';
+import { BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, Star } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,9 +13,9 @@ import { tenant } from '@/config/tenant';
 import { fmtDuration, getServices, slotMinutes, type ServiceRow } from '@/lib/booking';
 import { money } from '@/lib/format';
 import { fmtShortDate, useT } from '@/lib/i18n';
-import { useDisplaySettings } from '@/lib/settings';
+import { useDisplaySettings, zoneColor } from '@/lib/settings';
 import { avgRating, useReviews, useSiteSections, type PolicyItem } from '@/lib/siteInfo';
-import { accent, accentDeep, bf } from '@/lib/theme';
+import { accentDeep, bf } from '@/lib/theme';
 
 export type InfoKind = 'prices' | 'coverage' | 'policy' | 'reviews';
 const KINDS: { k: InfoKind; label: string }[] = [
@@ -100,30 +100,22 @@ function Coverage({ onTouching }: { onTouching: (on: boolean) => void }) {
   const s = useDisplaySettings();
   const zones = s.data?.coverage?.zones ?? [];
   const active = zones.filter(z => z.stage === 'active');
-  const soon = zones.filter(z => z.stage === 'coming_soon');
   if (s.isLoading) return <Loading />;
   if (!zones.length) return <Empty text={t('Ask us whether we cover your area.')} />;
   return (
     <>
       <CoverageMap zones={zones} height={300} onTouching={onTouching} />
-      <View style={styles.legend}>
-        <View style={styles.legendItem}><View style={[styles.sw, { backgroundColor: accent }]} /><Text style={styles.rowSub}>{t('We clean here')}</Text></View>
-        {soon.length > 0 && <View style={styles.legendItem}><View style={[styles.sw, styles.swSoon]} /><Text style={styles.rowSub}>{t('Coming soon')}</Text></View>}
-      </View>
       <Text style={styles.secTitle}>{`${t('Areas we serve')} · ${active.length}`}</Text>
+      {/* Web legend: each zone's colour, coming-soon ones faded and tagged. */}
       <View style={styles.chips}>
-        {active.map(z => (
-          <View key={z.id} style={styles.chip}><MapPin size={13} color={accentDeep} /><Text style={styles.chipText}>{z.name.trim()}</Text></View>
+        {zones.map((z, i) => (
+          <View key={z.id} style={styles.chip}>
+            <View style={[styles.dot, { backgroundColor: zoneColor(z, i), opacity: z.stage === 'active' ? 1 : 0.45 }]} />
+            <Text style={styles.chipText}>{z.name.trim()}</Text>
+            {z.stage === 'coming_soon' && <Text style={styles.soonTag}>{t('Coming soon')}</Text>}
+          </View>
         ))}
       </View>
-      {soon.length > 0 && (
-        <>
-          <Text style={styles.secTitle}>{t('Coming soon')}</Text>
-          <View style={styles.chips}>
-            {soon.map(z => <View key={z.id} style={[styles.chip, styles.chipSoon]}><Text style={[styles.chipText, { color: bf.muted }]}>{z.name.trim()}</Text></View>)}
-          </View>
-        </>
-      )}
       <Text style={styles.note}>{t('When you book, we check your address against these areas.')}</Text>
     </>
   );
@@ -237,7 +229,8 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', gap: 16 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sw: { width: 14, height: 14, borderRadius: 4 },
-  swSoon: { borderWidth: 1.5, borderColor: bf.muted2, borderStyle: 'dashed' },
+  dot: { width: 11, height: 11, borderRadius: 6, borderWidth: 1.5, borderColor: '#fff' },
+  soonTag: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, color: '#d97706', backgroundColor: '#fffbeb', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
   secTitle: { fontSize: 16, fontWeight: '800', color: bf.ink, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7 },

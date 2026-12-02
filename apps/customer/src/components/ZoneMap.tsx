@@ -1,12 +1,12 @@
 // The company's coverage zones drawn from their outlines (no map tiles, so it
-// needs no Google key): gold where we clean, dashed where it's coming soon,
+// needs no Google key): each zone in its own colour, fainter while coming soon,
 // and an optional pin. Used by Home → Coverage and the sign-in area check.
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 
-import type { CoverageZone, LatLng } from '@/lib/settings';
-import { accent, accentSoft, bf, rgba } from '@/lib/theme';
+import { zoneColor, type CoverageZone, type LatLng } from '@/lib/settings';
+import { bf, rgba } from '@/lib/theme';
 
 const W = 340;
 
@@ -40,8 +40,8 @@ export function ZoneMap({ zones, pin, height = 260, highlight }: {
     const xy = (p: LatLng) => [ox + (p.lng - minLng) * kx * scale, oy + (maxLat - p.lat) * scale] as const;
     return {
       xy, near,
-      shapes: zones.map(z => ({
-        id: z.id, name: z.name, soon: z.stage === 'coming_soon',
+      shapes: zones.map((z, i) => ({
+        id: z.id, name: z.name, soon: z.stage === 'coming_soon', color: zoneColor(z, i),
         points: (z.path ?? []).map(p => xy(p).map(n => n.toFixed(1)).join(',')).join(' '),
       })),
     };
@@ -56,9 +56,8 @@ export function ZoneMap({ zones, pin, height = 260, highlight }: {
           const strong = !!highlight && s.name.trim() === highlight;
           return (
             <Polygon key={s.id} points={s.points}
-              fill={s.soon ? 'rgba(117,114,106,0.07)' : strong ? rgba(accent, 0.34) : accentSoft}
-              stroke={s.soon ? bf.muted2 : accent} strokeWidth={strong ? 2.6 : 1.5}
-              strokeDasharray={s.soon ? '5,4' : undefined} strokeLinejoin="round" />
+              fill={rgba(s.color, s.soon ? 0.12 : 0.28)}
+              stroke={s.color} strokeWidth={strong ? 2.8 : 1.5} strokeLinejoin="round" />
           );
         })}
         {at && (

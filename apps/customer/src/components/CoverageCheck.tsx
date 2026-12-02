@@ -2,7 +2,8 @@
 // sign-in (web PublicCoverageMap's address checker). Type an address (Google
 // suggestions, as in the booking form) or use the phone's location; the pin is
 // checked against the coverage zones with the booking form's own rule.
-import { Check, Clock, Crosshair, MapPin, Search, X } from 'lucide-react-native';
+import { useQuery } from '@tanstack/react-query';
+import { Crosshair, MapPin, Search, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,10 +12,25 @@ import { CoverageMap } from '@/components/CoverageMap';
 import { useT } from '@/lib/i18n';
 import { currentAddress } from '@/lib/location';
 import { autocomplete, newSessionToken, placeDetails, type PlaceSuggestion } from '@/lib/places';
-import { judgeCoverage, useDisplaySettings, type CoverageVerdict, type LatLng } from '@/lib/settings';
+import { getServices } from '@/lib/booking';
+import { judgeCoverage, useDisplaySettings, zoneColor, type CoverageVerdict, type LatLng } from '@/lib/settings';
 import { accent, accentDeep, bf } from '@/lib/theme';
 
 const ink = '#29292f';
+// Web's emerald / amber / grey answer boxes.
+const TINT = {
+  covered: { bg: '#ecfdf5', line: '#a7f3d0', ink: '#047857' },
+  coming_soon: { bg: '#fffbeb', line: '#fde68a', ink: '#b45309' },
+  outside: { bg: '#f9fafb', line: '#e5e7eb', ink: '#4b5563' },
+} as const;
+
+/** Web fillNodes: put the values in, each in bold. */
+function fill(text: string, vars: Record<string, string>) {
+  return text.split(/(\{\w+\})/).map((part, i) => {
+    const k = /^\{(\w+)\}$/.exec(part)?.[1];
+    return k && k in vars ? <Text key={i} style={{ fontWeight: '700' }}>{vars[k]}</Text> : part;
+  });
+}
 
 export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onClose: () => void; onSignIn: () => void }) {
   const { t } = useT();
@@ -70,8 +86,8 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
   const verdict: CoverageVerdict | null = spot ? judgeCoverage(cov, spot) : null;
   const tone = verdict?.kind === 'covered' ? 'good' : verdict?.kind === 'coming_soon' ? 'soon' : 'out';
   const zoneName = verdict && verdict.kind !== 'outside' ? verdict.zoneName.trim() : null;
-  const active = zones.filter(z => z.stage === 'active');
-  const soon = zones.filter(z => z.stage === 'coming_soon');
+  const services = useQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000, enabled: open });
+  const svcName = new Map((services.data ?? []).map(x => [x.id, x.name]));
 
   return (
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
@@ -123,36 +139,36 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
 
             {!!err && <Text style={styles.err}>{err}</Text>}
 
-            {verdict && (
-              <View accessibilityLiveRegion="polite" style={[styles.verdict, tone === 'good' ? styles.vGood : tone === 'soon' ? styles.vSoon : styles.vOut]}>
-                <View style={[styles.vIcon, { backgroundColor: tone === 'good' ? '#1f8a5b' : tone === 'soon' ? '#b7791f' : bf.muted }]}>
-                  {tone === 'good' ? <Check size={17} color="#fff" strokeWidth={3} /> : tone === 'soon' ? <Clock size={17} color="#fff" strokeWidth={2.6} /> : <X size={17} color="#fff" strokeWidth={2.8} />}
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[styles.vTitle, { color: tone === 'good' ? '#14532d' : tone === 'soon' ? '#6b4510' : bf.ink }]}>
-                    {tone === 'good' ? t('Yes, we clean in {area}!', { area: zoneName ?? '' })
-                      : tone === 'soon' ? t('Coming soon to {area}', { area: zoneName ?? '' })
-                        : t('We don’t cover this address yet')}
+            {verdict && (() => {
+              // Web PublicCoverageMap's answer, word for word: the address and
+              // zone in bold, and the zone's services when it offers only some.
+              const tint = TINT[verdict.kind];
+              const address = spot?.label || t('This address');
+              const names = verdict.kind === 'covered'
+                ? (verdict.zone.service_ids ?? []).map(id => svcName.get(id)).filter(Boolean) : [];
+              return (
+                <View accessibilityLiveRegion="polite" style={[styles.verdict, { backgroundColor: tint.bg, borderColor: tint.line }]}>
+                  <Text style={[styles.vIcon, { color: tint.ink }]}>{verdict.kind === 'covered' ? '✓' : verdict.kind === 'coming_soon' ? '🔜' : '✕'}</Text>
+                  <Text style={[styles.vText, { color: tint.ink }]}>
+                    {verdict.kind === 'covered' && <>
+                      {fill(t('Great news — {address} is inside our {zone} coverage area.'), { address, zone: verdict.zoneName.trim() })}
+                      {names.length > 0 && <>{' '}{fill(t('Services available here: {services}.'), { services: names.join(', ') })}</>}
+                      {' '}<Text style={styles.vLink} onPress={onSignIn}>{t('Book now →')}</Text>
+                    </>}
+                    {verdict.kind === 'coming_soon' && fill(t('{address} falls in {zone} — we\'re coming to this area soon. Check back shortly!'), { address, zone: verdict.zoneName.trim() })}
+                    {verdict.kind === 'outside' && fill(t('{address} looks outside our current coverage. We\'re expanding — check back soon.'), { address })}
                   </Text>
-                  <Text style={[styles.vSub, { color: tone === 'good' ? '#2f6b4a' : tone === 'soon' ? '#7a5418' : bf.muted }]}>
-                    {tone === 'good' ? t('Sign in with your phone to book your first visit.')
-                      : tone === 'soon' ? t('Sign in now and we can let you know as soon as we start there.')
-                        : t('We’re growing. Sign in and message us to ask about your area.')}
-                  </Text>
                 </View>
-              </View>
-            )}
+              );
+            })()}
 
             {zones.length > 0 && (
               <View style={styles.chips}>
-                {active.map(z => (
-                  <View key={z.id} style={[styles.chip, zoneName === z.name.trim() && styles.chipOn]}>
+                {zones.map((z, i) => (
+                  <View key={z.id} style={[styles.chip, zoneName === z.name.trim() && { borderColor: zoneColor(z, i), borderWidth: 1.5 }]}>
+                    <View style={[styles.dot, { backgroundColor: zoneColor(z, i), opacity: z.stage === 'active' ? 1 : 0.45 }]} />
                     <Text style={styles.chipText}>{z.name.trim()}</Text>
-                  </View>
-                ))}
-                {soon.map(z => (
-                  <View key={z.id} style={[styles.chip, styles.chipSoon, zoneName === z.name.trim() && styles.chipOn]}>
-                    <Text style={[styles.chipText, { color: bf.muted }]}>{`${z.name.trim()} · ${t('soon')}`}</Text>
+                    {z.stage === 'coming_soon' && <Text style={styles.soonTag}>{t('Coming soon')}</Text>}
                   </View>
                 ))}
               </View>
@@ -188,17 +204,14 @@ const styles = StyleSheet.create({
   here: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', paddingVertical: 2 },
   hereText: { fontSize: 14.5, fontWeight: '600', color: accentDeep },
   err: { fontSize: 14, color: bf.danger },
-  verdict: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', padding: 14, borderRadius: 18, borderWidth: 1 },
-  vGood: { backgroundColor: '#e6f4ec', borderColor: '#bfe2cd' },
-  vSoon: { backgroundColor: '#fbf0dc', borderColor: '#ecd3a2' },
-  vOut: { backgroundColor: '#fff', borderColor: bf.line },
-  vIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  vTitle: { fontSize: 16, fontWeight: '800' },
-  vSub: { fontSize: 13.5, lineHeight: 19 },
+  verdict: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 14, borderWidth: 1 },
+  vIcon: { fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  vText: { flex: 1, fontSize: 14.5, lineHeight: 21, fontWeight: '500' },
+  vLink: { fontWeight: '700', textDecorationLine: 'underline' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line },
-  chipOn: { borderColor: accentDeep, backgroundColor: '#f6ecd6' },
-  chipSoon: { borderStyle: 'dashed', backgroundColor: 'transparent' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line },
+  dot: { width: 11, height: 11, borderRadius: 6, borderWidth: 1.5, borderColor: '#fff' },
+  soonTag: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, color: '#d97706', backgroundColor: '#fffbeb', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
   chipText: { fontSize: 13, fontWeight: '600', color: bf.ink2 },
   sub: { fontSize: 14, color: bf.muted },
   tip: { fontSize: 12.5, color: bf.muted, marginTop: -4 },

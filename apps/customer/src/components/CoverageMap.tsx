@@ -1,5 +1,5 @@
-// The coverage zones on a real Google map (web CoverageMap): gold where we
-// clean, dashed grey where it's coming soon, a pin for the address being
+// The coverage zones on a real Google map (web CoverageMap): each zone in its
+// own colour (fainter while coming soon), a pin for the address being
 // checked. Zoom and move it with your fingers or the buttons; tapping a spot
 // can check it too (onPick). Without a Maps key it falls back to the drawn
 // outline (ZoneMap).
@@ -10,8 +10,8 @@ import MapView, { Marker, Polygon, PROVIDER_GOOGLE, type Region } from 'react-na
 
 import { ZoneMap } from '@/components/ZoneMap';
 import { GMAPS_KEY } from '@/lib/places';
-import type { CoverageZone, LatLng } from '@/lib/settings';
-import { accent, accentDeep, bf, rgba } from '@/lib/theme';
+import { zoneColor, zoneFill, type CoverageZone, type LatLng } from '@/lib/settings';
+import { bf, rgba } from '@/lib/theme';
 
 export type PinTone = 'good' | 'soon' | 'out';
 const PIN: Record<PinTone, string> = { good: '#1f8a5b', soon: '#b7791f', out: '#a4381f' };
@@ -65,16 +65,16 @@ export function CoverageMap({ zones, pin, highlight, height = 260, onPick, onTou
         toolbarEnabled={false}
         moveOnMarkerPress={false}
       >
-        {zones.map(z => {
-          const soon = z.stage === 'coming_soon';
+        {zones.map((z, i) => {
+          // Web PublicCoverageMap: each zone in its own colour, coming-soon fainter.
+          const c = zoneColor(z, i);
           const strong = !!highlight && z.name.trim() === highlight;
           return (
             <Polygon key={z.id}
               coordinates={(z.path ?? []).map(p => ({ latitude: p.lat, longitude: p.lng }))}
-              fillColor={soon ? 'rgba(117,114,106,0.12)' : rgba(accent, strong ? 0.38 : 0.2)}
-              strokeColor={soon ? bf.muted2 : strong ? accentDeep : accent}
-              strokeWidth={strong ? 3 : 2}
-              lineDashPattern={soon ? [8, 6] : undefined}
+              fillColor={rgba(c, zoneFill(z.stage))}
+              strokeColor={c}
+              strokeWidth={strong ? 3.5 : 2}
               tappable={false} />
           );
         })}
