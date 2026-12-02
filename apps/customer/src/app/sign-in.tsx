@@ -6,7 +6,8 @@
 // cream and a light panel that rises from the bottom. Before signing in, a
 // visitor can check whether we clean in their area (CoverageCheck).
 import { Image } from 'expo-image';
-import { ChevronLeft, ChevronRight, Clock, MapPin, MessageCircle, Search, Star } from 'lucide-react-native';
+import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
+import { ChevronDown, ChevronLeft, ChevronRight, Clock, MapPin, MessageCircle, Search, Star } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -15,12 +16,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { LangSwitch } from '@/components/AppHeader';
+import { CountryPicker, countryName } from '@/components/CountryPicker';
 import { CoverageCheck } from '@/components/CoverageCheck';
 import { ProfileForm } from '@/components/ProfileForm';
 import { tenant } from '@/config/tenant';
 import { requestOtp, verifyOtp } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { formatPhone, toE164 } from '@/lib/phone';
+import { DEFAULT_COUNTRY, flagOf, formatPhone, parseFlexible } from '@/lib/phone';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews } from '@/lib/siteInfo';
@@ -39,12 +41,25 @@ const creamSoft = 'rgba(245,242,234,0.72)';
 type Step = 'phone' | 'code' | 'profile';
 
 export default function SignIn() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const insets = useSafeAreaInsets();
   const { signIn } = useSession();
 
   const [step, setStep] = useState<Step>('phone');
   const [phoneText, setPhoneText] = useState('');
+  // Web PhoneInput: a picked country, which also follows what's typed
+  // ("+65…" flips it to Singapore).
+  const [country, setCountry] = useState<CountryCode>(DEFAULT_COUNTRY);
+  const [picking, setPicking] = useState(false);
+  const parsed = parseFlexible(phoneText, country);
+  const typedE164 = parsed?.isValid() ? parsed.number : null;
+  const onPhoneText = (v: string) => {
+    setPhoneText(v);
+    const p = parseFlexible(v, country);
+    // Only on a "+code" or a whole valid number: a half-typed local number
+    // ("9123…") would otherwise read as +91 and jump to India.
+    if (p?.country && p.country !== country && (v.trim().startsWith('+') || p.isValid())) setCountry(p.country);
+  };
   const [phone, setPhone] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [channel, setChannel] = useState<'whatsapp' | 'sms' | null>(null);
@@ -89,7 +104,7 @@ export default function SignIn() {
 
   const sendCode = async (forceSms = false) => {
     setErr(null);
-    const e164 = phone && forceSms ? phone : toE164(phoneText);
+    const e164 = phone && forceSms ? phone : typedE164;
     if (!e164) {
       setErr(t('Enter a valid phone number'));
       return;
@@ -196,11 +211,15 @@ export default function SignIn() {
                 </View>
                 <Text style={styles.label}>{t('Your phone number')}</Text>
                 <View style={styles.phoneRow}>
-                  <View style={styles.cc}><Text style={styles.ccText}>🇲🇾 +60</Text></View>
+                  <Pressable onPress={() => setPicking(true)} disabled={busy} style={({ pressed }) => [styles.cc, pressed && { backgroundColor: '#f3efe6' }]}
+                    accessibilityRole="button" accessibilityLabel={`${t('Country code')}: ${countryName(country, lang)} +${getCountryCallingCode(country)}`}>
+                    <Text style={styles.ccText}>{`${flagOf(country)} +${getCountryCallingCode(country)}`}</Text>
+                    <ChevronDown size={14} color={bf.muted} strokeWidth={2.6} />
+                  </Pressable>
                   <TextInput
                     ref={phoneInput}
                     value={phoneText}
-                    onChangeText={setPhoneText}
+                    onChangeText={onPhoneText}
                     placeholder="12 345 6789"
                     placeholderTextColor={bf.muted2}
                     keyboardType="phone-pad"
@@ -213,7 +232,14 @@ export default function SignIn() {
                     accessibilityLabel={t('Your phone number')}
                   />
                 </View>
-                <Text style={styles.hint}>{t('Paste any format — we’ll detect the country from your number.')}</Text>
+                <Text style={styles.hint}>
+                  {typedE164
+                    ? <>{t('Detected:')} <Text style={styles.hintStrong}>{formatPhone(typedE164)}</Text>{` · ${countryName(country, lang)}`}</>
+                    : t('Paste any format — we’ll detect the country from your number.')}
+                </Text>
+                <CountryPicker open={picking} value={country}
+                  onClose={() => setPicking(false)}
+                  onPick={cc => { setCountry(cc); setPicking(false); setTimeout(() => phoneInput.current?.focus(), 350); }} />
                 {err && <Text style={styles.err}>{err}</Text>}
                 <Pressable onPress={() => sendCode()} disabled={busy}
                   style={({ pressed }) => [styles.primary, (busy || pressed) && { opacity: busy ? 0.6 : 0.88 }]}>
@@ -364,10 +390,11 @@ const styles = StyleSheet.create({
   sheetTitle: { fontSize: 22, fontWeight: '800', color: bf.ink, letterSpacing: -0.3 },
   label: { fontSize: 13.5, fontWeight: '600', color: bf.ink3, marginTop: 2 },
   phoneRow: { flexDirection: 'row', height: 56, borderRadius: 16, backgroundColor: '#fff', borderWidth: 1.5, borderColor: accent, overflow: 'hidden' },
-  cc: { justifyContent: 'center', paddingHorizontal: 14, borderRightWidth: 1, borderRightColor: '#ece6d9' },
+  cc: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 14, paddingRight: 11, borderRightWidth: 1, borderRightColor: '#ece6d9' },
   ccText: { fontSize: 16, fontWeight: '700', color: bf.ink },
   phoneInput: { flex: 1, fontSize: 18, paddingHorizontal: 14, color: bf.ink, letterSpacing: 0.3 },
   hint: { fontSize: 13, color: bf.muted, lineHeight: 18 },
+  hintStrong: { color: bf.ink2, fontWeight: '600' },
   err: { fontSize: 14.5, color: bf.danger },
   primary: { height: 56, borderRadius: 16, backgroundColor: ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 4, boxShadow: '0 14px 28px -14px rgba(41,41,47,0.8)' },
   primaryText: { color: cream, fontSize: 16.5, fontWeight: '700' },
