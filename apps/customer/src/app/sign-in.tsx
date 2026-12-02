@@ -39,7 +39,7 @@ const ink = '#29292f';
 const night = '#1d1d22'; // also the launch screen's colour (app.config.ts)
 // The opening logo's size in the middle, against its size on the page: the
 // launch screen draws it the same size, so the hand-over doesn't jump.
-const INTRO_SCALE = 120 / 164; // splash imageWidth 200 × the logo's 614/1024 share of splash.png
+const INTRO_SCALE = 192 / 164; // splash imageWidth 320 × the logo's 614/1024 share of splash.png
 let introShown = false;
 const cream = '#f5f2ea';
 const creamSoft = 'rgba(245,242,234,0.72)';

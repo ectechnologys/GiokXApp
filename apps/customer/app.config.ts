@@ -132,7 +132,7 @@ const config: ExpoConfig = {
         // over to its opening (the logo alone in the middle).
         backgroundColor: '#1d1d22',
         image: asset('splash.png', 'splash-icon.png'),
-        imageWidth: 200,
+        imageWidth: 320,
       },
     ],
   ],
