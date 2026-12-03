@@ -9,6 +9,7 @@ import { AppState } from 'react-native';
 import { tenant } from '@/config/tenant';
 import { inOutbox, useOutboxEntries } from '@/lib/chatOutbox';
 import { useChatReads } from '@/lib/chatReads';
+import type { CustomerBooking } from '@/lib/api';
 import { chatList, supportList, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
 import { holdLive, useHeldAll, useLiveTopics, withHeld } from '@/lib/live';
@@ -42,7 +43,10 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
     [`tenant-${tid}-appointments`, ...live.map(b => chatTopic(b.id)), ...(supportTopic ? [supportTopic] : [])],
     (topic, event, p) => {
       if (topic === `tenant-${tid}-appointments`) {
-        if (event === 'changed') void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+        if (event === 'changed') {
+          applyStatusTap(p);
+          void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+        }
         return;
       }
       if (topic === supportTopic) {
@@ -113,6 +117,32 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
 }
 
 const FAST = { support: 5_000, chats: 5_000 };
+
+/** A team or driver status tap (staff-update-status broadcast) carries the new
+ *  status, its times and the chat flags: put them on the booking straight
+ *  away, so Home's steps tick the moment the crew taps instead of after the
+ *  ~2 s bookings reload (which still runs, to confirm). A driver's tap also
+ *  asks for the van's distance now, so On The Way fills the arrival panel. */
+function applyStatusTap(p: any) {
+  const id = p?.appointmentId;
+  if (!id || p?.source !== 'staff-status') return;
+  if (p.kind === 'driver') {
+    void queryClient.invalidateQueries({ queryKey: ['van-eta', id] });
+  }
+  queryClient.setQueriesData<CustomerBooking[]>({ queryKey: ['bookings'] }, list => list?.map(b => {
+    if (b.id !== id) return b;
+    const next = { ...b };
+    if (typeof p.chat_open === 'boolean') next.chat_open = p.chat_open;
+    if (typeof p.chat_active === 'boolean') next.chat_active = p.chat_active;
+    if (p.kind === 'team') {
+      // The first time each step happens counts (as the bookings list does).
+      if (p.arrived_at && !next.team_arrived_at) next.team_arrived_at = p.arrived_at;
+      if (p.started_at && !next.team_started_at) next.team_started_at = p.started_at;
+      if (p.completed_at) next.team_completed_at = p.completed_at;
+    }
+    return next;
+  }));
+}
 
 /** Other chats with unread messages — the back arrow's badge. Chats, not messages. */
 export function useOtherUnread(token: string, openId: string): number {
