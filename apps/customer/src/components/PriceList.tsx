@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ArrowRight, Check, Clock, Crown, Plus, Sparkles, Users } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { fmtDuration, getAllAddons, getBookingConfig, getServices, memberOn, slotMinutes, type PriceAddon, type ServiceRow } from '@/lib/booking';
 import { todayIso } from '@/lib/format';
@@ -83,7 +83,9 @@ export function PriceList() {
 
       {/* Crew size filter */}
       {(crews.length > 1 || addons.length > 0) && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        // One row across the screen: each pill grows to fill it, and on a
+        // narrow phone shrinks, its label getting smaller to stay on one line.
+        <View style={styles.chips}>
           {[null, ...(crews.length > 1 ? crews : []), ...(addons.length ? ['addons' as const] : [])].map(c => {
             const on = crew === c;
             return (
@@ -91,11 +93,12 @@ export function PriceList() {
                 accessibilityRole="button" accessibilityState={{ selected: on }}>
                 {c === 'addons' ? <Sparkles size={14} color={on ? cream : bf.ink3} strokeWidth={2.2} />
                   : c != null && <Users size={14} color={on ? cream : bf.ink3} strokeWidth={2.2} />}
-                <Text style={[styles.chipText, on && { color: cream }]}>{c == null ? t('All') : c === 'addons' ? t('Add-ons') : crewLabel(c)}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+                  style={[styles.chipText, on && { color: cream }]}>{c == null ? t('All') : c === 'addons' ? t('Add-ons') : crewLabel(c)}</Text>
               </Pressable>
             );
           })}
-        </ScrollView>
+        </View>
       )}
 
       {/* Services, by crew size */}
@@ -228,9 +231,10 @@ const styles = StyleSheet.create({
   heroPill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 6, backgroundColor: gold, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
   heroPillText: { color: ink, fontSize: 13, fontWeight: '800' },
 
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line },
+  chips: { flexDirection: 'row', gap: 6 },
+  chip: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line },
   chipOn: { backgroundColor: ink, borderColor: ink },
-  chipText: { fontSize: 14, fontWeight: '700', color: bf.ink3 },
+  chipText: { flexShrink: 1, fontSize: 14, fontWeight: '700', color: bf.ink3 },
 
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   groupIcon: { width: 28, height: 28, borderRadius: 9, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
