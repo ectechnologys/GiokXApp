@@ -4,7 +4,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { CalendarDays, CalendarPlus, Camera, CheckCircle2, Clock, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
+import { CalendarPlus, Camera, CheckCircle2, Clock, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,10 +16,20 @@ import { CARD_MIN } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
 import { deleteBookingPhoto, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
-import { fmtBookingDate, fmtBookingTime, t } from '@/lib/i18n';
+import { fmtBookingTime, t, useT } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import { addBookingReminder, isUpcoming } from '@/lib/reminder';
-import { accent, accentDeep, accentSoft, badgeColors, gray } from '@/lib/theme';
+import { accent, accentDeep, bf, gray } from '@/lib/theme';
+
+const ink = '#29292f';
+const cream = '#f5f2ea';
+const gold = '#e9cf9c';
+const STAR = '#e0a526';
+// Whole ringgit without ".00" (RM 90); cents only when there are some.
+const money = (n: number) => {
+  const v = Math.round(Number(n || 0) * 100) / 100;
+  return `RM ${v.toLocaleString('en-MY', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
+};
 
 const MAX_PHOTOS = 5;
 
@@ -56,8 +66,8 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   tenantName?: string;
 }) {
   const insets = useSafeAreaInsets();
+  const { lang } = useT();
   const isCancelled = b.status === 'cancelled';
-  const s = badgeColors(b.status);
   const photos = (b.attachment_urls ?? []).filter(u => u && isImageUrl(u));
   const paid = b.payment_status === 'paid' || b.payment_status === 'cash';
   const partialRedeem = b.payment_status === 'redemption' && b.outstanding_amount > 0;
@@ -145,93 +155,101 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   };
 
   const dim = isCancelled || muted;
+  const d = new Date(`${b.booking_date.slice(0, 10)}T00:00:00`);
+  const zh = lang === 'zh';
+  const dow = zh ? '周日 周一 周二 周三 周四 周五 周六'.split(' ')[d.getDay()] : 'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[d.getDay()];
+  const mon = zh ? `${d.getMonth() + 1}月` : 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[d.getMonth()];
+  const hasCrew = (b.assignees?.length ?? 0) > 0;
+  const upcoming = isUpcoming(b);
   return (
     <View style={[styles.row, dim ? styles.rowDim : null]}>
+      {/* Date tile · service · time and booking number · status pills */}
       <View style={styles.top}>
-        <View style={styles.name}>
-          <CheckCircle2 size={14} color={s.text} strokeWidth={2} />
-          <Text style={styles.nameText} numberOfLines={1}>{b.service_name}</Text>
+        <View style={[styles.dateTile, (dim || !upcoming) && styles.dateTileDim]}>
+          <Text style={[styles.dateDow, (dim || !upcoming) && { color: bf.muted }]}>{dow.toUpperCase()}</Text>
+          <Text style={[styles.dateDay, (dim || !upcoming) && { color: bf.ink }]}>{d.getDate()}</Text>
+          <Text style={[styles.dateMon, (dim || !upcoming) && { color: bf.muted }]}>{mon.toUpperCase()}</Text>
         </View>
-        <View style={styles.badges}>
-          <Badge label={t(cap(b.status))} tone={b.status} />
-          {!isCancelled && (
-            <>
-              <Badge label={t(cap(b.payment_status))} tone={b.payment_status} />
-              {showRedemptionTag && <Badge label={t('Redemption')} tone="redemption" />}
-              {partialRedeem && <Badge label={t('Unpaid')} tone="unpaid" />}
-            </>
-          )}
+        <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+          <Text style={[styles.nameText, isCancelled && { textDecorationLine: 'line-through', color: bf.muted }]} numberOfLines={2}>{b.service_name}</Text>
+          <View style={styles.meta}>
+            <Clock size={13} color={bf.muted} strokeWidth={2.2} />
+            <Text style={styles.metaText}>{fmtBookingTime(b.start_time, timeFormat)}</Text>
+            <Text style={styles.metaDot}>·</Text>
+            <Text style={styles.bkId}>{formatBookingId(b.id)}</Text>
+          </View>
+          <View style={styles.badges}>
+            <Badge label={t(cap(b.status))} tone={b.status} />
+            {!isCancelled && (
+              <>
+                <Badge label={t(cap(b.payment_status))} tone={b.payment_status} />
+                {showRedemptionTag && <Badge label={t('Redemption')} tone="redemption" />}
+                {partialRedeem && <Badge label={t('Unpaid')} tone="unpaid" />}
+              </>
+            )}
+          </View>
         </View>
-      </View>
-
-      <View style={styles.meta}>
-        <View style={styles.metaItem}><CalendarDays size={12} color={gray[500]} strokeWidth={2} /><Text style={styles.metaText}>{fmtBookingDate(b.booking_date)}</Text></View>
-        <View style={styles.metaItem}><Clock size={12} color={gray[500]} strokeWidth={2} /><Text style={styles.metaText}>{fmtBookingTime(b.start_time, timeFormat)}</Text></View>
       </View>
 
       {addr ? (
         <View style={styles.addr}>
-          <MapPin size={12} color={gray[500]} strokeWidth={2} style={{ marginTop: 1 }} />
-          <Text style={styles.addrText} numberOfLines={1}>{addr}</Text>
+          <MapPin size={14} color={bf.muted} strokeWidth={2.2} style={{ marginTop: 1 }} />
+          <Text style={styles.addrText} numberOfLines={2}>{addr}</Text>
         </View>
       ) : null}
 
-      <View style={styles.idRow}>
+      {(b.addons.length > 0 || (canAdd && !isCancelled && !b.team_completed_at)) && (
         <View style={styles.addons}>
-          {b.addons.length > 0 && <Plus size={12} color={gray[400]} strokeWidth={2.5} />}
           {b.addons.map((n, i) => (
-            <View key={i} style={styles.addonPill}><Text style={styles.addonText}>{n}</Text></View>
+            <View key={i} style={styles.addonPill}><Plus size={11} color={accentDeep} strokeWidth={2.6} /><Text style={styles.addonText}>{n}</Text></View>
           ))}
           {canAdd && !isCancelled && !b.team_completed_at && (
-            <Pressable onPress={() => setAddOpen(true)} style={styles.addBtn}>
-              <Plus size={12} color="#fff" strokeWidth={2.75} /><Text style={styles.addBtnText}>{t('Add')}</Text>
+            <Pressable onPress={() => setAddOpen(true)} style={styles.addBtn} accessibilityLabel={t('Add add-ons')}>
+              <Plus size={12} color={accentDeep} strokeWidth={2.75} /><Text style={styles.addBtnText}>{t('Add-on')}</Text>
             </Pressable>
           )}
         </View>
-        <View style={styles.idCol}>
-          <View style={styles.idRight}>
-          {(b.assignees?.length ?? 0) > 0 && (
-            <Pressable onPress={() => setCrewOpen(true)} hitSlop={8} style={{ padding: 4 }} accessibilityLabel={t('View assigned crew')}>
-              <Users size={14} color={gray[400]} strokeWidth={2.25} />
+      )}
+
+      {/* Quick actions */}
+      {(hasCrew || paid || upcoming) && (
+        <View style={styles.actions}>
+          {hasCrew && (
+            <Pressable onPress={() => setCrewOpen(true)} style={styles.action} accessibilityLabel={t('View assigned crew')}>
+              <Users size={14} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.actionText}>{t('Crew')}</Text>
             </Pressable>
           )}
-          {/* No Chat button here: the Chats tab has every booking chat (web, 2026-11-29). */}
           {paid && (
-            <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: b.id } })} hitSlop={8} style={{ padding: 4 }}
-              accessibilityLabel={t('Download invoice')}>
-              <Download size={14} color={gray[400]} strokeWidth={2.25} />
+            <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: b.id } })} style={styles.action} accessibilityLabel={t('Download invoice')}>
+              <Download size={14} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.actionText}>{t('Invoice')}</Text>
             </Pressable>
           )}
-          <Text style={styles.bkId}>{formatBookingId(b.id)}</Text>
-          </View>
-          {/* Upcoming: the phone's calendar, with reminders. Under the booking number. */}
-          {isUpcoming(b) && (
+          {upcoming && (
             <Pressable onPress={() => addBookingReminder(b, formatBookingId(b.id)).catch(e => Alert.alert(t('Add reminder'), (e as Error).message))}
-              hitSlop={6} style={styles.reminder} accessibilityLabel={t('Add to calendar reminder')}>
-              <CalendarPlus size={12} color={accentDeep} strokeWidth={2.5} />
-              <Text style={styles.reminderText}>{t('Add reminder')}</Text>
+              style={styles.action} accessibilityLabel={t('Add to calendar reminder')}>
+              <CalendarPlus size={14} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.actionText}>{t('Reminder')}</Text>
             </Pressable>
           )}
         </View>
-      </View>
+      )}
 
       {!isCancelled && b.outstanding_amount > 0 && (
         <View style={styles.due}>
-          <Text style={styles.dueLabel}>{t('Amount due').toUpperCase()}</Text>
-          <View style={styles.dueRight}>
-            <Text style={styles.dueAmt}>RM {b.outstanding_amount.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-            <Pressable onPress={doPay} disabled={paying} style={[styles.payBtn, paying && { opacity: 0.6 }]}>
-              {paying ? <ActivityIndicator size="small" color="#fff" /> : <Zap size={14} color="#fff" strokeWidth={2.5} />}
-              <Text style={styles.payText}>{paying ? t('Redirecting…') : t('Pay')}</Text>
-            </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.dueLabel}>{t('Amount due')}</Text>
+            <Text style={styles.dueAmt}>{money(b.outstanding_amount)}</Text>
           </View>
+          <Pressable onPress={doPay} disabled={paying} style={[styles.payBtn, paying && { opacity: 0.6 }]}>
+            {paying ? <ActivityIndicator size="small" color={cream} /> : <Zap size={15} color={gold} fill={gold} strokeWidth={2} />}
+            <Text style={styles.payText}>{paying ? t('Redirecting…') : t('Pay now')}</Text>
+          </Pressable>
         </View>
       )}
       {payMsg && <Text style={styles.small}>{payMsg}</Text>}
 
       {(photos.length > 0 || !isCancelled) && (
         <View style={styles.divided}>
-          <View style={styles.photoRow}>
+          {photos.length > 0 && (
             <View style={styles.thumbs}>
               {photos.map(u => (
                 <View key={u}>
@@ -246,59 +264,68 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
                 </View>
               ))}
             </View>
+          )}
+          {!isCancelled && (
             <View style={styles.photoActions}>
-              {!isCancelled && (photos.length >= MAX_PHOTOS
+              {photos.length >= MAX_PHOTOS
                 ? <Text style={styles.maxText}>{t('Max {n} photos', { n: MAX_PHOTOS })}</Text>
                 : (
-                  <Pressable onPress={addPhoto} disabled={uploading} style={[styles.ghostBtn, uploading && { opacity: 0.6 }]}>
-                    {uploading ? <ActivityIndicator size={12} color={gray[500]} /> : <Camera size={12} color={gray[500]} strokeWidth={2.5} />}
+                  <Pressable onPress={addPhoto} disabled={uploading} style={[styles.ghostBtn, { flex: 1 }, uploading && { opacity: 0.6 }]}>
+                    {uploading ? <ActivityIndicator size={12} color={bf.ink3} /> : <Camera size={15} color={bf.ink3} strokeWidth={2.2} />}
                     <Text style={styles.ghostText}>{uploading ? t('Uploading…') : t('Add photo')}</Text>
                   </Pressable>
-                ))}
+                )}
               {onCancel && (
-                <Pressable onPress={() => onCancel(b)} disabled={cancelling} style={[styles.ghostBtn, cancelling && { opacity: 0.6 }]}>
-                  {cancelling ? <ActivityIndicator size={12} color={gray[500]} /> : <X size={12} color={gray[500]} strokeWidth={2.5} />}
-                  <Text style={styles.ghostText}>{t('Cancel')}</Text>
+                <Pressable onPress={() => onCancel(b)} disabled={cancelling} style={[styles.ghostBtn, styles.cancelBtn, cancelling && { opacity: 0.6 }]}>
+                  {cancelling ? <ActivityIndicator size={12} color={bf.danger} /> : <X size={15} color={bf.danger} strokeWidth={2.4} />}
+                  <Text style={[styles.ghostText, { color: bf.danger }]}>{t('Cancel')}</Text>
                 </Pressable>
               )}
             </View>
-          </View>
-          {photoErr && <Text style={[styles.small, { color: '#a4381f', marginTop: 6 }]}>{photoErr}</Text>}
+          )}
+          {photoErr && <Text style={[styles.small, { color: bf.danger, marginTop: 6 }]}>{photoErr}</Text>}
         </View>
       )}
 
       <VanPills b={b} token={token} />
 
       {(b.team_arrived_at || b.team_started_at || b.team_completed_at) && (
-        <View style={[styles.divided, { gap: 4 }]}>
-          {b.team_arrived_at && (
-            <View style={styles.stamp}><MapPin size={12} color={gray[400]} strokeWidth={2.5} /><Text style={styles.stampLabel}>{t('Arrived')}</Text><Text style={styles.stampText}>{fmtTeamStamp(b.team_arrived_at, timeFormat)}</Text></View>
-          )}
-          {b.team_started_at && (
-            <View style={styles.stamp}><Clock size={12} color={gray[400]} strokeWidth={2.5} /><Text style={styles.stampLabel}>{t('Started')}</Text><Text style={styles.stampText}>{fmtTeamStamp(b.team_started_at, timeFormat)}</Text></View>
-          )}
-          {b.team_completed_at && (
-            <View style={styles.stamp}><CheckCircle2 size={12} color="#10b981" strokeWidth={2.5} /><Text style={styles.stampLabel}>{t('Completed')}</Text><Text style={styles.stampText}>{fmtTeamStamp(b.team_completed_at, timeFormat)}</Text></View>
-          )}
+        <View style={styles.timeline}>
+          {([
+            ['Arrived', b.team_arrived_at, MapPin],
+            ['Started', b.team_started_at, Clock],
+            ['Completed', b.team_completed_at, CheckCircle2],
+          ] as const).filter(([, at]) => !!at).map(([label, at, Icon], i, arr) => (
+            <View key={label} style={styles.stamp}>
+              <View style={{ alignItems: 'center' }}>
+                <View style={[styles.stampDot, label === 'Completed' && { backgroundColor: bf.good }]}>
+                  <Icon size={11} color="#fff" strokeWidth={2.6} />
+                </View>
+                {i < arr.length - 1 && <View style={styles.stampLine} />}
+              </View>
+              <Text style={styles.stampLabel}>{t(label)}</Text>
+              <Text style={styles.stampText}>{fmtTeamStamp(at!, timeFormat)}</Text>
+            </View>
+          ))}
         </View>
       )}
 
       {!!b.team_completed_at && !isCancelled && (
-        <View style={[styles.divided, { gap: 8 }]}>
+        <View style={[styles.reviewBox, { gap: 8 }]}>
           {review ? (
             <>
               <View style={styles.revRow}>
-                <Text style={styles.stampLabel}>{t('Your rating')}</Text>
+                <Text style={styles.revLabel}>{t('Your rating')}</Text>
                 <View style={{ flexDirection: 'row', gap: 2 }}>
-                  {[1, 2, 3, 4, 5].map(n => <Star key={n} size={14} strokeWidth={2} color={n <= review.rating ? '#fbbf24' : gray[200]} fill={n <= review.rating ? '#fbbf24' : 'none'} />)}
+                  {[1, 2, 3, 4, 5].map(n => <Star key={n} size={15} strokeWidth={2} color={n <= review.rating ? STAR : gray[300]} fill={n <= review.rating ? STAR : 'none'} />)}
                 </View>
-                <Text style={[styles.small, { color: gray[400] }]}>{t('Thanks for your feedback!')}</Text>
               </View>
+              <Text style={[styles.small, { color: bf.muted }]}>{t('Thanks for your feedback!')}</Text>
               {!!googleUrl && review.rating >= (googleThreshold ?? 4) && (
                 <Pressable onPress={() => WebBrowser.openBrowserAsync(googleUrl)} style={styles.google}>
-                  <Star size={14} color={accentDeep} fill={accentDeep} strokeWidth={0} />
+                  <Star size={14} color={gold} fill={gold} strokeWidth={0} />
                   <Text style={styles.googleText}>{t('Loved it? Share on Google')}</Text>
-                  <ExternalLink size={12} color={accentDeep} strokeWidth={2.5} />
+                  <ExternalLink size={12} color={cream} strokeWidth={2.5} />
                 </Pressable>
               )}
               {review.reply_text ? (
@@ -310,26 +337,24 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
             </>
           ) : (
             <>
-              <View style={styles.revRow}>
-                <Text style={styles.stampLabel}>{t('Rate your service')}</Text>
-                <View style={{ flexDirection: 'row', gap: 2 }}>
-                  {[1, 2, 3, 4, 5].map(n => (
-                    <Pressable key={n} onPress={() => setRevRating(n)} hitSlop={4} style={{ padding: 2 }}>
-                      <Star size={20} strokeWidth={2} color={n <= revRating ? '#fbbf24' : gray[300]} fill={n <= revRating ? '#fbbf24' : 'none'} />
-                    </Pressable>
-                  ))}
-                </View>
+              <Text style={styles.revLabel}>{t('How was your service?')}</Text>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {[1, 2, 3, 4, 5].map(n => (
+                  <Pressable key={n} onPress={() => setRevRating(n)} hitSlop={4} style={{ padding: 2 }} accessibilityLabel={`${n}`}>
+                    <Star size={28} strokeWidth={1.8} color={n <= revRating ? STAR : gray[300]} fill={n <= revRating ? STAR : 'none'} />
+                  </Pressable>
+                ))}
               </View>
               {revRating > 0 && (
                 <>
                   <TextInput value={revText} onChangeText={v => setRevText(v.slice(0, 1000))} multiline
                     placeholder={t('Tell others about your experience (optional)')} placeholderTextColor={gray[400]} style={styles.revInput} />
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Pressable onPress={sendReview} disabled={revBusy} style={[styles.payBtn, { paddingVertical: 7 }, revBusy && { opacity: 0.6 }]}>
-                      {revBusy && <ActivityIndicator size={12} color="#fff" />}
+                    <Pressable onPress={sendReview} disabled={revBusy} style={[styles.payBtn, revBusy && { opacity: 0.6 }]}>
+                      {revBusy && <ActivityIndicator size={12} color={cream} />}
                       <Text style={styles.payText}>{t('Submit review')}</Text>
                     </Pressable>
-                    {revErr && <Text style={[styles.small, { color: '#a4381f', flex: 1 }]}>{revErr}</Text>}
+                    {revErr && <Text style={[styles.small, { color: bf.danger, flex: 1 }]}>{revErr}</Text>}
                   </View>
                 </>
               )}
@@ -369,57 +394,63 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
 });
 
 const styles = StyleSheet.create({
-  row: { backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
-  rowDim: { backgroundColor: gray[50], borderColor: gray[200], opacity: 0.7 },
-  top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  name: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
-  nameText: { fontSize: 16, fontWeight: '500', color: gray[800], flexShrink: 1 },
-  badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0, maxWidth: '60%' },
-  meta: { flexDirection: 'row', gap: 12 },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaText: { fontSize: 14, color: gray[500] },
-  addr: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
-  addrText: { fontSize: 12.5, color: gray[500], flex: 1 },
-  idRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  addons: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 },
-  addonPill: { backgroundColor: accentSoft, borderWidth: 1, borderColor: accentDeep, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  addonText: { fontSize: 11.5, fontWeight: '600', color: accentDeep },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: accent, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
-  addBtnText: { fontSize: 12.5, fontWeight: '600', color: '#fff' },
-  idRight: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
-  idCol: { alignItems: 'flex-end', gap: 4, flexShrink: 0 },
-  reminder: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  reminderText: { fontSize: 11.5, fontWeight: '600', color: accentDeep },
-  bkId: { fontSize: 11.5, color: gray[400], fontFamily: 'monospace' },
-  due: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, marginTop: 4, borderTopWidth: 1, borderTopColor: gray[200] },
-  dueLabel: { fontSize: 12.5, fontWeight: '700', letterSpacing: 0.6, color: '#ea580c' },
-  dueRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dueAmt: { fontSize: 16, fontWeight: '700', color: '#8f6a2a', fontFamily: 'monospace' },
-  payBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: accent, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
-  payText: { fontSize: 14, fontWeight: '700', color: '#fff' },
-  small: { fontSize: 12.5, color: gray[500] },
-  divided: { paddingTop: 6, marginTop: 4, borderTopWidth: 1, borderTopColor: gray[200] },
-  photoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1, minWidth: 0 },
-  thumb: { width: 56, height: 56, borderRadius: 8, borderWidth: 1, borderColor: gray[200] },
+  row: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, padding: 14, gap: 12 },
+  rowDim: { backgroundColor: bf.raised, opacity: 0.85 },
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  dateTile: { width: 58, borderRadius: 16, backgroundColor: ink, alignItems: 'center', paddingVertical: 8 },
+  dateTileDim: { backgroundColor: bf.hover },
+  dateDow: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8, color: gold },
+  dateDay: { fontSize: 24, fontWeight: '800', color: cream, lineHeight: 28, fontVariant: ['tabular-nums'] },
+  dateMon: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8, color: 'rgba(245,242,234,0.7)' },
+  nameText: { fontSize: 16.5, fontWeight: '800', color: bf.ink, letterSpacing: -0.2 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  metaText: { fontSize: 14, fontWeight: '600', color: bf.ink3 },
+  metaDot: { color: bf.muted2 },
+  bkId: { fontSize: 12, color: bf.muted2, fontFamily: 'monospace' },
+  badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  addr: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, backgroundColor: bf.raised, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 9 },
+  addrText: { fontSize: 13.5, color: bf.ink3, flex: 1, lineHeight: 19 },
+  addons: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  addonPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: 'rgba(195,164,111,0.14)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  addonText: { fontSize: 12.5, fontWeight: '700', color: accentDeep },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1, borderStyle: 'dashed', borderColor: accent, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  addBtnText: { fontSize: 12.5, fontWeight: '700', color: accentDeep },
+  actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: bf.hover, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  actionText: { fontSize: 13, fontWeight: '700', color: bf.ink3 },
+  due: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(234,88,12,0.07)', borderWidth: 1, borderColor: 'rgba(234,88,12,0.18)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
+  dueLabel: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.6, color: '#c2410c', textTransform: 'uppercase' },
+  dueAmt: { fontSize: 19, fontWeight: '800', color: bf.ink, fontVariant: ['tabular-nums'] },
+  payBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: ink, borderRadius: 999, paddingHorizontal: 16, height: 38 },
+  payText: { fontSize: 14, fontWeight: '700', color: cream },
+  small: { fontSize: 12.5, color: bf.muted },
+  divided: { paddingTop: 12, borderTopWidth: 1, borderTopColor: bf.line, gap: 10 },
+  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  thumb: { width: 60, height: 60, borderRadius: 12, borderWidth: 1, borderColor: bf.line },
   thumbX: {
     position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff', borderWidth: 1, borderColor: gray[300],
     alignItems: 'center', justifyContent: 'center',
   },
-  photoActions: { alignItems: 'flex-end', gap: 6, flexShrink: 0 },
-  maxText: { fontSize: 12.5, color: gray[400], fontWeight: '500' },
-  ghostBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: gray[200], borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
-  ghostText: { fontSize: 12.5, fontWeight: '600', color: gray[500] },
-  stamp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stampLabel: { fontSize: 12.5, fontWeight: '600', color: gray[600] },
-  stampText: { fontSize: 12.5, color: gray[500] },
+  photoActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  maxText: { flex: 1, fontSize: 12.5, color: bf.muted2, fontWeight: '600' },
+  ghostBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: bf.line, borderRadius: 12, paddingHorizontal: 14, height: 40, backgroundColor: '#fff' },
+  cancelBtn: { borderColor: 'rgba(164,56,31,0.25)', backgroundColor: 'rgba(164,56,31,0.04)' },
+  ghostText: { fontSize: 13.5, fontWeight: '700', color: bf.ink3 },
+  timeline: { paddingTop: 12, borderTopWidth: 1, borderTopColor: bf.line },
+  stamp: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  stampDot: { width: 20, height: 20, borderRadius: 10, backgroundColor: accentDeep, alignItems: 'center', justifyContent: 'center' },
+  stampLine: { width: 2, height: 12, backgroundColor: bf.line, marginVertical: 2 },
+  stampLabel: { fontSize: 13.5, fontWeight: '700', color: bf.ink, width: 78, lineHeight: 20 },
+  stampText: { fontSize: 13, color: bf.muted, flex: 1, lineHeight: 20 },
+  reviewBox: { backgroundColor: bf.raised, borderRadius: 14, borderWidth: 1, borderColor: bf.line, padding: 12 },
+  revLabel: { fontSize: 14.5, fontWeight: '800', color: bf.ink },
   revRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  revInput: { borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, minHeight: 52, textAlignVertical: 'top', color: gray[900] },
-  google: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: accentSoft, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  googleText: { fontSize: 14, fontWeight: '700', color: accentDeep },
-  reply: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: gray[200] },
-  replyHead: { fontSize: 11.5, fontWeight: '600', color: gray[500], marginBottom: 2 },
-  replyText: { fontSize: 14, color: gray[600], lineHeight: 20 },
+  revInput: { borderWidth: 1, borderColor: bf.line, backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, minHeight: 64, textAlignVertical: 'top', color: bf.ink },
+  google: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: ink, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  googleText: { fontSize: 13.5, fontWeight: '700', color: cream },
+  reply: { paddingLeft: 10, borderLeftWidth: 3, borderLeftColor: accent },
+  replyHead: { fontSize: 12, fontWeight: '700', color: accentDeep, marginBottom: 2 },
+  replyText: { fontSize: 14, color: bf.ink3, lineHeight: 20 },
   waitWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', padding: 32 },
   waitCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, gap: 12, alignItems: 'center', alignSelf: 'stretch' },
   viewer: { flex: 1, backgroundColor: '#000' },
