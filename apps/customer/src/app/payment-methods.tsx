@@ -20,9 +20,9 @@ export default function PaymentMethodsPage() {
         <Pressable onPress={() => router.back()} hitSlop={10} style={styles.back} accessibilityLabel={t('Back')}>
           <ChevronLeft size={24} color={bf.ink} strokeWidth={2.2} />
         </Pressable>
-        <Text style={styles.headTitle}>{t('Payment methods')}</Text>
       </View>
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: 32 + insets.bottom }]}>
+        <Text style={styles.title} accessibilityRole="header">{t('Payment methods')}</Text>
         {session && <PaymentMethods token={session.token} />}
       </ScrollView>
     </View>
@@ -30,8 +30,8 @@ export default function PaymentMethodsPage() {
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 8, backgroundColor: bf.ground },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 4, backgroundColor: bf.ground },
   back: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  headTitle: { fontSize: 18, fontWeight: '700', color: bf.ink },
-  body: { padding: 16, paddingTop: 8 },
+  title: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5, marginLeft: 4, marginBottom: 14 },
+  body: { padding: 16, paddingTop: 0 },
 });
