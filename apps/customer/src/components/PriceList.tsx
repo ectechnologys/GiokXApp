@@ -9,11 +9,12 @@ import { ArrowRight, Check, Clock, Crown, Plus, Sparkles, User, Users } from 'lu
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { HeroBackground } from '@/components/HeroBackground';
 import { fmtDuration, getAllAddons, getBookingConfig, getServices, memberOn, slotMinutes, type PriceAddon, type ServiceRow } from '@/lib/booking';
 import { todayIso } from '@/lib/format';
 import { useProfile } from '@/lib/queries';
 import { useT } from '@/lib/i18n';
-import { accent, accentDeep, bf } from '@/lib/theme';
+import { accentDeep, bf } from '@/lib/theme';
 
 const ink = '#29292f';
 const cream = '#f5f2ea';
@@ -73,7 +74,7 @@ export function PriceList() {
     <View style={{ gap: 18 }}>
       {/* Banner */}
       <View style={styles.hero}>
-        <View style={styles.heroGlow} />
+        <HeroBackground />
         <Text style={styles.heroKicker}>{t('PRICE LIST')}</Text>
         <Text style={styles.heroTitle}>{t('Clear prices, no surprises')}</Text>
         <Text style={styles.heroSub}>{t('Pick a service to book it. Peak days can cost more; you always see the final price before you pay.')}</Text>
@@ -258,7 +259,6 @@ const styles = StyleSheet.create({
   empty: { textAlign: 'center', color: bf.muted, fontSize: 15, paddingVertical: 40 },
 
   hero: { backgroundColor: ink, borderRadius: 22, padding: 18, gap: 6, overflow: 'hidden' },
-  heroGlow: { position: 'absolute', right: -60, top: -70, width: 200, height: 200, borderRadius: 100, backgroundColor: accent, opacity: 0.22 },
   heroKicker: { color: gold, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4 },
   heroTitle: { color: cream, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
   heroSub: { color: 'rgba(245,242,234,0.72)', fontSize: 13.5, lineHeight: 19 },

@@ -8,6 +8,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeroBackground } from '@/components/HeroBackground';
 import { BookingRow } from '@/components/BookingRow';
 import { CancelSheet } from '@/components/booking/CancelSheet';
 import { Notice } from '@/components/ui';
@@ -89,7 +90,7 @@ export default function Appointments() {
 
         {/* Header: what's next, and the counts */}
         <View style={styles.hero}>
-          <View style={styles.heroGlow} />
+          <HeroBackground />
           <Text style={styles.heroKicker}>{t('MY APPOINTMENTS')}</Text>
           <Text style={styles.heroTitle}>
             {next ? t('Next visit') : t('No visit booked')}
@@ -192,7 +193,6 @@ const styles = StyleSheet.create({
   topTitle: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5 },
   content: { padding: 16, paddingTop: 12, paddingBottom: 32, gap: 16 },
   hero: { backgroundColor: ink, borderRadius: 22, padding: 18, gap: 6, overflow: 'hidden' },
-  heroGlow: { position: 'absolute', right: -60, top: -70, width: 200, height: 200, borderRadius: 100, backgroundColor: accent, opacity: 0.22 },
   heroKicker: { color: gold, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4 },
   heroTitle: { color: cream, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
   heroSub: { color: 'rgba(245,242,234,0.72)', fontSize: 13.5, lineHeight: 19 },

@@ -7,6 +7,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeroBackground } from '@/components/HeroBackground';
 import { ChatAvatar, whenLabel } from '@/components/chatUi';
 import { useChatConvs, type Conv } from '@/lib/chatConvs';
 import { useT } from '@/lib/i18n';
@@ -103,7 +104,7 @@ export default function Chats() {
         {pinned.map(c => (
           <Pressable key={c.id} onPress={() => open(c)} style={({ pressed }) => [styles.hero, pressed && { opacity: 0.92 }]}
             accessibilityLabel={`${c.name}. ${c.preview}`}>
-            <View style={styles.heroGlow} />
+            <HeroBackground />
             <View style={styles.heroTop}>
               <View style={styles.heroIcon}><Headset size={20} color={ink} strokeWidth={2.2} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -183,7 +184,6 @@ const styles = StyleSheet.create({
   body: { padding: 16, paddingTop: 10, gap: 12 },
 
   hero: { backgroundColor: ink, borderRadius: 22, padding: 16, gap: 12, overflow: 'hidden' },
-  heroGlow: { position: 'absolute', right: -60, top: -70, width: 200, height: 200, borderRadius: 100, backgroundColor: accent, opacity: 0.22 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heroIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: gold, alignItems: 'center', justifyContent: 'center' },
   heroKicker: { color: gold, fontSize: 11, fontWeight: '800', letterSpacing: 1.3 },

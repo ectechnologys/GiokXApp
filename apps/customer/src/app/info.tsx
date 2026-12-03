@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeroBackground } from '@/components/HeroBackground';
 import { CoverageChecker } from '@/components/CoverageCheck';
 import { PriceList } from '@/components/PriceList';
 import { tenant } from '@/config/tenant';
@@ -68,7 +69,7 @@ function Coverage({ onTouching }: { onTouching: (on: boolean) => void }) {
   return (
     <>
       <View style={styles.hero}>
-        <View style={styles.heroGlow} />
+        <HeroBackground />
         <Text style={styles.heroKicker}>{t('COVERAGE')}</Text>
         <Text style={styles.heroTitle}>{t('Do we clean in your area?')}</Text>
         <Text style={styles.heroSub}>{t('Type your address, use your location, or tap the map to check in seconds.')}</Text>
@@ -121,7 +122,7 @@ function Policy() {
   return (
     <>
       <View style={styles.hero}>
-        <View style={styles.heroGlow} />
+        <HeroBackground />
         <Text style={styles.heroKicker}>{t('OUR POLICIES')}</Text>
         <Text style={styles.heroTitle}>{t('Simple, fair and clear')}</Text>
         <Text style={styles.heroSub}>{t('What to expect when you book with {name}.', { name: tenant.name })}</Text>
@@ -211,7 +212,7 @@ function Reviews() {
   return (
     <>
       <View style={styles.hero}>
-        <View style={styles.heroGlow} />
+        <HeroBackground />
         <Text style={styles.heroKicker}>{t('CUSTOMER REVIEWS')}</Text>
         <View style={styles.scoreRow}>
           <View style={{ gap: 6 }}>
@@ -302,7 +303,6 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 14, fontWeight: '600', color: bf.ink2 },
   note: { fontSize: 13, color: bf.muted },
   hero: { backgroundColor: ink, borderRadius: 22, padding: 18, gap: 6, overflow: 'hidden' },
-  heroGlow: { position: 'absolute', right: -60, top: -70, width: 200, height: 200, borderRadius: 100, backgroundColor: accent, opacity: 0.22 },
   heroKicker: { color: gold, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4 },
   heroTitle: { color: cream, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
   heroSub: { color: 'rgba(245,242,234,0.72)', fontSize: 13.5, lineHeight: 19 },
