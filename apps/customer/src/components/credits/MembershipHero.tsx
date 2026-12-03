@@ -29,7 +29,7 @@ function GoldButton({ label, icon, onPress, big }: { label: string; icon: React.
   );
 }
 
-export function MembershipHero({ onReload, onMembership, showBalance = true }: { onReload?: () => void; onMembership: (mode: 'signup' | 'extend') => void; showBalance?: boolean }) {
+export function MembershipHero({ onReload, onMembership, showBalance = true, showMember = true }: { onReload?: () => void; onMembership?: (mode: 'signup' | 'extend') => void; showBalance?: boolean; showMember?: boolean }) {
   const { t } = useT();
   const p = useProfile().data?.customer;
   const coins = useCoins().data;
@@ -50,7 +50,7 @@ export function MembershipHero({ onReload, onMembership, showBalance = true }: {
   const showExtend = !!mcfg?.enabled && memberActive && daysToExpiry != null && daysToExpiry <= (mcfg.reminder_days ?? 30);
 
   return (
-    <View style={styles.hero} onLayout={e => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View style={[styles.hero, !showMember && { minHeight: 0 }]} onLayout={e => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <LinearGradient colors={heroColors} locations={[0, 0.45, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       {/* Web: two accent orbs (blur-3xl) whose centres sit inside the card —
           420 px at -top-32/-right-24, 360 px at -bottom-32/-left-24 — and a
@@ -88,12 +88,13 @@ export function MembershipHero({ onReload, onMembership, showBalance = true }: {
       </Svg>
       <Text style={styles.watermark} numberOfLines={1} ellipsizeMode="clip">{tenant.name}</Text>
 
-      <View style={styles.heroBody}>
+      <View style={[styles.heroBody, !showMember && { minHeight: 0 }]}>
         <View style={styles.eyebrow}>
           <Image source={wordmark} style={styles.heroLogo} contentFit="contain" tintColor="#ffffff" />
           <Text style={styles.kicker}>{`${tenant.name}${memberActive ? ` · ${t('Member account')}` : ''}`.toUpperCase()}</Text>
         </View>
 
+        {showMember && <>
         <View style={styles.idRow}>
           <LinearGradient colors={[accent, 'rgba(255,255,255,0.25)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatar}>
             <Text style={styles.avatarText}>{(p.name || '?').trim().charAt(0).toUpperCase()}</Text>
@@ -136,7 +137,7 @@ export function MembershipHero({ onReload, onMembership, showBalance = true }: {
             <GoldButton
               label={showExtend ? t('Extend membership') : t('Sign up for membership')}
               icon={<Crown size={14} color="#1c1917" strokeWidth={2.75} />}
-              onPress={() => onMembership(showExtend ? 'extend' : 'signup')}
+              onPress={() => onMembership?.(showExtend ? 'extend' : 'signup')}
               big />
             {showExtend && daysToExpiry != null && (
               <Text style={styles.expiresIn}>
@@ -146,8 +147,10 @@ export function MembershipHero({ onReload, onMembership, showBalance = true }: {
           </View>
         )}
 
+        </>}
+
         {showBalance && coins?.enabled && (
-          <View style={styles.balanceBox}>
+          <View style={[styles.balanceBox, !showMember && styles.balanceOnly]}>
             <Text style={styles.kicker}>{`${pointsName} · ${t('Balance')}`.toUpperCase()}</Text>
             <Text style={styles.balance}>{Number(coins.balance ?? 0).toLocaleString()}</Text>
             {memberActive && (
@@ -192,6 +195,7 @@ const styles = StyleSheet.create({
   pillInv: { padding: 2, marginVertical: -2, borderRadius: 6 },
   pillDates: { fontSize: 11.5, fontFamily: 'monospace' },
   balanceBox: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', paddingTop: 20, marginTop: 24 },
+  balanceOnly: { borderTopWidth: 0, paddingTop: 0, marginTop: 0 },
   balance: { fontSize: 36, lineHeight: 38, fontWeight: '900', letterSpacing: -0.9, color: '#f8f3e7', marginTop: 8 },
   earned: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
   earnedText: { fontSize: 11.5, fontWeight: '600', letterSpacing: 0.8, color: 'rgba(255,255,255,0.4)' },

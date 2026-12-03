@@ -7,10 +7,8 @@ import { ArrowDownToLine, ChevronDown, ChevronsUpDown, Coins, Download, Trending
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AppHeader } from '@/components/AppHeader';
 import { Notice } from '@/components/ui';
 import { MembershipHero } from '@/components/credits/MembershipHero';
-import { MembershipSheet } from '@/components/credits/MembershipSheet';
 import { ReloadSheet, type ReloadResult } from '@/components/credits/ReloadSheet';
 import { statementHtml, stmtDate, type StatementCompany } from '@/components/credits/statementPdf';
 import { PageCard } from '@/components/web';
@@ -18,6 +16,7 @@ import type { CoinTxn } from '@/lib/booking';
 import { fmtMonth, fmtShortDate, useT } from '@/lib/i18n';
 import { invoiceMarkerOf } from '@/lib/invoice';
 import { useCoins, useProfile } from '@/lib/queries';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accent, accentSoft, bf, gray } from '@/lib/theme';
 
 const fmtPts = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -171,21 +170,19 @@ export default function Credits() {
   const profile = useProfile();
   const [reload, setReload] = useState(false);
   const [msg, setMsg] = useState<ReloadResult | null>(null);
-  const [membership, setMembership] = useState<'signup' | 'extend' | null>(null);
+  const { t } = useT();
+  const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
-      <AppHeader />
+      <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
+        <Text style={styles.topTitle} accessibilityRole="header">{coins.data?.points_name || t('Credits')}</Text>
+      </View>
       <ScrollView contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={coins.isRefetching} onRefresh={() => { coins.refetch(); profile.refetch(); }} colors={[accent]} />}>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-        <MembershipHero onReload={() => { setMsg(null); setReload(true); }} onMembership={m => { setMsg(null); setMembership(m); }} />
+        <MembershipHero showMember={false} onReload={() => { setMsg(null); setReload(true); }} />
         <HistoryCard />
       </ScrollView>
-      {membership && coins.data?.membership && (
-        <MembershipSheet mode={membership} cfg={coins.data.membership}
-          currentStart={profile.data?.customer?.member_start ?? null} currentExpires={profile.data?.customer?.member_expires ?? null}
-          onClose={() => setMembership(null)} onResult={setMsg} />
-      )}
       {reload && coins.data?.reload && (
         <ReloadSheet cfg={coins.data.reload} pointsName={coins.data.points_name} balance={coins.data.balance} onClose={() => setReload(false)} onResult={setMsg} />
       )}
@@ -194,7 +191,9 @@ export default function Credits() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingTop: 24, paddingBottom: 32, gap: 20 },
+  top: { paddingHorizontal: 20, paddingBottom: 4, backgroundColor: bf.ground },
+  topTitle: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5 },
+  content: { padding: 16, paddingTop: 12, paddingBottom: 32, gap: 20 },
   histHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tile: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
   h2: { fontSize: 16, fontWeight: '700', color: gray[900] },
