@@ -1,8 +1,7 @@
 // Account tab — the web's Account Info: "About you" (name, email, locked
 // phone), every saved address editable (first = Primary), Add another address,
 // and the sticky "Nothing to save / Save changes" bar.
-import { router } from 'expo-router';
-import { ChevronRight, Crosshair, Crown, Globe, Lock, LogOut, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
+import { ChevronRight, Crosshair, Globe, Lock, LogOut, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -10,16 +9,18 @@ import { PaymentMethods } from '@/components/account/PaymentMethods';
 import { AddressSearchField } from '@/components/AddressSearchField';
 import { LangSwitch } from '@/components/AppHeader';
 import { MapPinPicker } from '@/components/MapPinPicker';
+import { MembershipHero } from '@/components/credits/MembershipHero';
+import { MembershipSheet } from '@/components/credits/MembershipSheet';
+import type { ReloadResult } from '@/components/credits/ReloadSheet';
+import { Notice } from '@/components/ui';
 import { InfoCard } from '@/components/web';
 import { callFunction, updateProfile, type SavedAddress } from '@/lib/api';
 import { currentAddress } from '@/lib/location';
 import { geocode } from '@/lib/places';
-import { fmtShortDate, useT } from '@/lib/i18n';
-import { queryClient, useProfile } from '@/lib/queries';
+import { useT } from '@/lib/i18n';
+import { queryClient, useCoins, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { judgeCoverage, useDisplaySettings, type CoverageVerdict } from '@/lib/settings';
-import { memberOn } from '@/lib/booking';
-import { todayIso } from '@/lib/format';
 import { accent, accentDeep, bf, gray } from '@/lib/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -32,7 +33,6 @@ const titleCase = (v: string) => v.replace(/[a-zA-Z]+/g, w => w.charAt(0).toUppe
 const newId = () => `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const blank = (): SavedAddress => ({ id: newId(), unit_number: '', address: '', city: '', postcode: '', lat: null, lng: null, lobby_note: '' });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const initialsOf = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() ?? '').join('') || '?';
 
 function Field({ label, required, value, onText, placeholder, icon, ...rest }: {
   label: string; required?: boolean; value: string; onText: (v: string) => void; placeholder?: string; icon?: React.ReactNode;
@@ -140,7 +140,9 @@ export default function Account() {
   const p = q.data?.customer;
   const coverage = useDisplaySettings().data?.coverage ?? null;
   const enforced = coverage?.enforce_booking === true;
-  const member = memberOn(p as Parameters<typeof memberOn>[0], todayIso());
+  const coins = useCoins().data;
+  const [membership, setMembership] = useState<'signup' | 'extend' | null>(null);
+  const [msg, setMsg] = useState<ReloadResult | null>(null);
 
   const initial = useMemo(() => ({ name: p?.name ?? '', email: p?.email ?? '', addresses: q.data?.addresses ?? [] }), [p, q.data?.addresses]);
   const [form, setForm] = useState(initial);
@@ -198,29 +200,9 @@ export default function Account() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {!p ? <ActivityIndicator color={accent} style={{ marginTop: 40 }} /> : (
             <>
-              {/* Profile: initials, name, phone and membership */}
-              <View style={styles.hero}>
-                <View style={styles.heroGlow} />
-                <View style={styles.heroRow}>
-                  <View style={styles.avatar}><Text style={styles.avatarText}>{initialsOf(p.name)}</Text></View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Text style={styles.heroName} numberOfLines={1}>{p.name || t('Customer')}</Text>
-                    <Text style={styles.heroPhone} numberOfLines={1}>{p.phone_e164 ?? ''}</Text>
-                  </View>
-                </View>
-                {member ? (
-                  <Pressable onPress={() => router.navigate('/credits')} style={styles.heroPill}>
-                    <Crown size={14} color={ink} strokeWidth={2.4} />
-                    <Text style={styles.heroPillText}>{p.member_expires ? t('Member until {d}', { d: fmtShortDate(p.member_expires) }) : t('Member')}</Text>
-                  </Pressable>
-                ) : (
-                  <Pressable onPress={() => router.navigate('/credits')} style={[styles.heroPill, styles.heroPillGhost]}>
-                    <Crown size={14} color={gold} strokeWidth={2.4} />
-                    <Text style={[styles.heroPillText, { color: gold }]}>{t('Become a member')}</Text>
-                    <ChevronRight size={14} color={gold} strokeWidth={2.4} />
-                  </Pressable>
-                )}
-              </View>
+              {/* Same membership card as Rewards, without the points balance. */}
+              {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+              <MembershipHero showBalance={false} onMembership={m => { setMsg(null); setMembership(m); }} />
 
               <InfoCard title={t('About you')} icon={<User size={16} color={accentDeep} strokeWidth={2.3} />}>
                 <Field label={t('Full name')} required value={form.name} onText={v => { setOk(false); setForm(f => ({ ...f, name: titleCase(v) })); }}
@@ -295,6 +277,11 @@ export default function Account() {
           </View>
         )}
       </KeyboardAvoidingView>
+      {membership && coins?.membership && (
+        <MembershipSheet mode={membership} cfg={coins.membership}
+          currentStart={p?.member_start ?? null} currentExpires={p?.member_expires ?? null}
+          onClose={() => setMembership(null)} onResult={setMsg} />
+      )}
     </View>
   );
 }
@@ -303,16 +290,6 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingBottom: 4, backgroundColor: bf.ground },
   topTitle: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5 },
   content: { padding: 16, paddingTop: 12, paddingBottom: 24, gap: 14 },
-  hero: { backgroundColor: ink, borderRadius: 22, padding: 18, gap: 14, overflow: 'hidden' },
-  heroGlow: { position: 'absolute', right: -60, top: -70, width: 200, height: 200, borderRadius: 100, backgroundColor: accent, opacity: 0.22 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: gold, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: ink, fontSize: 21, fontWeight: '800' },
-  heroName: { color: cream, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
-  heroPhone: { color: 'rgba(245,242,234,0.65)', fontSize: 14, fontVariant: ['tabular-nums'] },
-  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: gold, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  heroPillGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(233,207,156,0.5)' },
-  heroPillText: { color: ink, fontSize: 13, fontWeight: '800' },
   field: { gap: 6 },
   label: { fontSize: 13, fontWeight: '700', color: bf.ink3 },
   inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bf.raised, borderWidth: 1, borderColor: bf.line, borderRadius: 12, paddingHorizontal: 12 },
