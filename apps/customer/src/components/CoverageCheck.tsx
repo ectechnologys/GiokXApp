@@ -3,7 +3,7 @@
 // suggestions, as in the booking form) or use the phone's location; the pin is
 // checked against the coverage zones with the booking form's own rule.
 import { useQuery } from '@tanstack/react-query';
-import { Crosshair, MapPin, Search, X } from 'lucide-react-native';
+import { Check, Clock, Crosshair, MapPin, Search, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,7 +34,8 @@ function fill(text: string, vars: Record<string, string>) {
 
 /** The area checker itself: address box, map, answer and area chips. Used in
  * the sign-in sheet and on the Coverage page. */
-export function CoverageChecker({ onBook, bookLabel, onTouching }: { onBook: () => void; bookLabel?: string; onTouching?: (on: boolean) => void }) {
+export function CoverageChecker({ onBook, bookLabel, onTouching, layout = 'sheet' }: { onBook: () => void; bookLabel?: string; onTouching?: (on: boolean) => void; layout?: 'sheet' | 'page' }) {
+  const page = layout === 'page';
   const { t } = useT();
   const cov = useDisplaySettings().data?.coverage ?? null;
   const zones = cov?.zones ?? [];
@@ -97,6 +98,13 @@ export function CoverageChecker({ onBook, bookLabel, onTouching }: { onBook: () 
 
   return (
     <>
+      <View style={page ? styles.checkCard : styles.plain}>
+      {page && (
+        <View style={styles.cardHead}>
+          <View style={styles.cardIcon}><Search size={16} color={accentDeep} strokeWidth={2.4} /></View>
+          <Text style={styles.cardTitle}>{t('Check your address')}</Text>
+        </View>
+      )}
       <View style={styles.search}>
         <Search size={19} color={bf.muted} />
         <TextInput value={q} onChangeText={v => { typed.current = true; setQ(v); if (v.trim().length < 3) setList([]); }}
@@ -129,13 +137,16 @@ export function CoverageChecker({ onBook, bookLabel, onTouching }: { onBook: () 
           </Pressable>
         )}
       </View>
+      </View>
 
       {zones.length > 0 && (
         <>
+          <View style={page && styles.mapCard}>
           <CoverageMap zones={zones} height={280} highlight={zoneName}
             pin={spot ? { lat: spot.lat, lng: spot.lng, tone } : null}
             onTouching={onTouching}
             onPick={p => { setList([]); setErr(null); typed.current = false; setQ(t('Spot on the map')); setSpot({ ...p, label: '' }); }} />
+          </View>
           <Text style={styles.tip}>{t('Tip: tap anywhere on the map to check that spot.')}</Text>
         </>
       )}
@@ -151,7 +162,11 @@ export function CoverageChecker({ onBook, bookLabel, onTouching }: { onBook: () 
           ? (verdict.zone.service_ids ?? []).map(id => svcName.get(id)).filter(Boolean) : [];
         return (
           <View accessibilityLiveRegion="polite" style={[styles.verdict, { backgroundColor: tint.bg, borderColor: tint.line }]}>
-            <Text style={[styles.vIcon, { color: tint.ink }]}>{verdict.kind === 'covered' ? '✓' : verdict.kind === 'coming_soon' ? '🔜' : '✕'}</Text>
+            <View style={[styles.vBadge, { backgroundColor: tint.ink }]}>
+              {verdict.kind === 'covered' ? <Check size={15} color="#fff" strokeWidth={3} />
+                : verdict.kind === 'coming_soon' ? <Clock size={15} color="#fff" strokeWidth={2.6} />
+                  : <X size={15} color="#fff" strokeWidth={3} />}
+            </View>
             <Text style={[styles.vText, { color: tint.ink }]}>
               {verdict.kind === 'covered' && <>
                 {fill(t('Great news — {address} is inside our {zone} coverage area.'), { address, zone: verdict.zoneName.trim() })}
@@ -165,7 +180,29 @@ export function CoverageChecker({ onBook, bookLabel, onTouching }: { onBook: () 
         );
       })()}
 
-      {zones.length > 0 && (
+      {zones.length > 0 && page && (
+        <View style={styles.areaCard}>
+          <View style={[styles.cardHead, { paddingHorizontal: 14, paddingBottom: 8 }]}>
+            <View style={styles.cardIcon}><MapPin size={16} color={accentDeep} strokeWidth={2.4} /></View>
+            <Text style={styles.cardTitle}>{t('Areas we serve')}</Text>
+            <Text style={styles.areaCount}>{zones.filter(z => z.stage === 'active').length}</Text>
+          </View>
+          {zones.map((z, i) => ({ z, i })).sort((a, b) => (a.z.stage === 'active' ? 0 : 1) - (b.z.stage === 'active' ? 0 : 1)).map(({ z, i }) => {
+            const on = zoneName === z.name.trim();
+            const soon = z.stage === 'coming_soon';
+            return (
+              <View key={z.id} style={[styles.areaRow, on && { backgroundColor: 'rgba(195,164,111,0.12)' }]}>
+                <View style={[styles.areaDot, { backgroundColor: zoneColor(z, i), opacity: soon ? 0.45 : 1 }]} />
+                <Text style={[styles.areaName, on && { fontWeight: '800' }]} numberOfLines={1}>{z.name.trim()}</Text>
+                {soon
+                  ? <Text style={styles.soonTag}>{t('Coming soon')}</Text>
+                  : <Text style={styles.liveTag}>{t('Serving')}</Text>}
+              </View>
+            );
+          })}
+        </View>
+      )}
+      {zones.length > 0 && !page && (
         <View style={styles.chips}>
           {zones.map((z, i) => (
             <View key={z.id} style={[styles.chip, zoneName === z.name.trim() && { borderColor: zoneColor(z, i), borderWidth: 1.5 }]}>
@@ -232,7 +269,19 @@ const styles = StyleSheet.create({
   hereText: { fontSize: 14.5, fontWeight: '600', color: accentDeep },
   err: { fontSize: 14, color: bf.danger },
   verdict: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 14, borderWidth: 1 },
-  vIcon: { fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  vBadge: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: -1 },
+  plain: { gap: 12 },
+  checkCard: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 14, gap: 12 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
+  cardTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: bf.ink },
+  mapCard: { borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: bf.line, backgroundColor: '#fff' },
+  areaCard: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, paddingTop: 14, paddingBottom: 6, gap: 4, overflow: 'hidden' },
+  areaCount: { minWidth: 26, textAlign: 'center', fontSize: 12.5, fontWeight: '800', color: '#fff', backgroundColor: ink, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
+  areaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 11, borderTopWidth: 1, borderTopColor: bf.line },
+  areaDot: { width: 12, height: 12, borderRadius: 6 },
+  areaName: { flex: 1, fontSize: 15, fontWeight: '600', color: bf.ink },
+  liveTag: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, color: '#047857', backgroundColor: '#ecfdf5', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, overflow: 'hidden' },
   vText: { flex: 1, fontSize: 14.5, lineHeight: 21, fontWeight: '500' },
   vLink: { fontWeight: '700', textDecorationLine: 'underline' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

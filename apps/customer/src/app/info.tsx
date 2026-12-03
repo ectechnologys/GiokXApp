@@ -3,7 +3,7 @@
 // four tiles on Home. Each tile opens its own page (/info?kind=…), titled
 // for that section, with no switch to the others.
 import { router, useLocalSearchParams } from 'expo-router';
-import { BadgeCheck, CalendarX, ChevronDown, ChevronLeft, Clock, Crown, FileText, MessageCircle, RotateCcw, ShieldCheck, Star } from 'lucide-react-native';
+import { BadgeCheck, CalendarX, ChevronDown, ChevronLeft, Clock, Crown, FileText, MapPin, MessageCircle, RotateCcw, ShieldCheck, Star } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -62,7 +62,33 @@ function Coverage({ onTouching }: { onTouching: (on: boolean) => void }) {
   const { t } = useT();
   const s = useDisplaySettings();
   if (s.isLoading) return <Loading />;
-  return <CoverageChecker onBook={() => router.push('/book')} bookLabel={t('Book now →')} onTouching={onTouching} />;
+  const zones = s.data?.coverage?.zones ?? [];
+  const live = zones.filter(z => z.stage === 'active').length;
+  const soon = zones.length - live;
+  return (
+    <>
+      <View style={styles.hero}>
+        <View style={styles.heroGlow} />
+        <Text style={styles.heroKicker}>{t('COVERAGE')}</Text>
+        <Text style={styles.heroTitle}>{t('Do we clean in your area?')}</Text>
+        <Text style={styles.heroSub}>{t('Type your address, use your location, or tap the map to check in seconds.')}</Text>
+        {zones.length > 0 && (
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <View style={styles.heroPill}>
+              <MapPin size={14} color={ink} strokeWidth={2.4} />
+              <Text style={styles.heroPillText}>{t('{n} areas served', { n: live })}</Text>
+            </View>
+            {soon > 0 && (
+              <View style={[styles.heroPill, styles.heroPillGhost]}>
+                <Text style={[styles.heroPillText, { color: gold }]}>{t('{n} coming soon', { n: soon })}</Text>
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+      <CoverageChecker layout="page" onBook={() => router.push('/book')} bookLabel={t('Book now →')} onTouching={onTouching} />
+    </>
+  );
 }
 
 // ─── Policy (the website's policy section, plus the cancellation fee rule) ──
@@ -281,6 +307,7 @@ const styles = StyleSheet.create({
   heroTitle: { color: cream, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
   heroSub: { color: 'rgba(245,242,234,0.72)', fontSize: 13.5, lineHeight: 19 },
   heroPill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: gold, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, marginTop: 6 },
+  heroPillGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(233,207,156,0.5)' },
   heroPillText: { color: ink, fontSize: 12.5, fontWeight: '800' },
 
   feeCard: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 16, gap: 12 },
