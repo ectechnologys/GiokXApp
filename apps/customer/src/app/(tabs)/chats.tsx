@@ -1,10 +1,10 @@
 // Chat tab — the web "Chats" screen: Customer Service (always there, pinned)
-// plus each booking whose team chat is live today. Search, All / Unread.
+// plus each booking whose team chat is live today. All / Unread.
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, CircleAlert, Clock, Headset, MessageCircle, Search, X } from 'lucide-react-native';
+import { ChevronRight, CircleAlert, Clock, Headset, MessageCircle } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
@@ -26,7 +26,6 @@ export default function Chats() {
   const { session } = useSession();
   const token = session!.token;
   const timeFormat = useDisplaySettings().data?.timeFormat ?? '12h';
-  const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
 
   const { convs, refreshing, refresh } = useChatConvs(token, timeFormat);
@@ -43,10 +42,8 @@ export default function Chats() {
   }, [qc]));
 
   const unreadCount = convs.filter(c => c.unread).length;
-  const needle = q.trim().toLowerCase();
   const shown = convs
     .filter(c => (filter === 'unread' ? c.unread : true))
-    .filter(c => !needle || c.name.toLowerCase().includes(needle) || c.preview.toLowerCase().includes(needle))
     // As the web: Customer Service pinned on top, then the newest message
     // first, so a chat that just got a message rises. Compared as times, not
     // text ("+00:00" and "Z" sort differently); the id breaks a tie.
@@ -79,11 +76,6 @@ export default function Chats() {
       </View>
 
       <View style={styles.tools}>
-        <View style={styles.search}>
-          <Search size={17} color={bf.muted} strokeWidth={2.2} />
-          <TextInput value={q} onChangeText={setQ} placeholder={t('Search chats')} placeholderTextColor={bf.muted2} style={styles.searchInput} />
-          {q ? <Pressable onPress={() => setQ('')} hitSlop={8}><X size={16} color={bf.muted} /></Pressable> : null}
-        </View>
         <View style={styles.tabs}>
           {(['all', 'unread'] as const).map(f => {
             const on = filter === f;
@@ -158,9 +150,9 @@ export default function Chats() {
         {shown.length === 0 ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}><MessageCircle size={22} color={accentDeep} strokeWidth={2} /></View>
-            <Text style={styles.emptyTitle}>{needle ? `${t('No chats match')} "${q}".` : filter === 'unread' ? t("You're all caught up.") : t('No chats here yet.')}</Text>
+            <Text style={styles.emptyTitle}>{filter === 'unread' ? t("You're all caught up.") : t('No chats here yet.')}</Text>
           </View>
-        ) : rest.length === 0 && !needle && filter === 'all' ? (
+        ) : rest.length === 0 && filter === 'all' ? (
           <Text style={styles.note}>{t('A chat with your crew opens here on the day of your booking.')}</Text>
         ) : null}
       </ScrollView>
@@ -174,8 +166,6 @@ const styles = StyleSheet.create({
   headBadge: { backgroundColor: ink, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   headBadgeText: { color: gold, fontSize: 12, fontWeight: '800' },
   tools: { paddingHorizontal: 16, gap: 10, paddingBottom: 6 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: bf.line, paddingHorizontal: 14, height: 46 },
-  searchInput: { flex: 1, fontSize: 15.5, color: bf.ink, paddingVertical: 0 },
   tabs: { flexDirection: 'row', gap: 6, backgroundColor: '#fff', borderRadius: 999, borderWidth: 1, borderColor: bf.line, padding: 4, alignSelf: 'flex-start' },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 16, borderRadius: 999 },
   tabOn: { backgroundColor: ink },
