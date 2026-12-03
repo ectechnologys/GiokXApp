@@ -6,7 +6,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { Check, CheckCheck, CircleAlert, Clock, ExternalLink, FileText, Mic, Paperclip, Play } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Polygon } from 'react-native-svg';
 
 import { cw } from '@/components/chatUi';
 import { LinkText } from '@/components/chat/LinkText';
@@ -14,9 +13,22 @@ import { isAudio, isAudioLabel, isImageName, isPdf, isVideo, nameColour, quoteSn
 import { shownPhoto } from '@/components/chat/preview';
 import { useT } from '@/lib/i18n';
 import { accent } from '@/lib/theme';
+import { LinearGradient } from 'expo-linear-gradient';
 
 const MINE_META = 'rgba(245,242,234,0.6)';
 const FAILED = '#dc2626';
+/** Corner radius of a bubble; the corner that points at the sender is tighter. */
+const R = 18;
+const R_TIGHT = 6;
+
+/** The customer's bubble fill: a deep charcoal gradient with a fine gold edge. */
+function MineFill({ first }: { first: boolean }) {
+  return (
+    <LinearGradient colors={['#3b3b44', '#25252b', '#1b1b20']} locations={[0, 0.55, 1]}
+      start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+      style={[StyleSheet.absoluteFill, styles.mineFill, first && { borderTopRightRadius: R_TIGHT }]} />
+  );
+}
 
 export const openUrl = (url: string) => { void WebBrowser.openBrowserAsync(url).catch(() => {}); };
 
@@ -24,16 +36,6 @@ export function DayPill({ label }: { label: string }) {
   return (
     <View style={styles.dayRow}>
       <View style={styles.dayPill}><Text style={styles.dayText}>{label}</Text></View>
-    </View>
-  );
-}
-
-function Tail({ mine, color }: { mine: boolean; color: string }) {
-  return (
-    <View style={[styles.tail, mine ? { right: -7 } : { left: -7 }]}>
-      <Svg width={8} height={11}>
-        <Polygon points={mine ? '0,0 8,0 0,11' : '0,0 8,0 8,11'} fill={color} />
-      </Svg>
     </View>
   );
 }
@@ -120,9 +122,10 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
 
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
-      <View style={[styles.bubble, hasImg && styles.bubbleImg, { backgroundColor: bg, opacity: m.pending && hasImg ? 0.75 : 1 },
-        first && (mine ? { borderTopRightRadius: 0 } : { borderTopLeftRadius: 0 })]}>
-        {first ? <Tail mine={mine} color={bg} /> : null}
+      <View style={[styles.bubble, mine && !failed ? styles.bubbleMine : styles.bubbleTheirs, hasImg && styles.bubbleImg,
+        { backgroundColor: mine && !failed ? 'transparent' : bg, opacity: m.pending && hasImg ? 0.75 : 1 },
+        first && (mine ? { borderTopRightRadius: R_TIGHT } : { borderTopLeftRadius: R_TIGHT })]}>
+        {mine && !failed ? <MineFill first={first} /> : null}
         {m.reply_to_id ? <View style={hasImg ? { paddingHorizontal: 2, paddingTop: 2 } : null}><Quote m={m} mine={mine} byId={byId} /></View> : null}
         {first && !mine ? <SenderName m={m} slots={slots} padded={hasImg} /> : null}
         {hasImg ? (
@@ -193,9 +196,10 @@ export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots
   const bg = mine ? cw.mine : cw.theirs;
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
-      <View style={[styles.bubble, styles.bubbleImg, { backgroundColor: bg, opacity: items.some(a => a.pending) ? 0.75 : 1 },
-        first && (mine ? { borderTopRightRadius: 0 } : { borderTopLeftRadius: 0 })]}>
-        {first ? <Tail mine={mine} color={bg} /> : null}
+      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.bubbleImg,
+        { backgroundColor: mine ? 'transparent' : bg, opacity: items.some(a => a.pending) ? 0.75 : 1 },
+        first && (mine ? { borderTopRightRadius: R_TIGHT } : { borderTopLeftRadius: R_TIGHT })]}>
+        {mine ? <MineFill first={first} /> : null}
         {first && !mine ? <SenderName m={items[0]} slots={slots} padded /> : null}
         <View style={styles.grid}>
           {shown.map((a, i) => {
@@ -224,12 +228,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', paddingHorizontal: '6%' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },
-  bubble: {
-    maxWidth: '78%', paddingTop: 6, paddingHorizontal: 9, paddingBottom: 7, borderRadius: 10,
-    boxShadow: '0 1px 0.5px rgba(15,23,42,0.08)',
-  },
+  bubble: { maxWidth: '78%', paddingTop: 8, paddingHorizontal: 12, paddingBottom: 8, borderRadius: R },
+  bubbleMine: { borderWidth: 1, borderColor: 'rgba(233,207,156,0.32)', boxShadow: '0 6px 14px -4px rgba(20,20,15,0.35)' },
+  bubbleTheirs: { borderWidth: 1, borderColor: 'rgba(20,20,15,0.05)', boxShadow: '0 3px 10px -4px rgba(20,20,15,0.14)' },
+  mineFill: { borderRadius: R - 1 },
   bubbleImg: { padding: 4 },
-  tail: { position: 'absolute', top: 0, width: 8, height: 11 },
   name: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
   role: { fontWeight: '400', opacity: 0.8 },
   body: { fontSize: 16, lineHeight: 21.3 },
@@ -237,7 +240,7 @@ const styles = StyleSheet.create({
   spacer: { fontSize: 12.5, color: 'rgba(0,0,0,0.004)' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   metaText: { fontSize: 12.5, lineHeight: 15 },
-  metaAbs: { position: 'absolute', right: 9, bottom: 6 },
+  metaAbs: { position: 'absolute', right: 12, bottom: 7 },
   metaFlow: { alignSelf: 'flex-end', marginTop: 2 },
   metaOverlay: { position: 'absolute', right: 10, bottom: 8, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.4)' },
   imgGone: { borderRadius: 8, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
@@ -245,7 +248,7 @@ const styles = StyleSheet.create({
   grid: { width: 244, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   more: { ...StyleSheet.absoluteFill, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   moreText: { color: '#fff', fontSize: 24, fontWeight: '600' },
-  quote: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 4, borderLeftWidth: 3 },
+  quote: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 4, borderLeftWidth: 3 },
   quoteName: { fontSize: 14, fontWeight: '600' },
   quoteText: { fontSize: 14, opacity: 0.85 },
   voice: { flexDirection: 'row', alignItems: 'center', gap: 10, width: 240, maxWidth: '100%', paddingTop: 4, paddingBottom: 2 },
