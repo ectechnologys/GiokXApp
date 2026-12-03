@@ -1,23 +1,24 @@
-// Credits tab — the web's membership-card hero (identity, member pill,
-// balance, Reload) and the points history card with Export PDF.
+// Rewards page: the dark balance card (balance, earned / used in the last 3
+// months, Reload), the statement bar (period + PDF), All / Earned / Used tabs
+// and the history grouped by month.
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
-import { ArrowDownToLine, ChevronDown, ChevronsUpDown, Coins, Download, TrendingDown, TrendingUp } from 'lucide-react-native';
+import { ChevronDown, ChevronLeft, Coins, Download, FileText, TrendingDown, TrendingUp, Zap } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Notice } from '@/components/ui';
-import { MembershipHero } from '@/components/credits/MembershipHero';
+import { GOLD_TEXT, GOLD_TEXT_LIGHT, goldGlass, goldGlassLight } from '@/components/GoldFill';
+import { HeroBackground } from '@/components/HeroBackground';
 import { ReloadSheet, type ReloadResult } from '@/components/credits/ReloadSheet';
 import { statementHtml, stmtDate, type StatementCompany } from '@/components/credits/statementPdf';
-import { PageCard } from '@/components/web';
 import type { CoinTxn } from '@/lib/booking';
 import { fmtMonth, fmtShortDate, useT } from '@/lib/i18n';
 import { invoiceMarkerOf } from '@/lib/invoice';
 import { useCoins, useProfile } from '@/lib/queries';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { accent, accentSoft, bf, gray } from '@/lib/theme';
+import { accent, accentDeep, bf } from '@/lib/theme';
 
 const fmtPts = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
@@ -26,7 +27,9 @@ const friendlyDesc = (text: string) => text
   .replace(/\[([0-9a-f-]{16,})\]/gi, (_m, id: string) => `BK-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`)
   .replace(/\s*\[[A-Z][A-Z0-9]{4,}\]/g, '');
 
-function HistoryCard() {
+type Filter = 'all' | 'in' | 'out';
+
+function RewardsBody({ onReload }: { onReload: () => void }) {
   const { t } = useT();
   const q = useCoins();
   const profileQ = useProfile().data;
@@ -35,8 +38,8 @@ function HistoryCard() {
   const data = q.data;
   const pointsName = data?.points_name ?? '';
   const txns = useMemo(() => data?.transactions ?? [], [data]);
-  const [expanded, setExpanded] = useState(true);
   const [scope, setScope] = useState('all');
+  const [filter, setFilter] = useState<Filter>('all');
 
   const grouped = useMemo(() => {
     const m = new Map<string, CoinTxn[]>();
@@ -54,8 +57,10 @@ function HistoryCard() {
     for (const x of txns) { m.set(x.id, Math.round(running * 100) / 100); running -= x.amount; }
     return m;
   }, [txns, data?.balance]);
+  const earned = useMemo(() => txns.reduce((n, x) => n + (x.amount > 0 ? x.amount : 0), 0), [txns]);
+  const used = useMemo(() => txns.reduce((n, x) => n + (x.amount < 0 ? -x.amount : 0), 0), [txns]);
   const monthLabel = (k: string) => { const [y, mo] = k.split('-').map(Number); return fmtMonth(y, mo - 1); };
-  const signed = (n: number) => `${n >= 0 ? '+' : ''}${n.toLocaleString()}`;
+  const signed = (n: number) => `${n >= 0 ? '+' : '−'}${fmtPts(Math.abs(n))}`;
 
   const pickScope = () => Alert.alert(t('Export PDF'), undefined, [
     { text: t('All (last 3 months)'), onPress: () => setScope('all') },
@@ -80,7 +85,7 @@ function HistoryCard() {
           date: stmtDate(x.created_at),
           desc: friendlyDesc(x.description || x.reason || '—'),
           type: x.type,
-          amount: signed(x.amount),
+          amount: `${x.amount >= 0 ? '+' : ''}${x.amount.toLocaleString()}`,
           balance: fmtPts(balanceAfter.get(x.id) ?? 0),
         })),
       });
@@ -92,76 +97,106 @@ function HistoryCard() {
   };
 
   if (!data?.enabled) return null;
+  const shownGroups = grouped
+    .map(([k, items]) => [k, items.filter(x => filter === 'all' || (filter === 'in' ? x.amount >= 0 : x.amount < 0))] as const)
+    .filter(([, items]) => items.length > 0);
+
   return (
-    <PageCard>
-      <Pressable onPress={() => setExpanded(v => !v)} style={styles.histHead}>
-        <View style={styles.tile}><Coins size={16} color={accent} /></View>
-        <Text style={styles.h2}>{pointsName}</Text>
-        <Text style={styles.count}>{txns.length > 0 ? `· ${t('{n} in last 3 months', { n: txns.length })}` : `· ${t('no activity')}`}</Text>
-        <ChevronDown size={16} color={gray[400]} strokeWidth={2.5} style={{ marginLeft: 'auto', transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} />
-      </Pressable>
-
-      {expanded && txns.length > 0 && (
-        <View style={styles.exportRow}>
-          <Pressable onPress={pickScope} style={styles.select}>
-            <Text style={styles.selectText} numberOfLines={1}>{scope === 'all' ? t('All (last 3 months)') : monthLabel(scope)}</Text>
-            <ChevronsUpDown size={14} color={gray[500]} />
+    <>
+      {/* Balance card */}
+      <View style={styles.hero}>
+        <HeroBackground />
+        <Text style={styles.kicker}>{pointsName.toUpperCase()}</Text>
+        <Text style={styles.balance}>{fmtPts(Number(data.balance ?? 0))}</Text>
+        <View style={styles.earnRow}>
+          <Coins size={14} color={gold} strokeWidth={2.2} />
+          <Text style={styles.earnText}>{t('Earned with every booking')}</Text>
+        </View>
+        <View style={styles.stats}>
+          <View style={styles.stat}>
+            <Text style={styles.statKey}>{t('Earned · 3 mo')}</Text>
+            <Text style={[styles.statVal, { color: '#8fdcb6' }]}>{`+${fmtPts(earned)}`}</Text>
+          </View>
+          <View style={styles.stat}>
+            <Text style={styles.statKey}>{t('Used · 3 mo')}</Text>
+            <Text style={[styles.statVal, { color: '#f0a08a' }]}>{`−${fmtPts(used)}`}</Text>
+          </View>
+        </View>
+        {data.reload?.enabled && (
+          <Pressable onPress={onReload} style={({ pressed }) => [styles.reload, pressed && { opacity: 0.8 }]}>
+            <Zap size={15} color={GOLD_TEXT} strokeWidth={2.4} />
+            <Text style={styles.reloadText}>{t('Reload credits')}</Text>
           </Pressable>
-          <Pressable onPress={exportPdf} style={styles.exportBtn}>
-            <ArrowDownToLine size={14} color={gray[700]} /><Text style={styles.exportText}>{t('Export PDF')}</Text>
+        )}
+      </View>
+
+      {txns.length > 0 && (
+        <View style={styles.stmt}>
+          <FileText size={18} color={accentDeep} strokeWidth={2.2} />
+          <Pressable onPress={pickScope} style={{ flex: 1, minWidth: 0 }} hitSlop={6}>
+            <Text style={styles.stmtTitle}>{t('Statement')}</Text>
+            <View style={styles.stmtPick}>
+              <Text style={styles.stmtSub} numberOfLines={1}>{scope === 'all' ? t('All (last 3 months)') : monthLabel(scope)}</Text>
+              <ChevronDown size={13} color={bf.muted} strokeWidth={2.4} />
+            </View>
+          </Pressable>
+          <Pressable onPress={exportPdf} style={({ pressed }) => [styles.pdf, pressed && { opacity: 0.8 }]} accessibilityLabel={t('Export PDF')}>
+            <Download size={14} color={GOLD_TEXT_LIGHT} strokeWidth={2.4} />
+            <Text style={styles.pdfText}>PDF</Text>
           </Pressable>
         </View>
       )}
 
-      {expanded && (
-        <View style={{ marginTop: 16 }}>
-          <Text style={styles.histLabel}>{t('History · last 3 months').toUpperCase()}</Text>
-          {q.isPending ? <Text style={styles.small}>{t('Loading…')}</Text> : txns.length === 0 ? (
-            <Text style={styles.emptyBox}>{t('No {points} activity in the last 3 months.', { points: pointsName })}</Text>
-          ) : (
-            // Web: max-h-96 overflow-y-auto — the list scrolls inside the card.
-            <ScrollView style={styles.histScroll} contentContainerStyle={{ gap: 16 }} nestedScrollEnabled showsVerticalScrollIndicator>
-              {grouped.map(([month, items]) => (
-                <View key={month}>
-                  <Text style={styles.month}>{monthLabel(month)}</Text>
-                  <View style={{ gap: 4 }}>
-                    {items.map(x => {
-                      const pos = x.amount >= 0;
-                      return (
-                        <View key={x.id} style={styles.txn}>
-                          <View style={[styles.txnIcon, { backgroundColor: pos ? 'rgba(8,96,72,0.08)' : 'rgba(164,56,31,0.08)' }]}>
-                            {pos ? <TrendingUp size={12} color="#086048" strokeWidth={2.5} /> : <TrendingDown size={12} color="#ef4444" strokeWidth={2.5} />}
-                          </View>
-                          <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text style={styles.txnDesc} numberOfLines={1}>{friendlyDesc(x.description || x.reason || x.type)}</Text>
-                            <Text style={styles.txnDate}>{fmtShortDate(x.created_at)}</Text>
-                          </View>
-                          {(() => {
-                            const inv = invoiceMarkerOf(x.description || '');
-                            if (!inv) return null;
-                            return (
-                              <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: inv, number: inv } })}
-                                hitSlop={8} accessibilityLabel={t('Download invoice')}
-                                style={({ pressed }) => [styles.invBtn, pressed && { backgroundColor: gray[100] }]}>
-                                <Download size={14} color={gray[400]} strokeWidth={2.25} />
-                              </Pressable>
-                            );
-                          })()}
-                          <View style={{ alignItems: 'flex-end' }}>
-                            <Text style={[styles.txnAmt, { color: pos ? '#086048' : '#ef4444' }]}>{signed(x.amount)}</Text>
-                            <Text style={styles.txnBal}>{t('Bal')} {fmtPts(balanceAfter.get(x.id) ?? 0)}</Text>
-                          </View>
-                        </View>
-                      );
-                    })}
+      <View style={styles.tabs}>
+        {([['all', t('All')], ['in', t('Earned')], ['out', t('Used')]] as const).map(([k, label]) => (
+          <Pressable key={k} onPress={() => setFilter(k)} style={[styles.tab, filter === k && styles.tabOn]}>
+            <Text style={[styles.tabText, filter === k && styles.tabTextOn]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {q.isPending ? <Text style={styles.empty}>{t('Loading…')}</Text>
+        : shownGroups.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Coins size={20} color={accentDeep} strokeWidth={2.2} />
+            <Text style={styles.empty}>{t('No {points} activity in the last 3 months.', { points: pointsName })}</Text>
+          </View>
+        ) : shownGroups.map(([month, items]) => (
+          <View key={month} style={{ gap: 8 }}>
+            <Text style={styles.month}>{monthLabel(month).toUpperCase()}</Text>
+            <View style={styles.list}>
+              {items.map((x, i) => {
+                const pos = x.amount >= 0;
+                const desc = friendlyDesc(x.description || x.reason || x.type);
+                const isReload = pos && /reload|top.?up/i.test(desc);
+                const inv = invoiceMarkerOf(x.description || '');
+                return (
+                  <View key={x.id} style={[styles.txn, i > 0 && styles.txnLine]}>
+                    <View style={[styles.txnIcon, { backgroundColor: isReload ? 'rgba(195,164,111,0.16)' : pos ? 'rgba(8,96,72,0.08)' : 'rgba(164,56,31,0.08)' }]}>
+                      {isReload ? <Zap size={16} color={accentDeep} strokeWidth={2.4} />
+                        : pos ? <TrendingUp size={16} color="#086048" strokeWidth={2.4} /> : <TrendingDown size={16} color={danger} strokeWidth={2.4} />}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.txnDesc} numberOfLines={1}>{desc}</Text>
+                      <Text style={styles.txnDate}>{`${fmtShortDate(x.created_at)} · ${pos ? t('Earned') : t('Used')}`}</Text>
+                    </View>
+                    {!!inv && (
+                      <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: inv, number: inv } })}
+                        hitSlop={8} accessibilityLabel={t('Download invoice')} style={styles.invBtn}>
+                        <Download size={16} color={bf.muted2} strokeWidth={2.25} />
+                      </Pressable>
+                    )}
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={[styles.txnAmt, { color: pos ? '#086048' : danger }]}>{signed(x.amount)}</Text>
+                      <Text style={styles.txnBal}>{`${t('Bal')} ${fmtPts(balanceAfter.get(x.id) ?? 0)}`}</Text>
+                    </View>
                   </View>
-                </View>
-              ))}
-            </ScrollView>
-          )}
-        </View>
-      )}
-    </PageCard>
+                );
+              })}
+            </View>
+          </View>
+        ))}
+    </>
   );
 }
 
@@ -174,14 +209,16 @@ export default function Credits() {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
-      <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
-        <Text style={styles.topTitle} accessibilityRole="header">{coins.data?.points_name || t('Credits')}</Text>
+      <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.navigate('/account'))} hitSlop={10} style={styles.back} accessibilityLabel={t('Back')}>
+          <ChevronLeft size={24} color={bf.ink} strokeWidth={2.2} />
+        </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={coins.isRefetching} onRefresh={() => { coins.refetch(); profile.refetch(); }} colors={[accent]} />}>
+        <Text style={styles.title} accessibilityRole="header">{t('Rewards')}</Text>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-        <MembershipHero showMember={false} onReload={() => { setMsg(null); setReload(true); }} />
-        <HistoryCard />
+        <RewardsBody onReload={() => { setMsg(null); setReload(true); }} />
       </ScrollView>
       {reload && coins.data?.reload && (
         <ReloadSheet cfg={coins.data.reload} pointsName={coins.data.points_name} balance={coins.data.balance} onClose={() => setReload(false)} onResult={setMsg} />
@@ -190,29 +227,48 @@ export default function Credits() {
   );
 }
 
+const ink = '#29292f';
+const cream = '#f5f2ea';
+const gold = '#e9cf9c';
+const danger = '#a4381f';
+
 const styles = StyleSheet.create({
-  top: { paddingHorizontal: 20, paddingBottom: 4, backgroundColor: bf.ground },
-  topTitle: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5 },
-  content: { padding: 16, paddingTop: 12, paddingBottom: 32, gap: 20 },
-  histHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tile: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
-  h2: { fontSize: 16, fontWeight: '700', color: gray[900] },
-  count: { fontSize: 12.5, color: gray[400], fontWeight: '500', flexShrink: 1 },
-  exportRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
-  select: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
-  selectText: { fontSize: 14, color: gray[900], flex: 1 },
-  exportBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  exportText: { fontSize: 14, fontWeight: '600', color: gray[700] },
-  histScroll: { maxHeight: 384 },
-  histLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, color: gray[400], marginBottom: 8 },
-  small: { fontSize: 14, color: gray[400], paddingVertical: 12 },
-  emptyBox: { fontSize: 14, color: gray[400], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 16, textAlign: 'center' },
-  month: { fontSize: 12.5, fontWeight: '600', color: gray[600], marginBottom: 6 },
-  txn: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 10 },
-  txnIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  txnDesc: { fontSize: 14, color: gray[800] },
-  txnDate: { fontSize: 11.5, color: gray[400] },
-  txnAmt: { fontSize: 14, fontWeight: '700', fontFamily: 'monospace' },
-  txnBal: { fontSize: 11.5, color: gray[400], fontFamily: 'monospace' },
-  invBtn: { padding: 4, borderRadius: 6 },
+  top: { paddingHorizontal: 12, paddingBottom: 4, backgroundColor: bf.ground },
+  back: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5, marginLeft: 4, marginBottom: -2 },
+  content: { padding: 16, paddingTop: 0, paddingBottom: 32, gap: 14 },
+  hero: { backgroundColor: ink, borderRadius: 22, padding: 18, overflow: 'hidden', boxShadow: '0 18px 36px -20px rgba(20,18,14,0.7)' },
+  kicker: { fontSize: 12, fontWeight: '800', letterSpacing: 2.4, color: gold },
+  balance: { fontSize: 40, lineHeight: 46, fontWeight: '900', letterSpacing: -1, color: cream, marginTop: 8 },
+  earnRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  earnText: { fontSize: 13, color: 'rgba(245,242,234,0.6)' },
+  stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
+  statKey: { fontSize: 12, color: 'rgba(245,242,234,0.55)' },
+  statVal: { fontSize: 18, fontWeight: '800', marginTop: 2, fontVariant: ['tabular-nums'] },
+  reload: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, marginTop: 14, ...goldGlass },
+  reloadText: { fontSize: 14, fontWeight: '800', color: GOLD_TEXT, letterSpacing: 0.2 },
+  stmt: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, paddingVertical: 10, paddingLeft: 16, paddingRight: 10 },
+  stmtTitle: { fontSize: 15, fontWeight: '800', color: bf.ink },
+  stmtPick: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  stmtSub: { fontSize: 13, color: bf.muted, flexShrink: 1 },
+  pdf: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, ...goldGlassLight },
+  pdfText: { fontSize: 13.5, fontWeight: '800', color: GOLD_TEXT_LIGHT },
+  tabs: { flexDirection: 'row', alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 999, borderWidth: 1, borderColor: bf.line, padding: 4, gap: 2 },
+  tab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999 },
+  tabOn: { backgroundColor: ink },
+  tabText: { fontSize: 14, fontWeight: '700', color: bf.ink2 },
+  tabTextOn: { color: cream },
+  month: { fontSize: 12.5, fontWeight: '800', letterSpacing: 1.8, color: bf.muted, marginLeft: 4, marginTop: 4 },
+  list: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, overflow: 'hidden' },
+  txn: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
+  txnLine: { borderTopWidth: 1, borderTopColor: bf.line },
+  txnIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  txnDesc: { fontSize: 14.5, fontWeight: '700', color: bf.ink },
+  txnDate: { fontSize: 12.5, color: bf.muted, marginTop: 1 },
+  txnAmt: { fontSize: 15.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  txnBal: { fontSize: 11.5, color: bf.muted2, fontVariant: ['tabular-nums'] },
+  invBtn: { padding: 4 },
+  emptyCard: { alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 24 },
+  empty: { fontSize: 14, color: bf.muted, textAlign: 'center' },
 });
