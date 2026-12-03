@@ -35,7 +35,8 @@ export function PriceList() {
   const svcQ = useQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000 });
   const addQ = useQuery({ queryKey: ['price-addons'], queryFn: getAllAddons, staleTime: 5 * 60_000 });
   const cfgQ = useQuery({ queryKey: ['booking-config'], queryFn: getBookingConfig, staleTime: 60_000 });
-  const [crew, setCrew] = useState<number | null>(null);
+  // The pills along the top: all services, one crew size, or the add-ons.
+  const [crew, setCrew] = useState<number | null | 'addons'>(null);
   // A member today (membership on and today inside its dates, as booking
   // decides it) sees member prices first and the usual price below.
   const isMember = memberOn(useProfile().data?.customer, todayIso());
@@ -56,8 +57,8 @@ export function PriceList() {
   if (!rows.length) return <Text style={styles.empty}>{t('No services listed yet.')}</Text>;
 
   const crews = [...new Set(rows.map(r => r.pax))];
-  const shown = crew == null ? rows : rows.filter(r => r.pax === crew);
-  const groups = crews.filter(c => crew == null || c === crew).map(c => ({ pax: c, rows: shown.filter(r => r.pax === c) }));
+  const onAddons = crew === 'addons';
+  const groups = onAddons ? [] : crews.filter(c => crew == null || c === crew).map(c => ({ pax: c, rows: rows.filter(r => r.pax === c) }));
   const bestSave = Math.max(0, ...rows.map(r => (r.member != null && r.from ? Math.round((1 - r.member / r.from) * 100) : 0)));
   const crewLabel = (n: number) => (n === 1 ? t('1 cleaner') : t('{n} cleaners', { n }));
 
@@ -81,15 +82,16 @@ export function PriceList() {
       </View>
 
       {/* Crew size filter */}
-      {crews.length > 1 && (
+      {(crews.length > 1 || addons.length > 0) && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {[null, ...crews].map(c => {
+          {[null, ...(crews.length > 1 ? crews : []), ...(addons.length ? ['addons' as const] : [])].map(c => {
             const on = crew === c;
             return (
               <Pressable key={String(c)} onPress={() => setCrew(c)} style={[styles.chip, on && styles.chipOn]}
                 accessibilityRole="button" accessibilityState={{ selected: on }}>
-                {c != null && <Users size={14} color={on ? cream : bf.ink3} strokeWidth={2.2} />}
-                <Text style={[styles.chipText, on && { color: cream }]}>{c == null ? t('All') : crewLabel(c)}</Text>
+                {c === 'addons' ? <Sparkles size={14} color={on ? cream : bf.ink3} strokeWidth={2.2} />
+                  : c != null && <Users size={14} color={on ? cream : bf.ink3} strokeWidth={2.2} />}
+                <Text style={[styles.chipText, on && { color: cream }]}>{c == null ? t('All') : c === 'addons' ? t('Add-ons') : crewLabel(c)}</Text>
               </Pressable>
             );
           })}
@@ -109,7 +111,7 @@ export function PriceList() {
       ))}
 
       {/* Add-ons */}
-      {addons.length > 0 && (
+      {onAddons && addons.length > 0 && (
         <View style={{ gap: 10, marginTop: 4 }}>
           <View style={styles.groupHead}>
             <View style={styles.groupIcon}><Sparkles size={15} color={accentDeep} strokeWidth={2.2} /></View>
