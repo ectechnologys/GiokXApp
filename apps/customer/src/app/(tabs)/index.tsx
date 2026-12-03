@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { ActivityIndicator, Alert, Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeroBackground } from '@/components/HeroBackground';
 import { LangSwitch } from '@/components/AppHeader';
 import { CrewModal } from '@/components/booking/Crew';
 import type { CustomerBooking } from '@/lib/api';
@@ -332,6 +333,7 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
 
   return (
     <View style={styles.card}>
+      <HeroBackground />
       <View style={styles.cardTop}>
         <View style={styles.liveRow}>
           <View style={[styles.liveDot, { backgroundColor: state === 'next' ? accent : live }]} />
@@ -398,6 +400,7 @@ function EmptyCard({ onBook }: { onBook: () => void }) {
   const { t } = useT();
   return (
     <View style={styles.card}>
+      <HeroBackground />
       <Text style={[styles.liveText, { color: '#e9cf9c' }]}>{t('NO VISIT BOOKED')}</Text>
       <Text style={styles.cardTitle}>{t('Ready for a fresh home?')}</Text>
       <Text style={styles.cardSub}>{t('Pick a date and we will send a crew. You can follow them live here.')}</Text>
@@ -416,7 +419,7 @@ const styles = StyleSheet.create({
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#e9cf9c', fontWeight: '800', fontSize: 15 },
 
-  card: { backgroundColor: ink, borderRadius: 24, padding: 16, gap: 14, boxShadow: '0 20px 40px -24px rgba(20,18,14,0.6)' },
+  card: { backgroundColor: ink, borderRadius: 24, padding: 16, gap: 14, overflow: 'hidden', boxShadow: '0 20px 40px -24px rgba(20,18,14,0.6)' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   side: { alignItems: 'flex-end', gap: 8 },
