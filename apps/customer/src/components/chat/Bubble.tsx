@@ -15,7 +15,7 @@ import { shownPhoto } from '@/components/chat/preview';
 import { useT } from '@/lib/i18n';
 import { accent } from '@/lib/theme';
 
-const MINE_META = 'rgba(255,255,255,0.78)';
+const MINE_META = 'rgba(245,242,234,0.6)';
 const FAILED = '#dc2626';
 
 export const openUrl = (url: string) => { void WebBrowser.openBrowserAsync(url).catch(() => {}); };
@@ -42,7 +42,7 @@ function Ticks({ m }: { m: Msg }) {
   if (m.failed) return <CircleAlert size={14} color="#ffd6d7" strokeWidth={2.4} />;
   if (m.pending) return <Clock size={12} color={MINE_META} strokeWidth={2.2} />;
   if (m.delivery_status === 'failed') return <CircleAlert size={14} color="#ffd6d7" strokeWidth={2.4} />;
-  if (m.delivery_status === 'read') return <CheckCheck size={15} color="#9ff3ff" strokeWidth={2.4} />;
+  if (m.delivery_status === 'read') return <CheckCheck size={15} color={cw.gold} strokeWidth={2.4} />;
   if (m.delivery_status === 'delivered') return <CheckCheck size={15} color={MINE_META} strokeWidth={2.4} />;
   return <Check size={15} color={MINE_META} strokeWidth={2.4} />;
 }
@@ -88,7 +88,7 @@ function Quote({ m, mine, byId }: { m: Msg; mine: boolean; byId: Map<string, Msg
   const q = byId.get(String(m.reply_to_id));
   const who = !q ? t('Earlier message') : q.sender_type === 'customer' ? t('You') : senderName(q) || t('Customer');
   return (
-    <View style={[styles.quote, { backgroundColor: mine ? 'rgba(255,255,255,0.16)' : '#f1f5fb', borderLeftColor: mine ? '#fff' : accent }]}>
+    <View style={[styles.quote, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field, borderLeftColor: mine ? cw.gold : accent }]}>
       <Text style={[styles.quoteName, { color: mine ? '#fff' : cw.text }]} numberOfLines={1}>{who}</Text>
       <Text style={[styles.quoteText, { color: mine ? '#fff' : cw.text }]} numberOfLines={1}>{q ? quoteSnippet(q) : t('Not loaded')}</Text>
     </View>
@@ -108,8 +108,8 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
   const fileLabel = m.file_name || t('Attachment');
   const showBody = !m.deleted_at && !!m.body && m.body !== fileLabel
     && !(hasImg && isImageName(m.body)) && !(audio && isAudioLabel(m.body));
-  const bg = m.failed ? FAILED : mine ? accent : cw.theirs;
-  const fg = mine || m.failed ? '#fff' : cw.text;
+  const bg = m.failed ? FAILED : mine ? cw.mine : cw.theirs;
+  const fg = m.failed ? '#fff' : mine ? cw.mineText : cw.text;
   // As the web: a text on its way shows its time with a small clock, like any
   // message (the clock turns into a tick); a photo still says "Sending…".
   const metaText = m.pending && hasImg ? t('Sending…') : timeText;
@@ -132,7 +132,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
         ) : null}
         {audio ? (
           <Pressable onPress={() => openUrl(m.file_url!)} style={styles.voice} accessibilityLabel={t('Play voice message')}>
-            <View style={[styles.voiceBtn, { backgroundColor: mine ? 'rgba(255,255,255,0.22)' : accent }]}>
+            <View style={[styles.voiceBtn, { backgroundColor: mine ? 'rgba(245,242,234,0.16)' : accent }]}>
               <Play size={16} color="#fff" fill="#fff" strokeWidth={0} style={{ marginLeft: 2 }} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -145,7 +145,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
           </Pressable>
         ) : null}
         {hasFile && !audio ? (
-          <Pressable onPress={() => openUrl(m.file_url!)} style={[styles.file, { backgroundColor: mine ? 'rgba(255,255,255,0.16)' : '#f1f5fb' }]}>
+          <Pressable onPress={() => openUrl(m.file_url!)} style={[styles.file, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field }]}>
             {video ? <Play size={16} color={fg} strokeWidth={2.2} /> : isPdf(m) ? <FileText size={16} color={fg} strokeWidth={2.2} /> : <Paperclip size={16} color={fg} strokeWidth={2.2} />}
             <Text style={[styles.fileName, { color: fg }]} numberOfLines={1}>{fileLabel}</Text>
             <View style={styles.fileOpen}><ExternalLink size={15} color={fg} strokeWidth={2.2} /></View>
@@ -190,7 +190,7 @@ export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots
   const last = items[items.length - 1];
   const urls = items.map(a => a.image_url!);
   const shown = items.slice(0, 4);
-  const bg = mine ? accent : cw.theirs;
+  const bg = mine ? cw.mine : cw.theirs;
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
       <View style={[styles.bubble, styles.bubbleImg, { backgroundColor: bg, opacity: items.some(a => a.pending) ? 0.75 : 1 },

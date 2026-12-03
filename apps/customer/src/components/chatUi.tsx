@@ -2,12 +2,15 @@
 import { CalendarDays, Globe } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { accent, rgba } from '@/lib/theme';
+import { accent, accentDeep, rgba } from '@/lib/theme';
 
 export const cw = {
-  line: '#e8edf5', text: '#0e1425', sub: '#6b7488', muted: '#98a1b3', field: '#f1f4f9', chip: '#eef2f8', chipText: '#4a5468',
-  bg: '#eef3fa', theirs: '#ffffff', tag: '#fff4d6', tagText: '#8a5a00', warn: '#fff7e6', warnText: '#8a5a00', danger: '#e5484d',
-  accent, accentSoft: rgba(accent, 0.14), sel: rgba(accent, 0.1),
+  // Warm app palette (cream ground, ink and gold), matching the other pages.
+  line: '#e6e2d6', text: '#14140f', sub: '#75726a', muted: '#a29e93', field: '#f4f1e8', chip: '#f2efe4', chipText: '#4a4842',
+  bg: '#f3efe6', theirs: '#ffffff', tag: 'rgba(195,164,111,0.16)', tagText: '#8f6a2a', warn: '#f6ecd6', warnText: '#5a4520', danger: '#a4381f',
+  accent: accentDeep, accentSoft: rgba(accent, 0.14), sel: rgba(accent, 0.1),
+  /** The customer's own bubbles. */
+  mine: '#29292f', mineText: '#f5f2ea', gold: '#e9cf9c',
 };
 
 const AV = [

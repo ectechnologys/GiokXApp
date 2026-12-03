@@ -73,7 +73,7 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#fff' }}>
+    <View style={{ flex: 1, backgroundColor: HEAD }}>
       <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => router.back()} style={[styles.back, backUnread > 0 && styles.backWide]} hitSlop={8}
           accessibilityLabel={backUnread > 0 ? `${t('Back to chats')}, ${backUnread} ${t('Unread').toLowerCase()}` : t('Back to chats')}>
@@ -154,16 +154,19 @@ export function CrewStrip({ children }: { children: ReactNode }) {
   return <View style={styles.crew}>{children}</View>;
 }
 
+/** Header and crew strip: the app's cream, a shade lighter than the chat. */
+const HEAD = '#fbfaf5';
+
 const styles = StyleSheet.create({
   head: {
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingBottom: 8, minHeight: 60,
-    borderBottomWidth: 1, borderBottomColor: cw.line, backgroundColor: '#fff',
+    borderBottomWidth: 1, borderBottomColor: cw.line, backgroundColor: HEAD,
   },
   back: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginLeft: -4 },
   backWide: { width: undefined, flexDirection: 'row', gap: 2, paddingRight: 4 },
   backBadge: { marginLeft: -4, minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: cw.accent, alignItems: 'center', justifyContent: 'center' },
   backBadgeText: { fontSize: 12.5, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
-  name: { fontSize: 17, fontWeight: '600', color: cw.text },
+  name: { fontSize: 17.5, fontWeight: '800', color: cw.text, letterSpacing: -0.2 },
   sub: { fontSize: 14, color: cw.sub },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 40 },
   loadingText: { fontSize: 14.5, color: cw.sub },
@@ -176,5 +179,5 @@ const styles = StyleSheet.create({
   },
   err: { color: cw.danger, fontSize: 14, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#fff' },
   closed: { textAlign: 'center', fontSize: 14.5, color: cw.warnText, backgroundColor: cw.warn, paddingHorizontal: 16, paddingTop: 12 },
-  crew: { paddingHorizontal: 16, paddingVertical: 6, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: cw.line },
+  crew: { paddingHorizontal: 16, paddingVertical: 7, backgroundColor: HEAD, borderBottomWidth: 1, borderBottomColor: cw.line },
 });

@@ -72,7 +72,7 @@ export function Composer({ placeholder, onSendText, onAttach, onFocus }: {
           style={styles.input}
         />
         <Pressable onPress={send} disabled={!has} style={[styles.send, { opacity: has ? 1 : 0.4 }]} accessibilityLabel={t('Send')}>
-          <Send size={18} color="#fff" strokeWidth={2.2} style={{ marginLeft: -2 }} />
+          <Send size={18} color={cw.gold} strokeWidth={2.2} style={{ marginLeft: -2 }} />
         </Pressable>
       </View>
       {emoji ? <View style={{ paddingBottom: insets.bottom, backgroundColor: '#fff' }}><EmojiPanel onPick={insertEmoji} /></View> : null}
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     flex: 1, minWidth: 0, borderRadius: 20, backgroundColor: cw.field, color: cw.text,
     paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, fontSize: 16, lineHeight: 21.6, minHeight: 40, maxHeight: 96,
   },
-  send: { width: 40, height: 40, borderRadius: 20, marginLeft: 4, marginBottom: 1, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 40, height: 40, borderRadius: 20, marginLeft: 4, marginBottom: 1, backgroundColor: cw.mine, alignItems: 'center', justifyContent: 'center' },
   pop: {
     position: 'absolute', left: 8, minWidth: 200, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: cw.line,
     paddingVertical: 4, boxShadow: '0 8px 28px rgba(15,23,42,0.14)',

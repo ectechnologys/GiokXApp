@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, G, Path, Pattern, Rect } from 'react-native-svg';
 
 import { cw } from '@/components/chatUi';
 
-const INK = '#d8e2f0';
+const INK = '#e6dcc6';
 
 export const Wallpaper = memo(function Wallpaper() {
   return (
