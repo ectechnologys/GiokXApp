@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { ActivityIndicator, Alert, Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GOLD_INK, GoldFill, goldEdge } from '@/components/GoldFill';
+import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
 import { HeroBackground } from '@/components/HeroBackground';
 import { LangSwitch } from '@/components/AppHeader';
 import { CrewModal } from '@/components/booking/Crew';
@@ -368,13 +368,12 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
       <View style={styles.btns}>
         {b.chat_open ? (
           <Pressable onPress={() => router.push(`/booking/${b.id}/chat`)} style={({ pressed }) => [styles.btnGold, pressed && { opacity: 0.85 }]}>
-            <GoldFill />
-            <MessageCircle size={17} color={GOLD_INK} strokeWidth={2.4} /><Text style={styles.btnGoldText}>{t('Message crew')}</Text>
+            <MessageCircle size={17} color={GOLD_TEXT} strokeWidth={2.4} /><Text style={styles.btnGoldText}>{t('Message crew')}</Text>
           </Pressable>
         ) : null}
         <Pressable onPress={addPhoto} disabled={uploading || full}
           style={({ pressed }) => [styles.btnGhost, (uploading || full) && { opacity: 0.6 }, pressed && { opacity: 0.8 }]}>
-          {uploading ? <ActivityIndicator size="small" color={cream} /> : <Camera size={17} color="#e9cf9c" strokeWidth={2.2} />}
+          {uploading ? <ActivityIndicator size="small" color={cream} /> : <Camera size={17} color={cream} strokeWidth={2.2} />}
           <Text style={styles.btnGhostText}>
             {uploading ? t('Uploading…') : full ? t('Max {n} photos', { n: MAX_PHOTOS }) : photos > 0 ? `${t('Add photo')} · ${photos}/${MAX_PHOTOS}` : t('Add photo')}
           </Text>
@@ -407,7 +406,6 @@ function EmptyCard({ onBook }: { onBook: () => void }) {
       <Text style={styles.cardTitle}>{t('Ready for a fresh home?')}</Text>
       <Text style={styles.cardSub}>{t('Pick a date and we will send a crew. You can follow them live here.')}</Text>
       <Pressable onPress={onBook} style={({ pressed }) => [styles.btnGold, { alignSelf: 'flex-start', paddingHorizontal: 20 }, pressed && { opacity: 0.85 }]}>
-        <GoldFill />
         <Text style={styles.btnGoldText}>{t('Book a clean')}</Text>
       </Pressable>
     </View>
@@ -456,9 +454,9 @@ const styles = StyleSheet.create({
   bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3, backgroundColor: accent },
   btns: { flexDirection: 'row', gap: 8 },
-  btnGold: { flex: 1, height: 46, borderRadius: 14, backgroundColor: accent, ...goldEdge, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  btnGoldText: { color: GOLD_INK, fontWeight: '800', fontSize: 15, letterSpacing: 0.2 },
-  btnGhost: { flex: 1, height: 46, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(233,207,156,0.4)', backgroundColor: 'rgba(255,255,255,0.07)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  btnGold: { flex: 1, height: 46, borderRadius: 14, ...goldGlass, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  btnGoldText: { color: GOLD_TEXT, fontWeight: '800', fontSize: 15, letterSpacing: 0.2 },
+  btnGhost: { flex: 1, height: 46, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(245,242,234,0.2)', backgroundColor: 'rgba(255,255,255,0.05)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   btnGhostText: { color: cream, fontWeight: '700', fontSize: 15, letterSpacing: 0.2 },
 
   secHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },

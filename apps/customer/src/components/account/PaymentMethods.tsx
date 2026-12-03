@@ -12,7 +12,7 @@ import { Check, CreditCard, Plus, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { GOLD_INK, GoldFill, goldEdge } from '@/components/GoldFill';
+import { GOLD_TEXT_LIGHT, goldGlassLight } from '@/components/GoldFill';
 import { InfoCard } from '@/components/web';
 import { ApiError } from '@/lib/api';
 import {
@@ -140,10 +140,9 @@ export function PaymentMethods({ token }: { token: string }) {
       )}
       <Text style={st.check}>{t('Saving a card charges RM 2.00 to check it works, refunded straight away.')}</Text>
       <Pressable onPress={startAdd} disabled={!!busy} style={[st.add, !!busy && { opacity: 0.6 }]}>
-        <GoldFill />
         {busy === 'add' || busy === 'confirm'
-          ? <ActivityIndicator size="small" color={GOLD_INK} />
-          : <Plus size={15} color={GOLD_INK} strokeWidth={2.6} />}
+          ? <ActivityIndicator size="small" color={GOLD_TEXT_LIGHT} />
+          : <Plus size={15} color={GOLD_TEXT_LIGHT} strokeWidth={2.6} />}
         <Text style={st.addText}>{busy === 'confirm' ? t('Saving your card…') : t('Add a card')}</Text>
       </Pressable>
     </InfoCard>
@@ -169,6 +168,6 @@ const st = StyleSheet.create({
   errText: { fontSize: 14, color: '#a4381f' },
   ok: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 8, backgroundColor: 'rgba(8,96,72,0.08)', borderWidth: 1, borderColor: 'rgba(8,96,72,0.16)', paddingHorizontal: 12, paddingVertical: 8 },
   okText: { fontSize: 14, color: '#086048' },
-  add: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: accent, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, ...goldEdge },
-  addText: { fontSize: 14, fontWeight: '800', color: GOLD_INK, letterSpacing: 0.2 },
+  add: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, ...goldGlassLight },
+  addText: { fontSize: 14, fontWeight: '800', color: GOLD_TEXT_LIGHT, letterSpacing: 0.2 },
 });

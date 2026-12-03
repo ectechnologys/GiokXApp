@@ -7,7 +7,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GOLD_INK, GoldFill, goldEdge } from '@/components/GoldFill';
+import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
 import { HeroBackground } from '@/components/HeroBackground';
 import { ChatAvatar, whenLabel } from '@/components/chatUi';
 import { useChatConvs, type Conv } from '@/lib/chatConvs';
@@ -107,7 +107,7 @@ export default function Chats() {
             accessibilityLabel={`${c.name}. ${c.preview}`}>
             <HeroBackground />
             <View style={styles.heroTop}>
-              <View style={styles.heroIcon}><GoldFill /><Headset size={20} color={GOLD_INK} strokeWidth={2.3} /></View>
+              <View style={styles.heroIcon}><Headset size={20} color={GOLD_TEXT} strokeWidth={2.3} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.heroKicker}>{t('CUSTOMER SERVICE')}</Text>
                 <Text style={styles.heroName} numberOfLines={1}>{c.name}</Text>
@@ -121,10 +121,9 @@ export default function Chats() {
               {preview(c, true)}
             </View>
             <View style={styles.heroCta}>
-              <GoldFill />
-              <MessageCircle size={15} color={GOLD_INK} strokeWidth={2.4} />
+              <MessageCircle size={15} color={GOLD_TEXT} strokeWidth={2.4} />
               <Text style={styles.heroCtaText}>{t('Message us')}</Text>
-              <ChevronRight size={15} color={GOLD_INK} strokeWidth={2.6} />
+              <ChevronRight size={15} color={GOLD_TEXT} strokeWidth={2.6} />
             </View>
           </Pressable>
         ))}
@@ -187,13 +186,13 @@ const styles = StyleSheet.create({
 
   hero: { backgroundColor: ink, borderRadius: 22, padding: 16, gap: 12, overflow: 'hidden' },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heroIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: gold, ...goldEdge, alignItems: 'center', justifyContent: 'center' },
+  heroIcon: { width: 44, height: 44, borderRadius: 22, ...goldGlass, alignItems: 'center', justifyContent: 'center' },
   heroKicker: { color: gold, fontSize: 11, fontWeight: '800', letterSpacing: 1.3 },
   heroName: { color: cream, fontSize: 17, fontWeight: '800', marginTop: 1 },
   heroWhen: { color: 'rgba(245,242,234,0.6)', fontSize: 12.5 },
   heroMsg: { backgroundColor: 'rgba(245,242,234,0.08)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
-  heroCta: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: gold, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, ...goldEdge },
-  heroCtaText: { color: GOLD_INK, fontSize: 13.5, fontWeight: '800', letterSpacing: 0.2 },
+  heroCta: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, ...goldGlass },
+  heroCtaText: { color: GOLD_TEXT, fontSize: 13.5, fontWeight: '800', letterSpacing: 0.2 },
 
   section: { fontSize: 11.5, fontWeight: '800', letterSpacing: 1.2, color: bf.muted, marginTop: 6, marginLeft: 4 },
   list: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, overflow: 'hidden' },
