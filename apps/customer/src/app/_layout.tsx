@@ -9,12 +9,15 @@ import { useColorScheme } from 'react-native';
 import { queryClient } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 import { setOutboxSession } from '@/lib/chatOutbox';
+import { useLiveSync } from '@/lib/liveSync';
 import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
 
 function Routes() {
   const { session, loading } = useSession();
+  // Admin saves (membership, prices, services, add-ons, settings) land at once.
+  useLiveSync(session?.customer.id);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();
