@@ -47,9 +47,11 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{ headerShown: false }}
+      backBehavior="history"
       tabBar={({ state, navigateToTab }) => {
-        if (kb) return null;
         const current = state.routes[state.index]?.name;
+        // Rewards is a page of its own (back arrow), so no bar there.
+        if (kb || current === 'credits') return null;
         const go = (name: string) => { const r = state.routes.find(x => x.name === name); if (r) navigateToTab(r.key); };
         return (
           <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>

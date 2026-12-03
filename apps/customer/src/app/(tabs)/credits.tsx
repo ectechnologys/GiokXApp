@@ -214,7 +214,7 @@ export default function Credits() {
           <ChevronLeft size={24} color={bf.ink} strokeWidth={2.2} />
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.content}
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 32 + insets.bottom }]}
         refreshControl={<RefreshControl refreshing={coins.isRefetching} onRefresh={() => { coins.refetch(); profile.refetch(); }} colors={[accent]} />}>
         <Text style={styles.title} accessibilityRole="header">{t('Rewards')}</Text>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
