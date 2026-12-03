@@ -2,7 +2,7 @@
 // phone), every saved address editable (first = Primary), Add another address,
 // and the sticky "Nothing to save / Save changes" bar.
 import { router, type Href } from 'expo-router';
-import { ChevronRight, CreditCard, Crosshair, Globe, Lock, LogOut, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
+import { ChevronRight, Coins, CreditCard, Crosshair, Globe, Lock, LogOut, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -208,18 +208,33 @@ export default function Account() {
               {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
               <MembershipHero showBalance={false} onMembership={m => { setMsg(null); setMembership(m); }} />
 
-              {cards?.enabled && (
-                <Pressable onPress={() => router.push('/payment-methods' as Href)} style={({ pressed }) => [styles.payBtn, pressed && { opacity: 0.85 }]}
-                  accessibilityRole="button" accessibilityLabel={t('Payment methods')}>
-                  {defaultCard ? <CardLogo brand={defaultCard.brand} /> : <View style={styles.tile}><CreditCard size={16} color={accentDeep} strokeWidth={2.3} /></View>}
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.payTitle}>{t('Payment methods')}</Text>
-                    <Text style={styles.paySub} numberOfLines={1}>
-                      {defaultCard ? `${cardLabel(defaultCard)} · ${t('Default')}` : t('Save a card to pay after the job')}
-                    </Text>
-                  </View>
-                  <ChevronRight size={18} color={bf.muted2} strokeWidth={2.2} />
-                </Pressable>
+              {(cards?.enabled || coins?.enabled) && (
+                <View style={styles.quickRow}>
+                  {coins?.enabled && (
+                    <Pressable onPress={() => router.navigate('/credits')} style={({ pressed }) => [styles.quick, pressed && { opacity: 0.85 }]}
+                      accessibilityRole="button" accessibilityLabel={t('Rewards')}>
+                      <View style={styles.quickHead}>
+                        <View style={styles.tile}><Coins size={16} color={accentDeep} strokeWidth={2.3} /></View>
+                        <ChevronRight size={16} color={bf.muted2} strokeWidth={2.2} />
+                      </View>
+                      <Text style={styles.quickTitle} numberOfLines={1}>{t('Rewards')}</Text>
+                      <Text style={styles.quickSub} numberOfLines={1}>
+                        {`${Number(coins.balance ?? 0).toLocaleString('en-MY', { maximumFractionDigits: 2 })} ${coins.points_name || t('Credits')}`}
+                      </Text>
+                    </Pressable>
+                  )}
+                  {cards?.enabled && (
+                    <Pressable onPress={() => router.push('/payment-methods' as Href)} style={({ pressed }) => [styles.quick, pressed && { opacity: 0.85 }]}
+                      accessibilityRole="button" accessibilityLabel={t('Payment methods')}>
+                      <View style={styles.quickHead}>
+                        {defaultCard ? <CardLogo brand={defaultCard.brand} /> : <View style={styles.tile}><CreditCard size={16} color={accentDeep} strokeWidth={2.3} /></View>}
+                        <ChevronRight size={16} color={bf.muted2} strokeWidth={2.2} />
+                      </View>
+                      <Text style={styles.quickTitle} numberOfLines={1}>{t('Payment methods')}</Text>
+                      <Text style={styles.quickSub} numberOfLines={1}>{defaultCard ? cardLabel(defaultCard) : t('Add a card')}</Text>
+                    </Pressable>
+                  )}
+                </View>
               )}
 
               <InfoCard title={t('About you')} icon={<User size={16} color={accentDeep} strokeWidth={2.3} />}>
@@ -304,9 +319,11 @@ export default function Account() {
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingBottom: 4, backgroundColor: bf.ground },
-  payBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 14 },
-  payTitle: { fontSize: 16, fontWeight: '800', color: bf.ink },
-  paySub: { fontSize: 13.5, color: bf.muted, marginTop: 2 },
+  quickRow: { flexDirection: 'row', gap: 10 },
+  quick: { flex: 1, minWidth: 0, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 14, gap: 2 },
+  quickHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, height: 34 },
+  quickTitle: { fontSize: 15.5, fontWeight: '800', color: bf.ink },
+  quickSub: { fontSize: 13, color: bf.muted },
   topTitle: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5 },
   content: { padding: 16, paddingTop: 12, paddingBottom: 24, gap: 14 },
   field: { gap: 6 },
