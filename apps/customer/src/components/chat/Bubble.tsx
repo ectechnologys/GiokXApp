@@ -21,10 +21,10 @@ const FAILED = '#dc2626';
 const R = 18;
 const R_TIGHT = 6;
 
-/** The customer's bubble fill: a deep charcoal gradient with a fine gold edge. */
+/** The customer's bubble fill: an espresso-bronze gradient with a fine gold edge. */
 function MineFill({ first }: { first: boolean }) {
   return (
-    <LinearGradient colors={['#3b3b44', '#25252b', '#1b1b20']} locations={[0, 0.55, 1]}
+    <LinearGradient colors={['#5c4632', '#4a3828', '#3a2b1e']} locations={[0, 0.55, 1]}
       start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
       style={[StyleSheet.absoluteFill, styles.mineFill, first && { borderTopRightRadius: R_TIGHT }]} />
   );
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },
   bubble: { maxWidth: '78%', paddingTop: 8, paddingHorizontal: 12, paddingBottom: 8, borderRadius: R },
-  bubbleMine: { borderWidth: 1, borderColor: 'rgba(233,207,156,0.32)', boxShadow: '0 6px 14px -4px rgba(20,20,15,0.35)' },
+  bubbleMine: { borderWidth: 1, borderColor: 'rgba(214,180,122,0.45)', boxShadow: '0 6px 14px -4px rgba(58,43,30,0.35)' },
   bubbleTheirs: { borderWidth: 1, borderColor: 'rgba(20,20,15,0.05)', boxShadow: '0 3px 10px -4px rgba(20,20,15,0.14)' },
   mineFill: { borderRadius: R - 1 },
   bubbleImg: { padding: 4 },

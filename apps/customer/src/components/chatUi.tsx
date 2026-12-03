@@ -10,7 +10,7 @@ export const cw = {
   bg: '#f3efe6', theirs: '#ffffff', tag: 'rgba(195,164,111,0.16)', tagText: '#8f6a2a', warn: '#f6ecd6', warnText: '#5a4520', danger: '#a4381f',
   accent: accentDeep, accentSoft: rgba(accent, 0.14), sel: rgba(accent, 0.1),
   /** The customer's own bubbles. */
-  mine: '#29292f', mineText: '#f5f2ea', gold: '#e9cf9c',
+  mine: '#4a3828', mineText: '#f5f2ea', gold: '#e9cf9c',
 };
 
 const AV = [
