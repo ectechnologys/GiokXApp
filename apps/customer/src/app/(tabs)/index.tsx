@@ -156,7 +156,7 @@ export default function Home() {
               <Text style={styles.smallAct}>{`+ ${t('Reload')}`}</Text>
             </Pressable>
           )}
-          <Pressable onPress={() => router.navigate('/credits')} style={({ pressed }) => [styles.small, styles.member, pressed && { opacity: 0.85 }]}>
+          <Pressable onPress={() => router.navigate('/account')} style={({ pressed }) => [styles.small, styles.member, pressed && { opacity: 0.85 }]}>
             <View style={styles.smallHead}><Crown size={15} color="#6b5226" /><Text style={[styles.smallKey, { color: '#6b5226' }]}>{t('Membership')}</Text></View>
             {isMember ? (
               <>
