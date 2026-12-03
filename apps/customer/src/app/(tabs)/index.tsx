@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
 import { HeroBackground } from '@/components/HeroBackground';
-import { LangSwitch } from '@/components/AppHeader';
 import { CrewModal } from '@/components/booking/Crew';
 import type { CustomerBooking } from '@/lib/api';
 import { getServices, type ServiceRow } from '@/lib/booking';
@@ -113,7 +112,6 @@ export default function Home() {
             <Text style={styles.hello}>{firstName ? `${greeting}, ${firstName}` : greeting}</Text>
             <Text style={styles.title}>{t('Your home, today')}</Text>
           </View>
-          <LangSwitch />
           <Pressable onPress={() => router.navigate('/account')} style={styles.avatar} accessibilityLabel={t('My account')}>
             <Text style={styles.avatarText}>{(firstName.charAt(0) || '?').toUpperCase()}</Text>
           </Pressable>
