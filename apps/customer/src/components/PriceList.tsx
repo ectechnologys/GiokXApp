@@ -5,7 +5,7 @@
 // 中文 and the company has written them.
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ArrowRight, Check, Clock, Crown, Plus, Sparkles, Users } from 'lucide-react-native';
+import { ArrowRight, Check, Clock, Crown, Plus, Sparkles, User, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -27,6 +27,10 @@ const money = (n: number) => {
   const v = Math.round(Number(n || 0) * 100) / 100;
   return `RM ${v.toLocaleString('en-MY', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
 };
+
+/** One person for a single cleaner, two for a crew. */
+const CrewIcon = ({ n, ...p }: { n: number; size: number; color: string; strokeWidth: number }) =>
+  n === 1 ? <User {...p} /> : <Users {...p} />;
 
 const lines = (text: string | null | undefined) => String(text ?? '').split(/\n+/).map(l => l.trim()).filter(Boolean);
 
@@ -91,8 +95,8 @@ export function PriceList() {
             return (
               <Pressable key={String(c)} onPress={() => setCrew(c)} style={[styles.chip, on && styles.chipOn]}
                 accessibilityRole="button" accessibilityState={{ selected: on }}>
-                {c === 'addons' ? <Sparkles size={14} color={on ? cream : bf.ink3} strokeWidth={2.2} />
-                  : c != null && <Users size={14} color={on ? cream : bf.ink3} strokeWidth={2.2} />}
+                {c === 'addons' ? <Sparkles size={16} color={on ? cream : bf.ink3} strokeWidth={2.2} />
+                  : c != null && <CrewIcon n={c} size={16} color={on ? cream : bf.ink3} strokeWidth={2.3} />}
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
                   style={[styles.chipText, on && { color: cream }]}>{c == null ? t('All') : c === 'addons' ? t('Add-ons') : crewLabel(c)}</Text>
               </Pressable>
@@ -105,7 +109,7 @@ export function PriceList() {
       {groups.map(g => (
         <View key={g.pax} style={{ gap: 10 }}>
           <View style={styles.groupHead}>
-            <View style={styles.groupIcon}><Users size={15} color={accentDeep} strokeWidth={2.2} /></View>
+            <View style={styles.groupIcon}><CrewIcon n={g.pax} size={15} color={accentDeep} strokeWidth={2.2} /></View>
             <Text style={styles.groupTitle}>{crewLabel(g.pax)}</Text>
             <Text style={styles.groupCount}>{t('{n} options', { n: g.rows.length })}</Text>
           </View>
@@ -147,7 +151,7 @@ function ServiceCard({ r, name, info, crew, isMember }: { r: Row; name: string; 
           <Text style={styles.cardTitle}>{name}</Text>
           <View style={styles.tags}>
             <View style={styles.tag}><Clock size={12.5} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.tagText}>{fmtDuration(r.mins)}</Text></View>
-            <View style={styles.tag}><Users size={12.5} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.tagText}>{crew}</Text></View>
+            <View style={styles.tag}><CrewIcon n={r.pax} size={13} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.tagText}>{crew}</Text></View>
           </View>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
@@ -234,7 +238,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 6 },
   chip: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line },
   chipOn: { backgroundColor: ink, borderColor: ink },
-  chipText: { flexShrink: 1, fontSize: 14, fontWeight: '700', color: bf.ink3 },
+  // No Android font padding, so the word centres on the icon.
+  chipText: { flexShrink: 1, fontSize: 14, lineHeight: 18, fontWeight: '700', color: bf.ink3, includeFontPadding: false, textAlignVertical: 'center' },
 
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   groupIcon: { width: 28, height: 28, borderRadius: 9, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
