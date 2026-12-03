@@ -12,11 +12,12 @@ import { Check, CreditCard, Plus, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { CardLogo } from '@/components/account/CardLogo';
 import { GOLD_TEXT_LIGHT, goldGlassLight } from '@/components/GoldFill';
 import { InfoCard } from '@/components/web';
 import { ApiError } from '@/lib/api';
 import {
-  addCard, cardBrand, cardLabel, cardRefOf, cardsKey, confirmCard, removeCard, setDefaultCard, useCards, type SavedCard,
+  addCard, cardLabel, cardRefOf, cardsKey, confirmCard, removeCard, setDefaultCard, useCards, type SavedCard,
 } from '@/lib/cards';
 import { useT } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
@@ -105,7 +106,7 @@ export function PaymentMethods({ token }: { token: string }) {
             const canRemove = !c.is_default || (cards.length === 1 && !unpaid);
             return (
               <View key={c.id} style={[st.row, i > 0 && st.rowLine]}>
-                <View style={st.logo}><Text style={st.logoText}>{cardBrand(c.brand).slice(0, 4).toUpperCase()}</Text></View>
+                <CardLogo brand={c.brand} />
                 <View style={st.name}>
                   <Text style={st.nameText}>{cardLabel(c)}</Text>
                   {c.is_default && <View style={st.def}><Text style={st.defText}>{t('Default')}</Text></View>}
@@ -154,8 +155,6 @@ const st = StyleSheet.create({
   list: { borderRadius: 12, borderWidth: 1, borderColor: gray[200], overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#fff' },
   rowLine: { borderTopWidth: 1, borderTopColor: gray[200] },
-  logo: { width: 36, height: 36, borderRadius: 18, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
-  logoText: { fontSize: 11.5, fontWeight: '800', fontStyle: 'italic', color: '#fff' },
   name: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   nameText: { fontSize: 16, fontWeight: '500', color: gray[900] },
   def: { backgroundColor: gray[100], borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
