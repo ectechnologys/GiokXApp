@@ -25,7 +25,7 @@ export function InfoCard({ title, icon, right, children }: { title: string; icon
   return (
     <View style={styles.info}>
       <View style={styles.infoHead}>
-        <View style={styles.tile}>{icon}</View>
+        <View style={styles.infoTile}>{icon}</View>
         <Text style={styles.infoTitle}>{title}</Text>
         {right}
       </View>
@@ -112,10 +112,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: gray[200],
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1,
   },
-  info: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 14, padding: 20, gap: 14 },
+  info: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, padding: 16, gap: 14 },
   infoHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  infoTile: { width: 34, height: 34, borderRadius: 11, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
   tile: { width: 28, height: 28, borderRadius: 7, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
-  infoTitle: { fontSize: 16, fontWeight: '600', color: bf.ink, letterSpacing: -0.1 },
+  infoTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: bf.ink, letterSpacing: -0.2 },
   card: {
     backgroundColor: '#fff', borderRadius: 16, padding: 18, gap: 8, borderWidth: 1, borderColor: gray[200],
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1,

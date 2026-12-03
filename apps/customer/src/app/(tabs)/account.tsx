@@ -1,29 +1,38 @@
 // Account tab — the web's Account Info: "About you" (name, email, locked
 // phone), every saved address editable (first = Primary), Add another address,
 // and the sticky "Nothing to save / Save changes" bar.
-import { Crosshair, Lock, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { ChevronRight, Crosshair, Crown, Globe, Lock, LogOut, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PaymentMethods } from '@/components/account/PaymentMethods';
 import { AddressSearchField } from '@/components/AddressSearchField';
-import { AppHeader } from '@/components/AppHeader';
+import { LangSwitch } from '@/components/AppHeader';
 import { MapPinPicker } from '@/components/MapPinPicker';
 import { InfoCard } from '@/components/web';
 import { callFunction, updateProfile, type SavedAddress } from '@/lib/api';
 import { currentAddress } from '@/lib/location';
 import { geocode } from '@/lib/places';
-import { useT } from '@/lib/i18n';
+import { fmtShortDate, useT } from '@/lib/i18n';
 import { queryClient, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { judgeCoverage, useDisplaySettings, type CoverageVerdict } from '@/lib/settings';
-import { accent, accentSoft, bf, gray } from '@/lib/theme';
+import { memberOn } from '@/lib/booking';
+import { todayIso } from '@/lib/format';
+import { accent, accentDeep, bf, gray } from '@/lib/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+const ink = '#29292f';
+const cream = '#f5f2ea';
+const gold = '#e9cf9c';
 
 const MAX_ADDRESSES = 3;
 const titleCase = (v: string) => v.replace(/[a-zA-Z]+/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 const newId = () => `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const blank = (): SavedAddress => ({ id: newId(), unit_number: '', address: '', city: '', postcode: '', lat: null, lng: null, lobby_note: '' });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const initialsOf = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() ?? '').join('') || '?';
 
 function Field({ label, required, value, onText, placeholder, icon, ...rest }: {
   label: string; required?: boolean; value: string; onText: (v: string) => void; placeholder?: string; icon?: React.ReactNode;
@@ -93,11 +102,11 @@ function AddressCard({ a, primary, verdict, onChange, onDelete }: {
   return (
     <View style={styles.addrCard}>
       <View style={styles.addrHead}>
-        <View style={styles.tile}><MapPin size={16} color={accent} /></View>
+        <View style={styles.tile}><MapPin size={16} color={accentDeep} strokeWidth={2.3} /></View>
         <Text style={styles.addrTitle}>{primary ? t('Primary address') : t('Saved address')}</Text>
         {primary && <View style={styles.primary}><Text style={styles.primaryText}>{t('Primary').toUpperCase()}</Text></View>}
         <Pressable onPress={onDelete} style={styles.remove} hitSlop={6}>
-          <Trash2 size={14} color={gray[400]} /><Text style={styles.removeText}>{t('Remove')}</Text>
+          <Trash2 size={14} color={bf.danger} /><Text style={styles.removeText}>{t('Remove')}</Text>
         </Pressable>
       </View>
       {primary && <Text style={styles.addrHint}>{t('Booking pre-fills from this one. Edit, drag the pin, or pick a new place via the search field.')}</Text>}
@@ -113,7 +122,7 @@ function AddressCard({ a, primary, verdict, onChange, onDelete }: {
       <MapPinPicker coords={coords} onCoordsChange={c => onChange({ lat: c.lat, lng: c.lng })} />
       {!coords && (
         <Pressable onPress={locate} disabled={locating} style={styles.locBtn}>
-          {locating ? <ActivityIndicator size="small" color={accent} /> : <Crosshair size={14} color={accent} strokeWidth={2.5} />}
+          {locating ? <ActivityIndicator size="small" color={accentDeep} /> : <Crosshair size={14} color={accentDeep} strokeWidth={2.5} />}
           <Text style={styles.pinBtnText}>{t('Use my current location')}</Text>
         </Pressable>
       )}
@@ -125,11 +134,13 @@ function AddressCard({ a, primary, verdict, onChange, onDelete }: {
 
 export default function Account() {
   const { t } = useT();
-  const { session, signIn } = useSession();
+  const { session, signIn, signOut } = useSession();
+  const insets = useSafeAreaInsets();
   const q = useProfile();
   const p = q.data?.customer;
   const coverage = useDisplaySettings().data?.coverage ?? null;
   const enforced = coverage?.enforce_booking === true;
+  const member = memberOn(p as Parameters<typeof memberOn>[0], todayIso());
 
   const initial = useMemo(() => ({ name: p?.name ?? '', email: p?.email ?? '', addresses: q.data?.addresses ?? [] }), [p, q.data?.addresses]);
   const [form, setForm] = useState(initial);
@@ -180,12 +191,38 @@ export default function Account() {
 
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
-      <AppHeader />
+      <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
+        <Text style={styles.topTitle} accessibilityRole="header">{t('Account')}</Text>
+      </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {!p ? <ActivityIndicator color={accent} style={{ marginTop: 40 }} /> : (
             <>
-              <InfoCard title={t('About you')} icon={<User size={16} color={accent} />}>
+              {/* Profile: initials, name, phone and membership */}
+              <View style={styles.hero}>
+                <View style={styles.heroGlow} />
+                <View style={styles.heroRow}>
+                  <View style={styles.avatar}><Text style={styles.avatarText}>{initialsOf(p.name)}</Text></View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Text style={styles.heroName} numberOfLines={1}>{p.name || t('Customer')}</Text>
+                    <Text style={styles.heroPhone} numberOfLines={1}>{p.phone_e164 ?? ''}</Text>
+                  </View>
+                </View>
+                {member ? (
+                  <Pressable onPress={() => router.navigate('/credits')} style={styles.heroPill}>
+                    <Crown size={14} color={ink} strokeWidth={2.4} />
+                    <Text style={styles.heroPillText}>{p.member_expires ? t('Member until {d}', { d: fmtShortDate(p.member_expires) }) : t('Member')}</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable onPress={() => router.navigate('/credits')} style={[styles.heroPill, styles.heroPillGhost]}>
+                    <Crown size={14} color={gold} strokeWidth={2.4} />
+                    <Text style={[styles.heroPillText, { color: gold }]}>{t('Become a member')}</Text>
+                    <ChevronRight size={14} color={gold} strokeWidth={2.4} />
+                  </Pressable>
+                )}
+              </View>
+
+              <InfoCard title={t('About you')} icon={<User size={16} color={accentDeep} strokeWidth={2.3} />}>
                 <Field label={t('Full name')} required value={form.name} onText={v => { setOk(false); setForm(f => ({ ...f, name: titleCase(v) })); }}
                   placeholder={t('e.g. Ahmad Razif')} autoComplete="name" />
                 <Field label={t('Email')} value={form.email} onText={v => { setOk(false); setForm(f => ({ ...f, email: v.toLowerCase().replace(/\s/g, '') })); }}
@@ -207,11 +244,11 @@ export default function Account() {
 
               {form.addresses.length === 0 && (
                 <View style={styles.emptyAddr}>
-                  <View style={[styles.tile, { width: 40, height: 40, borderRadius: 16 }]}><MapPin size={16} color={accent} strokeWidth={2.5} /></View>
+                  <View style={[styles.tile, { width: 40, height: 40, borderRadius: 16 }]}><MapPin size={16} color={accentDeep} strokeWidth={2.5} /></View>
                   <Text style={styles.emptyTitle}>{t('No saved addresses yet')}</Text>
                   <Text style={styles.emptySub}>{t('Add one so it pre-fills your bookings.')}</Text>
                   <Pressable onPress={() => setForm(f => ({ ...f, addresses: [...f.addresses, blank()] }))} style={styles.addFirst}>
-                    <Plus size={14} color="#fff" strokeWidth={2.5} /><Text style={styles.addFirstText}>{t('Add an address')}</Text>
+                    <Plus size={14} color={gold} strokeWidth={2.5} /><Text style={styles.addFirstText}>{t('Add an address')}</Text>
                   </Pressable>
                 </View>
               )}
@@ -229,6 +266,20 @@ export default function Account() {
                 </Pressable>
               )}
               {atLimit && <Text style={styles.limit}>{t("You've saved {n} addresses — the maximum. Remove or edit one to add another.", { n: MAX_ADDRESSES })}</Text>}
+
+              {/* Settings: language and sign out (the top bar used to hold these) */}
+              <View style={styles.settings}>
+                <View style={styles.setRow}>
+                  <View style={styles.setIcon}><Globe size={16} color={accentDeep} strokeWidth={2.3} /></View>
+                  <Text style={styles.setText}>{t('Language')}</Text>
+                  <LangSwitch />
+                </View>
+                <Pressable onPress={signOut} style={({ pressed }) => [styles.setRow, styles.setLine, pressed && { backgroundColor: bf.hover }]} accessibilityRole="button">
+                  <View style={[styles.setIcon, { backgroundColor: 'rgba(164,56,31,0.08)' }]}><LogOut size={16} color={bf.danger} strokeWidth={2.3} /></View>
+                  <Text style={[styles.setText, { color: bf.danger }]}>{t('Sign out')}</Text>
+                  <ChevronRight size={18} color={bf.muted2} strokeWidth={2.2} />
+                </Pressable>
+              </View>
             </>
           )}
         </ScrollView>
@@ -238,7 +289,7 @@ export default function Account() {
               : ok ? <Text style={[styles.status, styles.statusOk]}>✓ {t('Saved')}</Text>
                 : <Text style={styles.status}>{dirty ? t('You have unsaved changes.') : t('Nothing to save.')}</Text>}
             <Pressable onPress={save} disabled={busy || !dirty} style={[styles.saveBtn, (busy || !dirty) && { opacity: 0.4 }]}>
-              {busy ? <ActivityIndicator size="small" color="#fff" /> : <Save size={16} color="#fff" strokeWidth={2.5} />}
+              {busy ? <ActivityIndicator size="small" color={cream} /> : <Save size={16} color={gold} strokeWidth={2.5} />}
               <Text style={styles.saveText}>{busy ? t('Saving…') : t('Save changes')}</Text>
             </Pressable>
           </View>
@@ -249,55 +300,63 @@ export default function Account() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingTop: 24, paddingBottom: 24, gap: 20 },
-  field: { gap: 5 },
-  label: { fontSize: 13, fontWeight: '600', color: bf.ink2 },
-  inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 8, paddingHorizontal: 12 },
-  input: { flex: 1, paddingVertical: 9, fontSize: 14.5, color: bf.ink },
+  top: { paddingHorizontal: 20, paddingBottom: 4, backgroundColor: bf.ground },
+  topTitle: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5 },
+  content: { padding: 16, paddingTop: 12, paddingBottom: 24, gap: 14 },
+  hero: { backgroundColor: ink, borderRadius: 22, padding: 18, gap: 14, overflow: 'hidden' },
+  heroGlow: { position: 'absolute', right: -60, top: -70, width: 200, height: 200, borderRadius: 100, backgroundColor: accent, opacity: 0.22 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: gold, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: ink, fontSize: 21, fontWeight: '800' },
+  heroName: { color: cream, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
+  heroPhone: { color: 'rgba(245,242,234,0.65)', fontSize: 14, fontVariant: ['tabular-nums'] },
+  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: gold, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  heroPillGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(233,207,156,0.5)' },
+  heroPillText: { color: ink, fontSize: 13, fontWeight: '800' },
+  field: { gap: 6 },
+  label: { fontSize: 13, fontWeight: '700', color: bf.ink3 },
+  inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bf.raised, borderWidth: 1, borderColor: bf.line, borderRadius: 12, paddingHorizontal: 12 },
+  input: { flex: 1, paddingVertical: 11, fontSize: 15, color: bf.ink },
   hint: { fontSize: 12.5, color: bf.muted, lineHeight: 17 },
   lockHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  lockBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  lockText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.5, color: bf.muted },
-  locked: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bf.raised, borderWidth: 1, borderColor: bf.line, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
-  lockedValue: { fontFamily: 'monospace', fontSize: 14.5, color: bf.ink3 },
-  tile: { width: 28, height: 28, borderRadius: 8, backgroundColor: accentSoft, alignItems: 'center', justifyContent: 'center' },
-  addrCard: {
-    backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: gray[200], padding: 20, gap: 12,
-    shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1,
-  },
-  addrHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  addrTitle: { fontSize: 16, fontWeight: '700', color: gray[900] },
-  primary: { backgroundColor: 'rgba(8,96,72,0.08)', borderWidth: 1, borderColor: 'rgba(8,96,72,0.16)', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  primaryText: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.8, color: '#086048' },
-  remove: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4 },
-  removeText: { fontSize: 12.5, fontWeight: '600', color: gray[400] },
-  addrHint: { fontSize: 12.5, color: gray[500], lineHeight: 18 },
-  locBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderWidth: 1, borderColor: bf.line, borderRadius: 10, backgroundColor: '#fff' },
+  lockBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: bf.hover, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  lockText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 1, color: bf.muted },
+  locked: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bf.hover, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12 },
+  lockedValue: { fontSize: 15, fontWeight: '600', color: bf.ink3, fontVariant: ['tabular-nums'] },
+  tile: { width: 34, height: 34, borderRadius: 11, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
+  addrCard: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 16, gap: 12 },
+  addrHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  addrTitle: { fontSize: 16, fontWeight: '800', color: bf.ink, letterSpacing: -0.2 },
+  primary: { backgroundColor: ink, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  primaryText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8, color: gold },
+  remove: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(164,56,31,0.06)' },
+  removeText: { fontSize: 12.5, fontWeight: '700', color: bf.danger },
+  addrHint: { fontSize: 12.5, color: bf.muted, lineHeight: 18 },
+  locBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderWidth: 1, borderColor: bf.line, borderRadius: 12, backgroundColor: '#fff' },
   pinBox: { borderWidth: 1, borderColor: bf.line, borderRadius: 12, overflow: 'hidden', backgroundColor: bf.raised },
   pinBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: bf.line },
-  pinBtnText: { fontSize: 14.5, fontWeight: '600', color: accent },
+  pinBtnText: { fontSize: 14.5, fontWeight: '700', color: accentDeep },
   pinRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9 },
   coords: { fontFamily: 'monospace', fontSize: 14, color: bf.ink3 },
   cov: { flexDirection: 'row', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  emptyAddr: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: gray[200], padding: 24, alignItems: 'center', gap: 4 },
-  emptyTitle: { fontSize: 16, fontWeight: '600', color: gray[900], marginTop: 4 },
-  emptySub: { fontSize: 12.5, color: gray[500], marginBottom: 8 },
-  addFirst: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
-  addFirstText: { fontSize: 14, fontWeight: '600', color: '#fff' },
-  addMore: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.6)',
-    borderWidth: 1, borderStyle: 'dashed', borderColor: gray[300], borderRadius: 16, paddingVertical: 12,
-  },
-  addMoreText: { fontSize: 14, fontWeight: '600', color: gray[600] },
-  addMoreCount: { fontSize: 11.5, fontWeight: '600', color: gray[400] },
-  limit: { fontSize: 12.5, color: gray[500], backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, textAlign: 'center' },
-  saveBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: bf.ground },
-  status: { flex: 1, fontSize: 14, color: gray[500], backgroundColor: 'rgba(255,255,255,0.8)', borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
-  statusErr: { color: '#a4381f', backgroundColor: 'rgba(164,56,31,0.08)', borderColor: 'rgba(164,56,31,0.16)' },
-  statusOk: { color: '#086048', backgroundColor: 'rgba(8,96,72,0.08)', borderColor: 'rgba(8,96,72,0.16)' },
-  saveBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: accent, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 10,
-    shadowColor: accent, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 4,
-  },
-  saveText: { fontSize: 16, fontWeight: '600', color: '#fff' },
+  emptyAddr: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 24, alignItems: 'center', gap: 4 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: bf.ink, marginTop: 4 },
+  emptySub: { fontSize: 13, color: bf.muted, marginBottom: 8 },
+  addFirst: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: ink, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
+  addFirstText: { fontSize: 14, fontWeight: '700', color: cream },
+  addMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: accent, borderRadius: 20, paddingVertical: 14 },
+  addMoreText: { fontSize: 14, fontWeight: '700', color: accentDeep },
+  addMoreCount: { fontSize: 12, fontWeight: '700', color: bf.muted2 },
+  limit: { fontSize: 12.5, color: bf.muted, backgroundColor: bf.raised, borderWidth: 1, borderColor: bf.line, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, textAlign: 'center' },
+  settings: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, overflow: 'hidden' },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 13 },
+  setLine: { borderTopWidth: 1, borderTopColor: bf.line },
+  setIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
+  setText: { flex: 1, fontSize: 15.5, fontWeight: '700', color: bf.ink },
+  saveBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: bf.ground, borderTopWidth: 1, borderTopColor: bf.line },
+  status: { flex: 1, fontSize: 13.5, color: bf.muted, paddingHorizontal: 4 },
+  statusErr: { color: bf.danger, fontWeight: '600' },
+  statusOk: { color: bf.good, fontWeight: '700' },
+  saveBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: ink, borderRadius: 999, paddingHorizontal: 20, height: 46 },
+  saveText: { fontSize: 15.5, fontWeight: '700', color: cream },
 });
