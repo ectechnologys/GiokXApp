@@ -126,13 +126,23 @@ export function PriceList() {
           </View>
           <Text style={styles.addLead}>{t('Add any of these when you book.')}</Text>
           {oneSpecial && addons.some(a => a.is_member_special === true && (a.member_price ?? 0) <= 0) && (
-            <View style={styles.perk}>
-              <View style={styles.perkIcon}><Crown size={17} color={cream} strokeWidth={2.3} /></View>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={styles.perkTitle}>{isMember ? t('Your member perk: 1 free add-on per booking') : t('Member perk: 1 free add-on per booking')}</Text>
-                <Text style={styles.perkText}>{t('Choose any ONE add-on marked "Free pick". Other add-ons in the same booking are charged at the normal price.')}</Text>
+            isMember ? (
+              <View style={[styles.perk, styles.perkOn]}>
+                <View style={[styles.perkIcon, { backgroundColor: gold }]}><Crown size={17} color={ink} strokeWidth={2.4} /></View>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text style={[styles.perkTitle, { color: cream }]}>{t('You get 1 FREE add-on every booking')}</Text>
+                  <Text style={[styles.perkText, { color: 'rgba(245,242,234,0.75)' }]}>{t('Pick any ONE marked "Your free pick" and it costs RM 0. Any other add-ons are charged at the normal price.')}</Text>
+                </View>
               </View>
-            </View>
+            ) : (
+              <View style={styles.perk}>
+                <View style={styles.perkIcon}><Crown size={17} color={cream} strokeWidth={2.3} /></View>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text style={styles.perkTitle}>{t('Members get 1 free add-on per booking')}</Text>
+                  <Text style={styles.perkText}>{t('Members choose any ONE add-on marked "Member free pick". Join membership to unlock it.')}</Text>
+                </View>
+              </View>
+            )
           )}
           <View style={styles.addList}>
             {addons.map((a, i) => <AddonRowView key={a.id} a={a} first={i === 0} name={name(a)} info={lines(desc(a)).join(' · ')} oneSpecial={oneSpecial} isMember={isMember} />)}
@@ -211,7 +221,7 @@ function AddonRowView({ a, first, name, info, oneSpecial, isMember }: { a: Price
   const pick = oneSpecial && special && mp <= 0;
   const mine = isMember && special && mp < a.price && !pick;
   const memberLabel = !special ? null
-    : pick ? t('Free pick')
+    : pick ? (isMember ? t('Your free pick') : t('Member free pick'))
       : mp <= 0 ? t('Free for members')
         : `${t('Members')} ${money(mp)}`;
   return (
@@ -221,15 +231,24 @@ function AddonRowView({ a, first, name, info, oneSpecial, isMember }: { a: Price
         <Text style={styles.addName}>{name}</Text>
         {info ? <Text style={styles.addInfo}>{info}</Text> : null}
         {memberLabel && (
-          <View style={styles.addMember}>
-            <Crown size={11} color={accentDeep} strokeWidth={2.4} />
-            <Text style={styles.addMemberText}>{memberLabel}</Text>
+          <View style={[styles.addMember, pick && isMember && { backgroundColor: accentDeep }]}>
+            <Crown size={11} color={pick && isMember ? cream : accentDeep} strokeWidth={2.4} />
+            <Text style={[styles.addMemberText, pick && isMember && { color: cream }]}>{memberLabel}</Text>
           </View>
         )}
       </View>
       <View style={{ alignItems: 'flex-end', marginTop: 6 }}>
-        <Text style={[styles.addPrice, { marginTop: 0 }, mine && { color: accentDeep }]}>{mine ? (mp <= 0 ? t('Free') : `+${money(mp)}`) : `+${money(a.price)}`}</Text>
-        {mine && <Text style={styles.addWas}>{`+${money(a.price)}`}</Text>}
+        {pick && isMember ? (
+          <>
+            <Text style={[styles.addPrice, { marginTop: 0, color: accentDeep }]}>{t('RM 0')}</Text>
+            <Text style={styles.addOr}>{t('or +{amt}', { amt: money(a.price) })}</Text>
+          </>
+        ) : (
+          <>
+            <Text style={[styles.addPrice, { marginTop: 0 }, mine && { color: accentDeep }]}>{mine ? (mp <= 0 ? t('Free') : `+${money(mp)}`) : `+${money(a.price)}`}</Text>
+            {mine && <Text style={styles.addWas}>{`+${money(a.price)}`}</Text>}
+          </>
+        )}
       </View>
     </View>
   );
@@ -292,6 +311,8 @@ const styles = StyleSheet.create({
   addMember: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2, backgroundColor: 'rgba(195,164,111,0.14)', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999 },
   addMemberText: { fontSize: 11.5, fontWeight: '700', color: accentDeep },
   perk: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: 'rgba(195,164,111,0.14)', borderWidth: 1, borderColor: 'rgba(195,164,111,0.35)' },
+  perkOn: { backgroundColor: ink, borderColor: ink },
+  addOr: { fontSize: 11.5, color: bf.muted2, fontVariant: ['tabular-nums'] },
   perkIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: accentDeep, alignItems: 'center', justifyContent: 'center' },
   perkTitle: { fontSize: 14.5, fontWeight: '800', color: bf.ink },
   perkText: { fontSize: 12.5, color: bf.muted, lineHeight: 17 },
