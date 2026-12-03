@@ -6,8 +6,9 @@ import { router } from 'expo-router';
 import { ArrowUpDown, CalendarDays, ChevronRight, Plus, Star } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@/components/AppHeader';
+import { MembershipExpiryBar } from '@/components/MembershipExpiryBar';
 import { BookingRow } from '@/components/BookingRow';
 import { CancelSheet } from '@/components/booking/CancelSheet';
 import { Notice } from '@/components/ui';
@@ -27,6 +28,7 @@ const gold = '#e9cf9c';
 
 export default function Appointments() {
   const { t } = useT();
+  const insets = useSafeAreaInsets();
   const { session } = useSession();
   const token = session!.token;
   const q = useBookings();
@@ -77,7 +79,8 @@ export default function Appointments() {
 
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
-      <AppHeader />
+      {/* No top bar here (logo, language, avatar): only the membership reminder when it's due. */}
+      <View style={{ paddingTop: insets.top, backgroundColor: bf.ground }}><MembershipExpiryBar /></View>
       <ScrollView ref={scroll} contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); reviews.refetch(); }} colors={[accent]} />}>
         <View ref={content} collapsable={false} style={{ gap: 20 }}>
