@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { fmtDuration, getAllAddons, getBookingConfig, getServices, memberOn, slotMinutes, type PriceAddon, type ServiceRow } from '@/lib/booking';
-import { money, todayIso } from '@/lib/format';
+import { todayIso } from '@/lib/format';
 import { useProfile } from '@/lib/queries';
 import { useT } from '@/lib/i18n';
 import { accent, accentDeep, bf } from '@/lib/theme';
@@ -21,6 +21,12 @@ const gold = '#e9cf9c';
 
 type Svc = ServiceRow & { name_zh?: string | null; description_zh?: string | null };
 type Row = { s: Svc; from: number | null; member: number | null; mins: number; pax: number };
+
+// Whole ringgit without ".00" (RM 90); cents only when there are some (RM 90.50).
+const money = (n: number) => {
+  const v = Math.round(Number(n || 0) * 100) / 100;
+  return `RM ${v.toLocaleString('en-MY', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
+};
 
 const lines = (text: string | null | undefined) => String(text ?? '').split(/\n+/).map(l => l.trim()).filter(Boolean);
 
