@@ -9,8 +9,9 @@ import { ArrowRight, Check, Clock, Crown, Plus, Sparkles, Users } from 'lucide-r
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { fmtDuration, getAllAddons, getBookingConfig, getServices, slotMinutes, type PriceAddon, type ServiceRow } from '@/lib/booking';
-import { money } from '@/lib/format';
+import { fmtDuration, getAllAddons, getBookingConfig, getServices, memberOn, slotMinutes, type PriceAddon, type ServiceRow } from '@/lib/booking';
+import { money, todayIso } from '@/lib/format';
+import { useProfile } from '@/lib/queries';
 import { useT } from '@/lib/i18n';
 import { accent, accentDeep, bf } from '@/lib/theme';
 
@@ -29,6 +30,9 @@ export function PriceList() {
   const addQ = useQuery({ queryKey: ['price-addons'], queryFn: getAllAddons, staleTime: 5 * 60_000 });
   const cfgQ = useQuery({ queryKey: ['booking-config'], queryFn: getBookingConfig, staleTime: 60_000 });
   const [crew, setCrew] = useState<number | null>(null);
+  // A member today (membership on and today inside its dates, as booking
+  // decides it) sees member prices first and the usual price below.
+  const isMember = memberOn(useProfile().data?.customer, todayIso());
 
   if (svcQ.isLoading) return <View style={{ paddingVertical: 40 }}><ActivityIndicator color={bf.muted} /></View>;
 
@@ -94,7 +98,7 @@ export function PriceList() {
             <Text style={styles.groupTitle}>{crewLabel(g.pax)}</Text>
             <Text style={styles.groupCount}>{t('{n} options', { n: g.rows.length })}</Text>
           </View>
-          {g.rows.map(r => <ServiceCard key={r.s.id} r={r} name={name(r.s)} info={lines(desc(r.s))} crew={crewLabel(r.pax)} />)}
+          {g.rows.map(r => <ServiceCard key={r.s.id} r={r} name={name(r.s)} info={lines(desc(r.s))} crew={crewLabel(r.pax)} isMember={isMember} />)}
         </View>
       ))}
 
@@ -107,7 +111,7 @@ export function PriceList() {
           </View>
           <Text style={styles.addLead}>{t('Add any of these when you book.')}</Text>
           <View style={styles.addList}>
-            {addons.map((a, i) => <AddonRowView key={a.id} a={a} first={i === 0} name={name(a)} info={lines(desc(a)).join(' · ')} oneSpecial={oneSpecial} />)}
+            {addons.map((a, i) => <AddonRowView key={a.id} a={a} first={i === 0} name={name(a)} info={lines(desc(a)).join(' · ')} oneSpecial={oneSpecial} isMember={isMember} />)}
           </View>
         </View>
       )}
@@ -117,13 +121,16 @@ export function PriceList() {
   );
 }
 
-function ServiceCard({ r, name, info, crew }: { r: Row; name: string; info: string[]; crew: string }) {
+function ServiceCard({ r, name, info, crew, isMember }: { r: Row; name: string; info: string[]; crew: string; isMember: boolean }) {
   const { t } = useT();
   const save = r.member != null && r.from != null ? r.from - r.member : 0;
+  // Members: their price on top, the usual one in the pill below.
+  const mine = isMember && r.member != null;
+  const top = mine ? r.member : r.from;
   return (
     <Pressable onPress={() => router.push({ pathname: '/book', params: { service: r.s.id } })}
       style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.99 }], backgroundColor: '#fdfcf8' }]}
-      accessibilityRole="button" accessibilityLabel={`${name}, ${r.from != null ? money(r.from) : ''}. ${t('Book')}`}>
+      accessibilityRole="button" accessibilityLabel={`${name}, ${top != null ? money(top) : ''}. ${t('Book')}`}>
       <View style={styles.cardTop}>
         <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
           <Text style={styles.cardTitle}>{name}</Text>
@@ -133,8 +140,8 @@ function ServiceCard({ r, name, info, crew }: { r: Row; name: string; info: stri
           </View>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={styles.price}>{r.from != null ? money(r.from) : '—'}</Text>
-          <Text style={styles.was}>{t('per visit')}</Text>
+          <Text style={styles.price}>{top != null ? money(top) : '—'}</Text>
+          <Text style={[styles.was, mine && { color: accentDeep, fontWeight: '700' }]}>{mine ? t('your member price') : t('per visit')}</Text>
         </View>
       </View>
 
@@ -150,7 +157,13 @@ function ServiceCard({ r, name, info, crew }: { r: Row; name: string; info: stri
       )}
 
       <View style={styles.cardFoot}>
-        {r.member != null ? (
+        {mine ? (
+          <View style={styles.usualPill}>
+            <Text style={styles.usualLabel}>{t('Non-member')}</Text>
+            <Text style={styles.usualPrice}>{money(r.from!)}</Text>
+            <Text style={styles.memberSave}>{t('you save {amt}', { amt: money(save) })}</Text>
+          </View>
+        ) : r.member != null ? (
           <View style={styles.memberPill}>
             <Crown size={13} color={accentDeep} strokeWidth={2.3} />
             <Text style={styles.memberText}>{`${t('Members')} ${money(r.member)}`}</Text>
@@ -166,9 +179,11 @@ function ServiceCard({ r, name, info, crew }: { r: Row; name: string; info: stri
   );
 }
 
-function AddonRowView({ a, first, name, info, oneSpecial }: { a: PriceAddon; first: boolean; name: string; info: string; oneSpecial: boolean }) {
+function AddonRowView({ a, first, name, info, oneSpecial, isMember }: { a: PriceAddon; first: boolean; name: string; info: string; oneSpecial: boolean; isMember: boolean }) {
   const { t } = useT();
   const special = a.is_member_special === true;
+  const mp = a.member_price ?? 0;
+  const mine = isMember && special && mp < a.price;
   const memberLabel = !special ? null
     : (a.member_price ?? 0) <= 0
       ? (oneSpecial ? t('Free for members (1 per booking)') : t('Free for members'))
@@ -186,7 +201,10 @@ function AddonRowView({ a, first, name, info, oneSpecial }: { a: PriceAddon; fir
           </View>
         )}
       </View>
-      <Text style={styles.addPrice}>{`+${money(a.price)}`}</Text>
+      <View style={{ alignItems: 'flex-end', marginTop: 6 }}>
+        <Text style={[styles.addPrice, { marginTop: 0 }, mine && { color: accentDeep }]}>{mine ? (mp <= 0 ? t('Free') : `+${money(mp)}`) : `+${money(a.price)}`}</Text>
+        {mine && <Text style={styles.addWas}>{`+${money(a.price)}`}</Text>}
+      </View>
     </View>
   );
 }
@@ -229,6 +247,10 @@ const styles = StyleSheet.create({
   memberPill: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, backgroundColor: 'rgba(195,164,111,0.14)', borderWidth: 1, borderColor: 'rgba(195,164,111,0.35)', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 },
   memberText: { fontSize: 12.5, fontWeight: '800', color: accentDeep, fontVariant: ['tabular-nums'] },
   memberSave: { fontSize: 11.5, fontWeight: '600', color: accentDeep, opacity: 0.75 },
+  usualPill: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, backgroundColor: bf.ground, borderWidth: 1, borderColor: bf.line, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  usualLabel: { fontSize: 12, fontWeight: '600', color: bf.muted },
+  usualPrice: { fontSize: 12.5, fontWeight: '700', color: bf.muted, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] },
+  addWas: { fontSize: 12, color: bf.muted2, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] },
   bookBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: ink, paddingHorizontal: 14, height: 36, borderRadius: 18 },
   bookText: { color: cream, fontSize: 14, fontWeight: '700' },
 
