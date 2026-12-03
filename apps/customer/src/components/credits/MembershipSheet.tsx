@@ -1,23 +1,21 @@
-// Sign up for / Extend membership bottom sheet — the web MembershipModal: dark
-// header with a gold crown tile, member benefits, fee + the membership window
-// after paying, saved-card choice and a dark "Pay RM x" button. Paying goes
+// Sign up for / Extend membership, full screen: a dark membership card with the
+// fee and the window after paying, member benefits, saved-card choice and a
+// dark "Pay RM x" bar pinned to the bottom. Paying goes
 // through the same saved card / HitPay path as Reload (usePayment).
-import { LinearGradient } from 'expo-linear-gradient';
 import { Check, Crown, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
 import { usePayment } from '@/components/booking/Extras';
+import { HeroBackground } from '@/components/HeroBackground';
 import type { ReloadResult } from '@/components/credits/ReloadSheet';
 import { PayMethodChoice } from '@/components/cards/SavedCardPay';
 import { startMembership, type MembershipConfig } from '@/lib/extras';
 import { fmtShortDate, useT } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import { useSession } from '@/lib/session';
-import { accent, twGray as gray } from '@/lib/theme';
-// Pop-up: plain Tailwind colours, like the web's modals (portaled outside .book-flow).
+import { accentDeep, bf } from '@/lib/theme';
 
 const fmtRm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -77,123 +75,111 @@ export function MembershipSheet({ mode, cfg, currentStart, currentExpires, onClo
   };
 
   return (
-    <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.head}>
-            <LinearGradient colors={['#0b1220', '#131b2c', '#0b1220']} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-            <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-              <Defs>
-                <RadialGradient id="m1" cx="50%" cy="50%" r="50%">
-                  <Stop offset="0" stopColor={accent} stopOpacity={0.22} />
-                  <Stop offset="0.5" stopColor={accent} stopOpacity={0.15} />
-                  <Stop offset="1" stopColor={accent} stopOpacity={0} />
-                </RadialGradient>
-              </Defs>
-              <Circle cx="85%" cy="10%" r={190} fill="url(#m1)" />
-            </Svg>
-            <View style={styles.headRow}>
-              <View style={styles.headLeft}>
-                <View style={styles.crown}><Crown size={16} color="#f5d27e" strokeWidth={2.5} /></View>
-                <View style={{ flexShrink: 1 }}>
-                  <Text style={styles.title}>{mode === 'extend' ? t('Extend membership') : t('Sign up for membership')}</Text>
-                  <Text style={styles.subline}>
-                    {lifetime ? t('Lifetime membership — no expiry') : t('Adds {n} days of membership', { n: validDays })}
-                  </Text>
-                </View>
-              </View>
-              <Pressable onPress={onClose} hitSlop={10} style={{ padding: 6 }} accessibilityLabel={t('Close')}>
-                <X size={16} color="rgba(255,255,255,0.4)" strokeWidth={2.5} />
-              </Pressable>
+    <Modal visible animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+      <View style={[styles.page, { paddingTop: insets.top }]}>
+        <View style={styles.top}>
+          <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityLabel={t('Close')}>
+            <X size={20} color={bf.ink} strokeWidth={2.4} />
+          </Pressable>
+        </View>
+
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
+          <Text style={styles.pageTitle} accessibilityRole="header">{mode === 'extend' ? t('Extend membership') : t('Sign up for membership')}</Text>
+
+          {/* Membership card: fee and the window after paying */}
+          <View style={styles.hero}>
+            <HeroBackground />
+            <View style={styles.heroRow}>
+              <View style={styles.crown}><Crown size={18} color={gold} strokeWidth={2.4} /></View>
+              <Text style={styles.kicker}>{t('Membership').toUpperCase()}</Text>
+            </View>
+            <Text style={styles.fee}>{fmtRm(fee)}</Text>
+            <Text style={styles.heroSub}>
+              {lifetime ? t('Lifetime membership — no expiry') : t('Adds {n} days of membership', { n: validDays })}
+            </Text>
+            <View style={styles.valid}>
+              <Text style={styles.validKey}>{t('Valid').toUpperCase()}</Text>
+              <Text style={styles.validVal}>{`${fmtShortDate(fromIso)} → ${preview ? fmtShortDate(preview) : t('Lifetime')}`}</Text>
             </View>
           </View>
 
-          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={[styles.body, { paddingBottom: 20 + insets.bottom }]}>
-            {pay.waiting ? (
-              <View style={{ alignItems: 'center', gap: 10, paddingVertical: 20 }}>
-                <ActivityIndicator color={gray[600]} />
-                <Text style={{ color: gray[600], fontSize: 14.5 }}>{t('Confirming your membership…')}</Text>
-                <Pressable onPress={pay.cancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
-              </View>
-            ) : (
-              <>
-                {!!cfg.benefits?.length && (
-                  <View style={{ marginBottom: 16 }}>
-                    <Text style={styles.kicker}>{t('Member benefits').toUpperCase()}</Text>
-                    <View style={{ gap: 6 }}>
-                      {cfg.benefits.map((b, i) => (
-                        <View key={i} style={styles.benefit}>
-                          <Check size={16} color="#10b981" strokeWidth={2.75} style={{ marginTop: 2 }} />
-                          <Text style={styles.benefitText}>{b}</Text>
-                        </View>
-                      ))}
-                    </View>
+          {pay.waiting ? (
+            <View style={styles.wait}>
+              <ActivityIndicator color={accentDeep} />
+              <Text style={styles.waitText}>{t('Confirming your membership…')}</Text>
+              <Pressable onPress={pay.cancel} hitSlop={8}><Text style={styles.waitCancel}>{t('I cancelled the payment')}</Text></Pressable>
+            </View>
+          ) : (
+            <>
+              {!!cfg.benefits?.length && (
+                <>
+                  <Text style={styles.section}>{t('Member benefits').toUpperCase()}</Text>
+                  <View style={styles.card}>
+                    {cfg.benefits.map((b, i) => (
+                      <View key={i} style={styles.benefit}>
+                        <View style={styles.tick}><Check size={12} color={accentDeep} strokeWidth={3} /></View>
+                        <Text style={styles.benefitText}>{b}</Text>
+                      </View>
+                    ))}
                   </View>
-                )}
+                </>
+              )}
 
-                <View style={styles.sum}>
-                  <View style={styles.sumRow}>
-                    <Text style={styles.sumKey}>{t('Membership fee')}</Text>
-                    <Text style={styles.fee}>{fmtRm(fee)}</Text>
-                  </View>
-                  <View style={[styles.sumRow, styles.sumLine]}>
-                    <Text style={styles.sumKey}>{t('Valid')}</Text>
-                    <Text style={styles.sumVal}>{`${fmtShortDate(fromIso)} → ${preview ? fmtShortDate(preview) : t('Lifetime')}`}</Text>
-                  </View>
-                </View>
+              {pay.card && fee > 0 && (
+                <View style={{ marginTop: 16 }}><PayMethodChoice card={pay.card} useCard={pay.useCard} onChange={pay.setUseCard} /></View>
+              )}
+              {pay.dialog}
 
-                {!!err && <Text style={styles.err}>{t(err)}</Text>}
+              {!!err && <Text style={styles.err}>{t(err)}</Text>}
+            </>
+          )}
+        </ScrollView>
 
-                {pay.card && fee > 0 && (
-                  <View style={{ marginTop: 16 }}><PayMethodChoice card={pay.card} useCard={pay.useCard} onChange={pay.setUseCard} /></View>
-                )}
-                {pay.dialog}
-
-                <Pressable onPress={go} disabled={busy || fee <= 0} style={({ pressed }) => [{ marginTop: 16, opacity: busy || fee <= 0 ? 0.6 : pressed ? 0.9 : 1 }]}>
-                  <LinearGradient colors={['#0b1220', '#131b2c']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.pay}>
-                    {busy && !pay.dialog
-                      ? <><ActivityIndicator size="small" color="#fff" /><Text style={styles.payText}>{pay.useCard ? t('Charging…') : t('Redirecting…')}</Text></>
-                      : <Text style={styles.payText}>{t('Pay')} {fmtRm(fee)}</Text>}
-                  </LinearGradient>
-                </Pressable>
-                {!pay.useCard && <Text style={styles.note}>{t("You'll be redirected to our secure payment page.")}</Text>}
-              </>
-            )}
-          </ScrollView>
-        </View>
+        {!pay.waiting && (
+          <View style={[styles.bar, { paddingBottom: 12 + insets.bottom }]}>
+            <Pressable onPress={go} disabled={busy || fee <= 0} style={({ pressed }) => [styles.pay, { opacity: busy || fee <= 0 ? 0.5 : pressed ? 0.88 : 1 }]}>
+              {busy && !pay.dialog
+                ? <><ActivityIndicator size="small" color={gold} /><Text style={styles.payText}>{pay.useCard ? t('Charging…') : t('Redirecting…')}</Text></>
+                : <><Crown size={17} color={gold} strokeWidth={2.4} /><Text style={styles.payText}>{t('Pay')} {fmtRm(fee)}</Text></>}
+            </Pressable>
+            {!pay.useCard && <Text style={styles.note}>{t("You'll be redirected to our secure payment page.")}</Text>}
+          </View>
+        )}
       </View>
     </Modal>
   );
 }
 
+const ink = '#29292f';
+const cream = '#f5f2ea';
+const gold = '#e9cf9c';
+
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', maxHeight: '86%',
-    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 50, shadowOffset: { width: 0, height: 25 }, elevation: 24,
-  },
-  head: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 20, overflow: 'hidden' },
-  headRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  headLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
-  crown: {
-    width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(245,192,90,0.14)', borderWidth: 1, borderColor: 'rgba(245,192,90,0.3)',
-  },
-  title: { fontSize: 18, lineHeight: 22, fontWeight: '700', letterSpacing: -0.4, color: '#fff' },
-  subline: { fontSize: 12.5, lineHeight: 18, marginTop: 2, color: 'rgba(255,255,255,0.55)' },
-  body: { padding: 20 },
-  kicker: { fontSize: 12.5, fontWeight: '700', letterSpacing: 0.8, color: gray[400], marginBottom: 8 },
-  benefit: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  benefitText: { flex: 1, fontSize: 16, lineHeight: 22, color: gray[700] },
-  sum: { borderRadius: 16, borderWidth: 1, borderColor: gray[100], backgroundColor: gray[50], paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
-  sumRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  sumLine: { paddingTop: 10, borderTopWidth: 1, borderTopColor: gray[200] },
-  sumKey: { fontSize: 16, color: gray[500] },
-  fee: { fontSize: 16, fontWeight: '900', color: gray[900], fontVariant: ['tabular-nums'] },
-  sumVal: { fontSize: 16, fontWeight: '600', color: gray[800], flexShrink: 1, textAlign: 'right' },
-  err: { marginTop: 12, fontSize: 14, color: '#dc2626', backgroundColor: '#fef2f2', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  pay: { borderRadius: 12, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  payText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  note: { fontSize: 12.5, color: gray[400], textAlign: 'center', marginTop: 10 },
+  page: { flex: 1, backgroundColor: bf.ground },
+  top: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
+  close: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, alignItems: 'center', justifyContent: 'center' },
+  body: { padding: 16, paddingTop: 4, paddingBottom: 24 },
+  pageTitle: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5, marginLeft: 4, marginBottom: 14 },
+  hero: { backgroundColor: ink, borderRadius: 22, padding: 18, overflow: 'hidden', boxShadow: '0 18px 36px -20px rgba(20,18,14,0.7)' },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  crown: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(233,207,156,0.12)', borderWidth: 1, borderColor: 'rgba(233,207,156,0.35)' },
+  kicker: { fontSize: 12, fontWeight: '800', letterSpacing: 2.2, color: gold },
+  fee: { fontSize: 38, lineHeight: 44, fontWeight: '900', letterSpacing: -1, color: cream, marginTop: 12, fontVariant: ['tabular-nums'] },
+  heroSub: { fontSize: 13.5, color: 'rgba(245,242,234,0.65)', marginTop: 2 },
+  valid: { marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: 'rgba(233,207,156,0.1)', borderWidth: 1, borderColor: 'rgba(233,207,156,0.3)' },
+  validKey: { fontSize: 11.5, fontWeight: '800', letterSpacing: 1.6, color: gold },
+  validVal: { fontSize: 14.5, fontWeight: '700', color: cream, flexShrink: 1, textAlign: 'right' },
+  section: { fontSize: 12.5, fontWeight: '800', letterSpacing: 1.8, color: bf.muted, marginLeft: 4, marginTop: 22, marginBottom: 10 },
+  card: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 16, gap: 10 },
+  benefit: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  tick: { width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(195,164,111,0.18)', alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  benefitText: { flex: 1, fontSize: 15, lineHeight: 21, color: bf.ink2 },
+  err: { marginTop: 14, fontSize: 14, color: '#a4381f', backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
+  wait: { marginTop: 18, alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 24 },
+  waitText: { color: bf.ink2, fontSize: 15 },
+  waitCancel: { color: '#a4381f', fontWeight: '700', fontSize: 14.5 },
+  bar: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: bf.ground, borderTopWidth: 1, borderTopColor: bf.line },
+  pay: { height: 54, borderRadius: 16, backgroundColor: ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 12px 24px -12px rgba(20,18,14,0.6)' },
+  payText: { fontSize: 16.5, fontWeight: '800', color: cream, letterSpacing: 0.2 },
+  note: { fontSize: 12, color: bf.muted, textAlign: 'center', marginTop: 8 },
 });
