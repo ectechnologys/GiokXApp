@@ -8,12 +8,12 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CoverageMap } from '@/components/CoverageMap';
+import { CoverageChecker } from '@/components/CoverageCheck';
 import { PriceList } from '@/components/PriceList';
 import { tenant } from '@/config/tenant';
 import { money } from '@/lib/format';
 import { fmtShortDate, useT } from '@/lib/i18n';
-import { useDisplaySettings, zoneColor } from '@/lib/settings';
+import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews, useSiteSections, type PolicyItem } from '@/lib/siteInfo';
 import { accentDeep, bf } from '@/lib/theme';
 
@@ -54,31 +54,12 @@ const Empty = ({ text }: { text: string }) => <Text style={styles.empty}>{text}<
 // ─── Prices (web pricing section: from the services and their slot prices) ──
 const Prices = () => <PriceList />;
 
-// ─── Coverage (web CoverageMap: the zones on a Google map) ──────────────────
+// ─── Coverage (the sign-in sheet's area check: address, map, answer) ──────
 function Coverage({ onTouching }: { onTouching: (on: boolean) => void }) {
   const { t } = useT();
   const s = useDisplaySettings();
-  const zones = s.data?.coverage?.zones ?? [];
-  const active = zones.filter(z => z.stage === 'active');
   if (s.isLoading) return <Loading />;
-  if (!zones.length) return <Empty text={t('Ask us whether we cover your area.')} />;
-  return (
-    <>
-      <CoverageMap zones={zones} height={300} onTouching={onTouching} />
-      <Text style={styles.secTitle}>{`${t('Areas we serve')} · ${active.length}`}</Text>
-      {/* Web legend: each zone's colour, coming-soon ones faded and tagged. */}
-      <View style={styles.chips}>
-        {zones.map((z, i) => (
-          <View key={z.id} style={styles.chip}>
-            <View style={[styles.dot, { backgroundColor: zoneColor(z, i), opacity: z.stage === 'active' ? 1 : 0.45 }]} />
-            <Text style={styles.chipText}>{z.name.trim()}</Text>
-            {z.stage === 'coming_soon' && <Text style={styles.soonTag}>{t('Coming soon')}</Text>}
-          </View>
-        ))}
-      </View>
-      <Text style={styles.note}>{t('When you book, we check your address against these areas.')}</Text>
-    </>
-  );
+  return <CoverageChecker onBook={() => router.push('/book')} bookLabel={t('Book now →')} onTouching={onTouching} />;
 }
 
 // ─── Policy (the website's policy section, plus the cancellation fee rule) ──

@@ -32,9 +32,10 @@ function fill(text: string, vars: Record<string, string>) {
   });
 }
 
-export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onClose: () => void; onSignIn: () => void }) {
+/** The area checker itself: address box, map, answer and area chips. Used in
+ * the sign-in sheet and on the Coverage page. */
+export function CoverageChecker({ onBook, bookLabel, onTouching }: { onBook: () => void; bookLabel?: string; onTouching?: (on: boolean) => void }) {
   const { t } = useT();
-  const insets = useSafeAreaInsets();
   const cov = useDisplaySettings().data?.coverage ?? null;
   const zones = cov?.zones ?? [];
   const [q, setQ] = useState('');
@@ -42,8 +43,6 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [spot, setSpot] = useState<(LatLng & { label: string }) | null>(null);
-  /** A finger is on the map: the panel holds still so the map can pan. */
-  const [hold, setHold] = useState(false);
   const session = useRef(newSessionToken());
   const typed = useRef(false);
 
@@ -93,9 +92,100 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
   const verdict: CoverageVerdict | null = spot ? judgeCoverage(cov, spot) : null;
   const tone = verdict?.kind === 'covered' ? 'good' : verdict?.kind === 'coming_soon' ? 'soon' : 'out';
   const zoneName = verdict && verdict.kind !== 'outside' ? verdict.zoneName.trim() : null;
-  const services = useQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000, enabled: open });
+  const services = useQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000 });
   const svcName = new Map((services.data ?? []).map(x => [x.id, x.name]));
 
+  return (
+    <>
+      <View style={styles.search}>
+        <Search size={19} color={bf.muted} />
+        <TextInput value={q} onChangeText={v => { typed.current = true; setQ(v); if (v.trim().length < 3) setList([]); }}
+          placeholder={t('Type your address or postcode')} placeholderTextColor={bf.muted2}
+          style={styles.input} autoCorrect={false} returnKeyType="search" />
+        {busy && <ActivityIndicator size="small" color={bf.muted} />}
+      </View>
+      {list.length > 0 && (
+        <View style={styles.sugs}>
+          {list.slice(0, 5).map((s, i) => (
+            <Pressable key={s.placeId} onPress={() => pick(s)} style={({ pressed }) => [styles.sug, i > 0 && styles.line, pressed && { backgroundColor: bf.hover }]}>
+              <MapPin size={16} color={bf.muted} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.sugMain} numberOfLines={1}>{s.main}</Text>
+                {!!s.secondary && <Text style={styles.sugSub} numberOfLines={1}>{s.secondary}</Text>}
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <View style={styles.links}>
+        <Pressable onPress={here} disabled={busy} style={styles.here} hitSlop={6}>
+          <Crosshair size={16} color={accentDeep} strokeWidth={2.2} />
+          <Text style={styles.hereText}>{t('Use my current location')}</Text>
+        </Pressable>
+        {(!!q || !!spot) && (
+          <Pressable onPress={clear} style={styles.here} hitSlop={6} accessibilityLabel={t('Clear address')}>
+            <X size={16} color={bf.muted} strokeWidth={2.4} />
+            <Text style={[styles.hereText, { color: bf.muted }]}>{t('Clear address')}</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {zones.length > 0 && (
+        <>
+          <CoverageMap zones={zones} height={280} highlight={zoneName}
+            pin={spot ? { lat: spot.lat, lng: spot.lng, tone } : null}
+            onTouching={onTouching}
+            onPick={p => { setList([]); setErr(null); typed.current = false; setQ(t('Spot on the map')); setSpot({ ...p, label: '' }); }} />
+          <Text style={styles.tip}>{t('Tip: tap anywhere on the map to check that spot.')}</Text>
+        </>
+      )}
+
+      {!!err && <Text style={styles.err}>{err}</Text>}
+
+      {verdict && (() => {
+        // Web PublicCoverageMap's answer, word for word: the address and
+        // zone in bold, and the zone's services when it offers only some.
+        const tint = TINT[verdict.kind];
+        const address = spot?.label || t('This address');
+        const names = verdict.kind === 'covered'
+          ? (verdict.zone.service_ids ?? []).map(id => svcName.get(id)).filter(Boolean) : [];
+        return (
+          <View accessibilityLiveRegion="polite" style={[styles.verdict, { backgroundColor: tint.bg, borderColor: tint.line }]}>
+            <Text style={[styles.vIcon, { color: tint.ink }]}>{verdict.kind === 'covered' ? '✓' : verdict.kind === 'coming_soon' ? '🔜' : '✕'}</Text>
+            <Text style={[styles.vText, { color: tint.ink }]}>
+              {verdict.kind === 'covered' && <>
+                {fill(t('Great news — {address} is inside our {zone} coverage area.'), { address, zone: verdict.zoneName.trim() })}
+                {names.length > 0 && <>{' '}{fill(t('Services available here: {services}.'), { services: names.join(', ') })}</>}
+                {' '}<Text style={styles.vLink} onPress={onBook}>{bookLabel ?? t('Book now →')}</Text>
+              </>}
+              {verdict.kind === 'coming_soon' && fill(t('{address} falls in {zone} — we\'re coming to this area soon. Check back shortly!'), { address, zone: verdict.zoneName.trim() })}
+              {verdict.kind === 'outside' && fill(t('{address} looks outside our current coverage. We\'re expanding — check back soon.'), { address })}
+            </Text>
+          </View>
+        );
+      })()}
+
+      {zones.length > 0 && (
+        <View style={styles.chips}>
+          {zones.map((z, i) => (
+            <View key={z.id} style={[styles.chip, zoneName === z.name.trim() && { borderColor: zoneColor(z, i), borderWidth: 1.5 }]}>
+              <View style={[styles.dot, { backgroundColor: zoneColor(z, i), opacity: z.stage === 'active' ? 1 : 0.45 }]} />
+              <Text style={styles.chipText}>{z.name.trim()}</Text>
+              {z.stage === 'coming_soon' && <Text style={styles.soonTag}>{t('Coming soon')}</Text>}
+            </View>
+          ))}
+        </View>
+      )}
+      {!zones.length && <Text style={styles.sub}>{t('Ask us whether we cover your area.')}</Text>}
+    </>
+  );
+}
+
+export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onClose: () => void; onSignIn: () => void }) {
+  const { t } = useT();
+  const insets = useSafeAreaInsets();
+  /** A finger is on the map: the panel holds still so the map can pan. */
+  const [hold, setHold] = useState(false);
   return (
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -109,86 +199,7 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
             </Pressable>
           </View>
           <ScrollView scrollEnabled={!hold} contentContainerStyle={[styles.body, { paddingBottom: 16 }]} keyboardShouldPersistTaps="handled">
-            <View style={styles.search}>
-              <Search size={19} color={bf.muted} />
-              <TextInput value={q} onChangeText={v => { typed.current = true; setQ(v); if (v.trim().length < 3) setList([]); }}
-                placeholder={t('Type your address or postcode')} placeholderTextColor={bf.muted2}
-                style={styles.input} autoCorrect={false} returnKeyType="search" />
-              {busy && <ActivityIndicator size="small" color={bf.muted} />}
-            </View>
-            {list.length > 0 && (
-              <View style={styles.sugs}>
-                {list.slice(0, 5).map((s, i) => (
-                  <Pressable key={s.placeId} onPress={() => pick(s)} style={({ pressed }) => [styles.sug, i > 0 && styles.line, pressed && { backgroundColor: bf.hover }]}>
-                    <MapPin size={16} color={bf.muted} />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.sugMain} numberOfLines={1}>{s.main}</Text>
-                      {!!s.secondary && <Text style={styles.sugSub} numberOfLines={1}>{s.secondary}</Text>}
-                    </View>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-            <View style={styles.links}>
-              <Pressable onPress={here} disabled={busy} style={styles.here} hitSlop={6}>
-                <Crosshair size={16} color={accentDeep} strokeWidth={2.2} />
-                <Text style={styles.hereText}>{t('Use my current location')}</Text>
-              </Pressable>
-              {(!!q || !!spot) && (
-                <Pressable onPress={clear} style={styles.here} hitSlop={6} accessibilityLabel={t('Clear address')}>
-                  <X size={16} color={bf.muted} strokeWidth={2.4} />
-                  <Text style={[styles.hereText, { color: bf.muted }]}>{t('Clear address')}</Text>
-                </Pressable>
-              )}
-            </View>
-
-            {zones.length > 0 && (
-              <>
-                <CoverageMap zones={zones} height={280} highlight={zoneName}
-                  pin={spot ? { lat: spot.lat, lng: spot.lng, tone } : null}
-                  onTouching={setHold}
-                  onPick={p => { setList([]); setErr(null); typed.current = false; setQ(t('Spot on the map')); setSpot({ ...p, label: '' }); }} />
-                <Text style={styles.tip}>{t('Tip: tap anywhere on the map to check that spot.')}</Text>
-              </>
-            )}
-
-            {!!err && <Text style={styles.err}>{err}</Text>}
-
-            {verdict && (() => {
-              // Web PublicCoverageMap's answer, word for word: the address and
-              // zone in bold, and the zone's services when it offers only some.
-              const tint = TINT[verdict.kind];
-              const address = spot?.label || t('This address');
-              const names = verdict.kind === 'covered'
-                ? (verdict.zone.service_ids ?? []).map(id => svcName.get(id)).filter(Boolean) : [];
-              return (
-                <View accessibilityLiveRegion="polite" style={[styles.verdict, { backgroundColor: tint.bg, borderColor: tint.line }]}>
-                  <Text style={[styles.vIcon, { color: tint.ink }]}>{verdict.kind === 'covered' ? '✓' : verdict.kind === 'coming_soon' ? '🔜' : '✕'}</Text>
-                  <Text style={[styles.vText, { color: tint.ink }]}>
-                    {verdict.kind === 'covered' && <>
-                      {fill(t('Great news — {address} is inside our {zone} coverage area.'), { address, zone: verdict.zoneName.trim() })}
-                      {names.length > 0 && <>{' '}{fill(t('Services available here: {services}.'), { services: names.join(', ') })}</>}
-                      {' '}<Text style={styles.vLink} onPress={onSignIn}>{t('Book now →')}</Text>
-                    </>}
-                    {verdict.kind === 'coming_soon' && fill(t('{address} falls in {zone} — we\'re coming to this area soon. Check back shortly!'), { address, zone: verdict.zoneName.trim() })}
-                    {verdict.kind === 'outside' && fill(t('{address} looks outside our current coverage. We\'re expanding — check back soon.'), { address })}
-                  </Text>
-                </View>
-              );
-            })()}
-
-            {zones.length > 0 && (
-              <View style={styles.chips}>
-                {zones.map((z, i) => (
-                  <View key={z.id} style={[styles.chip, zoneName === z.name.trim() && { borderColor: zoneColor(z, i), borderWidth: 1.5 }]}>
-                    <View style={[styles.dot, { backgroundColor: zoneColor(z, i), opacity: z.stage === 'active' ? 1 : 0.45 }]} />
-                    <Text style={styles.chipText}>{z.name.trim()}</Text>
-                    {z.stage === 'coming_soon' && <Text style={styles.soonTag}>{t('Coming soon')}</Text>}
-                  </View>
-                ))}
-              </View>
-            )}
-            {!zones.length && <Text style={styles.sub}>{t('Ask us whether we cover your area.')}</Text>}
+            {open && <CoverageChecker onBook={onSignIn} onTouching={setHold} />}
           </ScrollView>
           <View style={[styles.foot, { paddingBottom: 12 + insets.bottom }]}>
             <Pressable onPress={onSignIn} style={({ pressed }) => [styles.cta, pressed && { opacity: 0.88 }]}>
