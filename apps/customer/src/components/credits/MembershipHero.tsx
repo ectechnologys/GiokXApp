@@ -8,6 +8,7 @@ import { Coins, Crown, Download, Zap } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
 import { HeroBackground } from '@/components/HeroBackground';
 import { tenant } from '@/config/tenant';
 import { fmtShortDate, useT } from '@/lib/i18n';
@@ -15,16 +16,15 @@ import { useCoins, useProfile } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 
 const wordmark = require('@/assets/tenant/wordmark.png');
-const GOLD = ['#e6c66a', '#b18b2e'] as const;
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 function GoldButton({ label, icon, onPress, big }: { label: string; icon: React.ReactNode; onPress: () => void; big?: boolean }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1, alignSelf: 'flex-start' })}>
-      <LinearGradient colors={GOLD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.gold, big && { paddingHorizontal: 16, paddingVertical: 8 }]}>
+      <View style={[styles.gold, big && { paddingHorizontal: 16, paddingVertical: 9 }]}>
         {icon}
         <Text style={styles.goldText}>{label.toUpperCase()}</Text>
-      </LinearGradient>
+      </View>
     </Pressable>
   );
 }
@@ -100,7 +100,7 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
           <View style={{ marginTop: 20 }}>
             <GoldButton
               label={showExtend ? t('Extend membership') : t('Sign up for membership')}
-              icon={<Crown size={14} color="#1c1917" strokeWidth={2.75} />}
+              icon={<Crown size={15} color={GOLD_TEXT} strokeWidth={2.4} />}
               onPress={() => onMembership?.(showExtend ? 'extend' : 'signup')}
               big />
             {showExtend && daysToExpiry != null && (
@@ -125,7 +125,7 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
             )}
             {coins.reload?.enabled && !!onReload && (
               <View style={{ marginTop: 12 }}>
-                <GoldButton label={t('Reload')} icon={<Zap size={12} color="#1c1917" strokeWidth={2.75} />} onPress={onReload} />
+                <GoldButton label={t('Reload')} icon={<Zap size={14} color={GOLD_TEXT} strokeWidth={2.4} />} onPress={onReload} />
               </View>
             )}
           </View>
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   balance: { fontSize: 36, lineHeight: 38, fontWeight: '900', letterSpacing: -0.9, color: '#f8f3e7', marginTop: 8 },
   earned: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
   earnedText: { fontSize: 11.5, fontWeight: '600', letterSpacing: 0.8, color: 'rgba(255,255,255,0.4)' },
-  gold: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
+  gold: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, ...goldGlass },
   expiresIn: { fontSize: 12.5, color: 'rgba(255,255,255,0.5)', marginTop: 6 },
-  goldText: { fontSize: 12.5, fontWeight: '700', letterSpacing: 0.8, color: '#1c1917' },
+  goldText: { fontSize: 13, fontWeight: '800', letterSpacing: 0.8, color: GOLD_TEXT },
 });
