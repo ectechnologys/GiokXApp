@@ -1,0 +1,247 @@
+// The Price list page: every service as a card (price, member price and the
+// saving, length, crew size, what's included from its description), filtered
+// by crew size, then the add-ons with their descriptions. Tapping a service
+// starts a booking with it. Chinese names and descriptions when the app is in
+// 中文 and the company has written them.
+import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { ArrowRight, Check, Clock, Crown, Plus, Sparkles, Users } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { fmtDuration, getAllAddons, getBookingConfig, getServices, slotMinutes, type PriceAddon, type ServiceRow } from '@/lib/booking';
+import { money } from '@/lib/format';
+import { useT } from '@/lib/i18n';
+import { accent, accentDeep, bf } from '@/lib/theme';
+
+const ink = '#29292f';
+const cream = '#f5f2ea';
+const gold = '#e9cf9c';
+
+type Svc = ServiceRow & { name_zh?: string | null; description_zh?: string | null };
+type Row = { s: Svc; from: number | null; member: number | null; mins: number; pax: number };
+
+const lines = (text: string | null | undefined) => String(text ?? '').split(/\n+/).map(l => l.trim()).filter(Boolean);
+
+export function PriceList() {
+  const { t, lang } = useT();
+  const svcQ = useQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000 });
+  const addQ = useQuery({ queryKey: ['price-addons'], queryFn: getAllAddons, staleTime: 5 * 60_000 });
+  const cfgQ = useQuery({ queryKey: ['booking-config'], queryFn: getBookingConfig, staleTime: 60_000 });
+  const [crew, setCrew] = useState<number | null>(null);
+
+  if (svcQ.isLoading) return <View style={{ paddingVertical: 40 }}><ActivityIndicator color={bf.muted} /></View>;
+
+  const name = (x: { name: string; name_zh?: string | null }) => (lang === 'zh' && x.name_zh) || x.name;
+  const desc = (x: { description: string | null; description_zh?: string | null }) => (lang === 'zh' && x.description_zh) || x.description;
+
+  const rows: Row[] = ((svcQ.data ?? []) as Svc[]).map(s => {
+    const slots = s.service_time_slots ?? [];
+    const prices = slots.map(x => Number(x.price)).filter(n => n > 0);
+    const members = slots.map(x => Number(x.member_price)).filter(n => n > 0);
+    const from = prices.length ? Math.min(...prices) : null;
+    const member = members.length ? Math.min(...members) : null;
+    return { s, from, member: member != null && from != null && member < from ? member : null, mins: slotMinutes(s), pax: Math.max(1, Number(s.pax) || 1) };
+  }).sort((a, b) => a.pax - b.pax || a.mins - b.mins);
+  if (!rows.length) return <Text style={styles.empty}>{t('No services listed yet.')}</Text>;
+
+  const crews = [...new Set(rows.map(r => r.pax))];
+  const shown = crew == null ? rows : rows.filter(r => r.pax === crew);
+  const groups = crews.filter(c => crew == null || c === crew).map(c => ({ pax: c, rows: shown.filter(r => r.pax === c) }));
+  const bestSave = Math.max(0, ...rows.map(r => (r.member != null && r.from ? Math.round((1 - r.member / r.from) * 100) : 0)));
+  const crewLabel = (n: number) => (n === 1 ? t('1 cleaner') : t('{n} cleaners', { n }));
+
+  const addons = addQ.data ?? [];
+  const oneSpecial = cfgQ.data?.memberSpecialAddonMode === 'single';
+
+  return (
+    <View style={{ gap: 18 }}>
+      {/* Banner */}
+      <View style={styles.hero}>
+        <View style={styles.heroGlow} />
+        <Text style={styles.heroKicker}>{t('PRICE LIST')}</Text>
+        <Text style={styles.heroTitle}>{t('Clear prices, no surprises')}</Text>
+        <Text style={styles.heroSub}>{t('Pick a service to book it. Peak days can cost more; you always see the final price before you pay.')}</Text>
+        {bestSave > 0 && (
+          <View style={styles.heroPill}>
+            <Crown size={14} color={ink} strokeWidth={2.4} />
+            <Text style={styles.heroPillText}>{t('Members save up to {n}%', { n: bestSave })}</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Crew size filter */}
+      {crews.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {[null, ...crews].map(c => {
+            const on = crew === c;
+            return (
+              <Pressable key={String(c)} onPress={() => setCrew(c)} style={[styles.chip, on && styles.chipOn]}
+                accessibilityRole="button" accessibilityState={{ selected: on }}>
+                {c != null && <Users size={14} color={on ? cream : bf.ink3} strokeWidth={2.2} />}
+                <Text style={[styles.chipText, on && { color: cream }]}>{c == null ? t('All') : crewLabel(c)}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      {/* Services, by crew size */}
+      {groups.map(g => (
+        <View key={g.pax} style={{ gap: 10 }}>
+          <View style={styles.groupHead}>
+            <View style={styles.groupIcon}><Users size={15} color={accentDeep} strokeWidth={2.2} /></View>
+            <Text style={styles.groupTitle}>{crewLabel(g.pax)}</Text>
+            <Text style={styles.groupCount}>{t('{n} options', { n: g.rows.length })}</Text>
+          </View>
+          {g.rows.map(r => <ServiceCard key={r.s.id} r={r} name={name(r.s)} info={lines(desc(r.s))} crew={crewLabel(r.pax)} />)}
+        </View>
+      ))}
+
+      {/* Add-ons */}
+      {addons.length > 0 && (
+        <View style={{ gap: 10, marginTop: 4 }}>
+          <View style={styles.groupHead}>
+            <View style={styles.groupIcon}><Sparkles size={15} color={accentDeep} strokeWidth={2.2} /></View>
+            <Text style={styles.groupTitle}>{t('Add-ons')}</Text>
+          </View>
+          <Text style={styles.addLead}>{t('Add any of these when you book.')}</Text>
+          <View style={styles.addList}>
+            {addons.map((a, i) => <AddonRowView key={a.id} a={a} first={i === 0} name={name(a)} info={lines(desc(a)).join(' · ')} oneSpecial={oneSpecial} />)}
+          </View>
+        </View>
+      )}
+
+      <Text style={styles.foot}>{t('Prices in RM. Public holidays and peak days may be priced differently; the final price is shown before you pay.')}</Text>
+    </View>
+  );
+}
+
+function ServiceCard({ r, name, info, crew }: { r: Row; name: string; info: string[]; crew: string }) {
+  const { t } = useT();
+  const save = r.member != null && r.from != null ? r.from - r.member : 0;
+  return (
+    <Pressable onPress={() => router.push({ pathname: '/book', params: { service: r.s.id } })}
+      style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.99 }], backgroundColor: '#fdfcf8' }]}
+      accessibilityRole="button" accessibilityLabel={`${name}, ${r.from != null ? money(r.from) : ''}. ${t('Book')}`}>
+      <View style={styles.cardTop}>
+        <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+          <Text style={styles.cardTitle}>{name}</Text>
+          <View style={styles.tags}>
+            <View style={styles.tag}><Clock size={12.5} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.tagText}>{fmtDuration(r.mins)}</Text></View>
+            <View style={styles.tag}><Users size={12.5} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.tagText}>{crew}</Text></View>
+          </View>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={styles.price}>{r.from != null ? money(r.from) : '—'}</Text>
+          <Text style={styles.was}>{t('per visit')}</Text>
+        </View>
+      </View>
+
+      {info.length > 0 && (
+        <View style={styles.info}>
+          {info.map((l, i) => (
+            <View key={i} style={styles.infoRow}>
+              <View style={styles.tick}><Check size={11} color={accentDeep} strokeWidth={3} /></View>
+              <Text style={styles.infoText}>{l}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      <View style={styles.cardFoot}>
+        {r.member != null ? (
+          <View style={styles.memberPill}>
+            <Crown size={13} color={accentDeep} strokeWidth={2.3} />
+            <Text style={styles.memberText}>{`${t('Members')} ${money(r.member)}`}</Text>
+            <Text style={styles.memberSave}>{t('save {amt}', { amt: money(save) })}</Text>
+          </View>
+        ) : <View />}
+        <View style={styles.bookBtn}>
+          <Text style={styles.bookText}>{t('Book')}</Text>
+          <ArrowRight size={15} color={cream} strokeWidth={2.4} />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+function AddonRowView({ a, first, name, info, oneSpecial }: { a: PriceAddon; first: boolean; name: string; info: string; oneSpecial: boolean }) {
+  const { t } = useT();
+  const special = a.is_member_special === true;
+  const memberLabel = !special ? null
+    : (a.member_price ?? 0) <= 0
+      ? (oneSpecial ? t('Free for members (1 per booking)') : t('Free for members'))
+      : `${t('Members')} ${money(a.member_price ?? 0)}`;
+  return (
+    <View style={[styles.addRow, !first && styles.addLine]}>
+      <View style={styles.addIcon}><Plus size={16} color={accentDeep} strokeWidth={2.6} /></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <Text style={styles.addName}>{name}</Text>
+        {info ? <Text style={styles.addInfo}>{info}</Text> : null}
+        {memberLabel && (
+          <View style={styles.addMember}>
+            <Crown size={11} color={accentDeep} strokeWidth={2.4} />
+            <Text style={styles.addMemberText}>{memberLabel}</Text>
+          </View>
+        )}
+      </View>
+      <Text style={styles.addPrice}>{`+${money(a.price)}`}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  empty: { textAlign: 'center', color: bf.muted, fontSize: 15, paddingVertical: 40 },
+
+  hero: { backgroundColor: ink, borderRadius: 22, padding: 18, gap: 6, overflow: 'hidden' },
+  heroGlow: { position: 'absolute', right: -60, top: -70, width: 200, height: 200, borderRadius: 100, backgroundColor: accent, opacity: 0.22 },
+  heroKicker: { color: gold, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4 },
+  heroTitle: { color: cream, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
+  heroSub: { color: 'rgba(245,242,234,0.72)', fontSize: 13.5, lineHeight: 19 },
+  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 6, backgroundColor: gold, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
+  heroPillText: { color: ink, fontSize: 13, fontWeight: '800' },
+
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line },
+  chipOn: { backgroundColor: ink, borderColor: ink },
+  chipText: { fontSize: 14, fontWeight: '700', color: bf.ink3 },
+
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  groupIcon: { width: 28, height: 28, borderRadius: 9, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
+  groupTitle: { fontSize: 17, fontWeight: '800', color: bf.ink, flex: 1 },
+  groupCount: { fontSize: 12.5, color: bf.muted, fontWeight: '600' },
+
+  card: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 16, gap: 12, boxShadow: '0 6px 18px -12px rgba(20,18,14,0.25)' },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  cardTitle: { fontSize: 17, fontWeight: '800', color: bf.ink, letterSpacing: -0.2 },
+  tags: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: bf.ground },
+  tagText: { fontSize: 12.5, fontWeight: '600', color: bf.ink3 },
+  price: { fontSize: 21, fontWeight: '800', color: bf.ink, fontVariant: ['tabular-nums'], letterSpacing: -0.3 },
+  was: { fontSize: 11.5, color: bf.muted, marginTop: 1 },
+
+  info: { gap: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: bf.line, borderStyle: 'dashed' },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  tick: { width: 17, height: 17, borderRadius: 9, backgroundColor: 'rgba(195,164,111,0.18)', alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  infoText: { flex: 1, fontSize: 13.5, color: bf.ink3, lineHeight: 19 },
+
+  cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  memberPill: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, backgroundColor: 'rgba(195,164,111,0.14)', borderWidth: 1, borderColor: 'rgba(195,164,111,0.35)', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 },
+  memberText: { fontSize: 12.5, fontWeight: '800', color: accentDeep, fontVariant: ['tabular-nums'] },
+  memberSave: { fontSize: 11.5, fontWeight: '600', color: accentDeep, opacity: 0.75 },
+  bookBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: ink, paddingHorizontal: 14, height: 36, borderRadius: 18 },
+  bookText: { color: cream, fontSize: 14, fontWeight: '700' },
+
+  addLead: { fontSize: 13.5, color: bf.muted, marginTop: -4 },
+  addList: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, overflow: 'hidden' },
+  addRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14 },
+  addLine: { borderTopWidth: 1, borderTopColor: bf.line },
+  addIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
+  addName: { fontSize: 15.5, fontWeight: '700', color: bf.ink },
+  addInfo: { fontSize: 13, color: bf.muted, lineHeight: 18 },
+  addMember: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2, backgroundColor: 'rgba(195,164,111,0.14)', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999 },
+  addMemberText: { fontSize: 11.5, fontWeight: '700', color: accentDeep },
+  addPrice: { fontSize: 15.5, fontWeight: '800', color: bf.ink, fontVariant: ['tabular-nums'], marginTop: 6 },
+
+  foot: { fontSize: 12, color: bf.muted2, lineHeight: 17, textAlign: 'center', paddingHorizontal: 10 },
+});

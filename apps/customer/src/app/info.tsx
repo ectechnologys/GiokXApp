@@ -2,16 +2,15 @@
 // (web PublicSite pricing / coverage / policy / testimonials), opened from the
 // four tiles on Home. Each tile opens its own page (/info?kind=…), titled
 // for that section, with no switch to the others.
-import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, Star } from 'lucide-react-native';
+import { BadgeCheck, ChevronDown, ChevronLeft, Star } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CoverageMap } from '@/components/CoverageMap';
+import { PriceList } from '@/components/PriceList';
 import { tenant } from '@/config/tenant';
-import { fmtDuration, getServices, slotMinutes, type ServiceRow } from '@/lib/booking';
 import { money } from '@/lib/format';
 import { fmtShortDate, useT } from '@/lib/i18n';
 import { useDisplaySettings, zoneColor } from '@/lib/settings';
@@ -53,41 +52,7 @@ const Loading = () => <View style={{ paddingVertical: 40 }}><ActivityIndicator c
 const Empty = ({ text }: { text: string }) => <Text style={styles.empty}>{text}</Text>;
 
 // ─── Prices (web pricing section: from the services and their slot prices) ──
-function Prices() {
-  const { t } = useT();
-  const q = useQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000 });
-  if (q.isLoading) return <Loading />;
-  const rows = (q.data ?? []).map(s => {
-    const slots = s.service_time_slots ?? [];
-    const prices = slots.map(x => Number(x.price)).filter(n => n > 0);
-    const members = slots.map(x => Number(x.member_price)).filter(n => n > 0);
-    return { s, from: prices.length ? Math.min(...prices) : null, member: members.length ? Math.min(...members) : null };
-  });
-  if (!rows.length) return <Empty text={t('No services listed yet.')} />;
-  return (
-    <>
-      <Text style={styles.lead}>{t('Tap a service to book it. Prices can change on peak days and are confirmed before you pay.')}</Text>
-      <View style={styles.list}>
-        {rows.map(({ s, from, member }, i) => (
-          <Pressable key={s.id} onPress={() => router.push({ pathname: '/book', params: { service: s.id } })}
-            style={({ pressed }) => [styles.priceRow, i > 0 && styles.rowLine, pressed && { backgroundColor: bf.hover }]}>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text style={styles.rowTitle}>{s.name}</Text>
-              <View style={styles.meta}><Clock size={13} color={bf.muted} /><Text style={styles.rowSub}>{fmtDuration(slotMinutes(s as ServiceRow))}</Text></View>
-            </View>
-            <View style={{ alignItems: 'flex-end', gap: 2 }}>
-              <Text style={styles.price}>{from != null ? money(from) : '—'}</Text>
-              {member != null && member < (from ?? Infinity) && (
-                <Text style={styles.member}>{`${t('Members')} ${money(member)}`}</Text>
-              )}
-            </View>
-            <ChevronRight size={17} color={bf.muted2} />
-          </Pressable>
-        ))}
-      </View>
-    </>
-  );
-}
+const Prices = () => <PriceList />;
 
 // ─── Coverage (web CoverageMap: the zones on a Google map) ──────────────────
 function Coverage({ onTouching }: { onTouching: (on: boolean) => void }) {

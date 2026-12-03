@@ -85,6 +85,24 @@ export const getServices = () =>
       `&tenant_id=eq.${tenant.tenantId}&is_active=eq.true&visible=eq.true&order=name`,
   );
 
+/** Every add-on shown to customers, once each, with the services it can go
+ *  on (the Price list's Add-ons section). */
+export interface PriceAddon extends AddonRow { name_zh?: string | null; description_zh?: string | null; serviceIds: string[] }
+export async function getAllAddons(): Promise<PriceAddon[]> {
+  const rows = await rest<{ service_id: string; addon: (AddonRow & { is_visible?: boolean; name_zh?: string | null; description_zh?: string | null }) | null }[]>(
+    `addon_service_assignments?select=service_id,addon:service_addons!inner(*)&addon.tenant_id=eq.${tenant.tenantId}`,
+  );
+  const byId = new Map<string, PriceAddon>();
+  for (const r of rows) {
+    const a = r.addon;
+    if (!a || a.is_visible === false) continue;
+    const cur = byId.get(a.id) ?? { ...a, price: Number(a.price ?? 0), member_price: Number(a.member_price ?? 0), is_member_special: a.is_member_special === true, serviceIds: [] };
+    cur.serviceIds.push(r.service_id);
+    byId.set(a.id, cur);
+  }
+  return [...byId.values()].sort((x, y) => x.price - y.price || x.name.localeCompare(y.name));
+}
+
 export const getPeakRules = () =>
   rest<PeakRule[]>(
     `peak_pricing_rules?select=name,start_date,end_date,adjust_type,adjust_value,member_adjust_value,member_mode,round_up,service_ids,members_exempt,is_active` +
