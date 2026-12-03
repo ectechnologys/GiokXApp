@@ -15,6 +15,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
 import { HeroBackground } from '@/components/HeroBackground';
 import { CrewModal } from '@/components/booking/Crew';
+import { MembershipSheet } from '@/components/credits/MembershipSheet';
+import { ReloadSheet, type ReloadResult } from '@/components/credits/ReloadSheet';
+import { Notice } from '@/components/ui';
 import type { CustomerBooking } from '@/lib/api';
 import { getServices, type ServiceRow } from '@/lib/booking';
 import { isImageUrl, pickPhoto, uploadBookingPhoto, vanEta, type VanEta } from '@/lib/extras';
@@ -86,6 +89,9 @@ export default function Home() {
   const hour = new Date(now).getHours();
   const greeting = hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
   const coins = coinsQ.data;
+  const [reload, setReload] = useState(false);
+  const [membership, setMembership] = useState<'signup' | 'extend' | null>(null);
+  const [msg, setMsg] = useState<ReloadResult | null>(null);
   const memberDays = cust?.member_expires
     ? Math.ceil((Date.parse(`${cust.member_expires.slice(0, 10)}T23:59:59`) - now) / 86_400_000) : null;
   const isMember = !!cust?.is_member && (memberDays == null || memberDays >= 0);
@@ -101,6 +107,14 @@ export default function Home() {
   ];
 
   const refresh = () => { void bookings.refetch(); void profileQ.refetch(); void coinsQ.refetch(); void svcQ.refetch(); };
+  // Credits tile → the Reload sheet; Membership tile → Sign up / Extend sheet.
+  // When the business has those turned off (or a lifetime member), open the page instead.
+  const openReload = () => { setMsg(null); if (coins?.reload?.enabled) setReload(true); else router.navigate('/credits'); };
+  const openMembership = () => {
+    setMsg(null);
+    if (!coins?.membership?.enabled || (isMember && memberDays == null)) { router.navigate('/account'); return; }
+    setMembership(isMember ? 'extend' : 'signup');
+  };
   const book = (s?: ServiceRow) => router.push(s ? { pathname: '/book', params: { service: s.id } } : '/book');
 
   return (
@@ -148,15 +162,16 @@ export default function Home() {
           </Pressable>
         )}
 
+        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
         <View style={styles.pair}>
           {coins?.enabled && (
-            <Pressable onPress={() => router.navigate('/credits')} style={({ pressed }) => [styles.small, pressed && { opacity: 0.85 }]}>
+            <Pressable onPress={openReload} style={({ pressed }) => [styles.small, pressed && { opacity: 0.85 }]}>
               <View style={styles.smallHead}><Coins size={15} color={accentDeep} /><Text style={styles.smallKey} numberOfLines={1}>{coins.points_name || t('Credits')}</Text></View>
               <Text style={styles.smallVal}>{Number(coins.balance || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
               <Text style={styles.smallAct}>{`+ ${t('Reload')}`}</Text>
             </Pressable>
           )}
-          <Pressable onPress={() => router.navigate('/account')} style={({ pressed }) => [styles.small, styles.member, pressed && { opacity: 0.85 }]}>
+          <Pressable onPress={openMembership} style={({ pressed }) => [styles.small, styles.member, pressed && { opacity: 0.85 }]}>
             <View style={styles.smallHead}><Crown size={15} color="#6b5226" /><Text style={[styles.smallKey, { color: '#6b5226' }]}>{t('Membership')}</Text></View>
             {isMember ? (
               <>
@@ -174,6 +189,14 @@ export default function Home() {
           </Pressable>
         </View>
       </ScrollView>
+      {reload && coins?.reload && (
+        <ReloadSheet cfg={coins.reload} pointsName={coins.points_name} balance={coins.balance} onClose={() => setReload(false)} onResult={setMsg} />
+      )}
+      {membership && coins?.membership && (
+        <MembershipSheet mode={membership} cfg={coins.membership}
+          currentStart={cust?.member_start ?? null} currentExpires={cust?.member_expires ?? null}
+          onClose={() => setMembership(null)} onResult={setMsg} />
+      )}
     </View>
   );
 }
