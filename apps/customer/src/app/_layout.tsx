@@ -59,6 +59,7 @@ function Routes() {
         <Stack.Screen name="book" />
         <Stack.Screen name="support" />
         <Stack.Screen name="info" />
+        <Stack.Screen name="payment-methods" />
         <Stack.Screen name="booking/[id]/index" options={{ headerShown: true, title: 'Booking' }} />
         <Stack.Screen name="booking/[id]/chat" options={{ headerShown: true, title: 'Chat' }} />
         <Stack.Screen name="booking/[id]/invoice" options={{ headerShown: true, title: 'Invoice' }} />

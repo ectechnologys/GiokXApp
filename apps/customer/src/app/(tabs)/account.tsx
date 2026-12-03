@@ -1,11 +1,12 @@
 // Account tab — the web's Account Info: "About you" (name, email, locked
 // phone), every saved address editable (first = Primary), Add another address,
 // and the sticky "Nothing to save / Save changes" bar.
-import { ChevronRight, Crosshair, Globe, Lock, LogOut, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
+import { router, type Href } from 'expo-router';
+import { ChevronRight, CreditCard, Crosshair, Globe, Lock, LogOut, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { PaymentMethods } from '@/components/account/PaymentMethods';
+import { CardLogo } from '@/components/account/CardLogo';
 import { AddressSearchField } from '@/components/AddressSearchField';
 import { LangSwitch } from '@/components/AppHeader';
 import { MapPinPicker } from '@/components/MapPinPicker';
@@ -20,6 +21,7 @@ import { geocode } from '@/lib/places';
 import { useT } from '@/lib/i18n';
 import { queryClient, useCoins, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
+import { cardLabel, useCards } from '@/lib/cards';
 import { judgeCoverage, useDisplaySettings, type CoverageVerdict } from '@/lib/settings';
 import { accent, accentDeep, bf, gray } from '@/lib/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -141,6 +143,8 @@ export default function Account() {
   const coverage = useDisplaySettings().data?.coverage ?? null;
   const enforced = coverage?.enforce_booking === true;
   const coins = useCoins().data;
+  const cards = useCards(session?.token).data;
+  const defaultCard = cards?.enabled ? (cards.cards.find(c => c.is_default) ?? cards.cards[0] ?? null) : null;
   const [membership, setMembership] = useState<'signup' | 'extend' | null>(null);
   const [msg, setMsg] = useState<ReloadResult | null>(null);
 
@@ -204,6 +208,20 @@ export default function Account() {
               {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
               <MembershipHero showBalance={false} onMembership={m => { setMsg(null); setMembership(m); }} />
 
+              {cards?.enabled && (
+                <Pressable onPress={() => router.push('/payment-methods' as Href)} style={({ pressed }) => [styles.payBtn, pressed && { opacity: 0.85 }]}
+                  accessibilityRole="button" accessibilityLabel={t('Payment methods')}>
+                  {defaultCard ? <CardLogo brand={defaultCard.brand} /> : <View style={styles.tile}><CreditCard size={16} color={accentDeep} strokeWidth={2.3} /></View>}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.payTitle}>{t('Payment methods')}</Text>
+                    <Text style={styles.paySub} numberOfLines={1}>
+                      {defaultCard ? `${cardLabel(defaultCard)} · ${t('Default')}` : t('Save a card to pay after the job')}
+                    </Text>
+                  </View>
+                  <ChevronRight size={18} color={bf.muted2} strokeWidth={2.2} />
+                </Pressable>
+              )}
+
               <InfoCard title={t('About you')} icon={<User size={16} color={accentDeep} strokeWidth={2.3} />}>
                 <Field label={t('Full name')} required value={form.name} onText={v => { setOk(false); setForm(f => ({ ...f, name: titleCase(v) })); }}
                   placeholder={t('e.g. Ahmad Razif')} autoComplete="name" />
@@ -221,8 +239,6 @@ export default function Account() {
                   <Text style={styles.hint}>{t('Phone changes go through customer support — contact us to swap your sign-in number.')}</Text>
                 </View>
               </InfoCard>
-
-              {session && <PaymentMethods token={session.token} />}
 
               {form.addresses.length === 0 && (
                 <View style={styles.emptyAddr}>
@@ -288,6 +304,9 @@ export default function Account() {
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingBottom: 4, backgroundColor: bf.ground },
+  payBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 14 },
+  payTitle: { fontSize: 16, fontWeight: '800', color: bf.ink },
+  paySub: { fontSize: 13.5, color: bf.muted, marginTop: 2 },
   topTitle: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5 },
   content: { padding: 16, paddingTop: 12, paddingBottom: 24, gap: 14 },
   field: { gap: 6 },
