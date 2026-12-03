@@ -125,6 +125,15 @@ export function PriceList() {
             <Text style={styles.groupTitle}>{t('Add-ons')}</Text>
           </View>
           <Text style={styles.addLead}>{t('Add any of these when you book.')}</Text>
+          {oneSpecial && addons.some(a => a.is_member_special === true && (a.member_price ?? 0) <= 0) && (
+            <View style={styles.perk}>
+              <View style={styles.perkIcon}><Crown size={17} color={cream} strokeWidth={2.3} /></View>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={styles.perkTitle}>{isMember ? t('Your member perk: 1 free add-on per booking') : t('Member perk: 1 free add-on per booking')}</Text>
+                <Text style={styles.perkText}>{t('Choose any ONE add-on marked "Free pick". Other add-ons in the same booking are charged at the normal price.')}</Text>
+              </View>
+            </View>
+          )}
           <View style={styles.addList}>
             {addons.map((a, i) => <AddonRowView key={a.id} a={a} first={i === 0} name={name(a)} info={lines(desc(a)).join(' · ')} oneSpecial={oneSpecial} isMember={isMember} />)}
           </View>
@@ -198,11 +207,13 @@ function AddonRowView({ a, first, name, info, oneSpecial, isMember }: { a: Price
   const { t } = useT();
   const special = a.is_member_special === true;
   const mp = a.member_price ?? 0;
-  const mine = isMember && special && mp < a.price;
+  // Single mode: only one of these is free per booking, so don't show each one as free.
+  const pick = oneSpecial && special && mp <= 0;
+  const mine = isMember && special && mp < a.price && !pick;
   const memberLabel = !special ? null
-    : (a.member_price ?? 0) <= 0
-      ? (oneSpecial ? t('Free for members (1 per booking)') : t('Free for members'))
-      : `${t('Members')} ${money(a.member_price ?? 0)}`;
+    : pick ? t('Free pick')
+      : mp <= 0 ? t('Free for members')
+        : `${t('Members')} ${money(mp)}`;
   return (
     <View style={[styles.addRow, !first && styles.addLine]}>
       <View style={styles.addIcon}><Plus size={16} color={accentDeep} strokeWidth={2.6} /></View>
@@ -280,6 +291,10 @@ const styles = StyleSheet.create({
   addInfo: { fontSize: 13, color: bf.muted, lineHeight: 18 },
   addMember: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2, backgroundColor: 'rgba(195,164,111,0.14)', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999 },
   addMemberText: { fontSize: 11.5, fontWeight: '700', color: accentDeep },
+  perk: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: 'rgba(195,164,111,0.14)', borderWidth: 1, borderColor: 'rgba(195,164,111,0.35)' },
+  perkIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: accentDeep, alignItems: 'center', justifyContent: 'center' },
+  perkTitle: { fontSize: 14.5, fontWeight: '800', color: bf.ink },
+  perkText: { fontSize: 12.5, color: bf.muted, lineHeight: 17 },
   addPrice: { fontSize: 15.5, fontWeight: '800', color: bf.ink, fontVariant: ['tabular-nums'], marginTop: 6 },
 
   foot: { fontSize: 12, color: bf.muted2, lineHeight: 17, textAlign: 'center', paddingHorizontal: 10 },
