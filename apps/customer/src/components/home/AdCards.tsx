@@ -1,7 +1,7 @@
 // Home's photo ad cards under Credits and Membership (see lib/appAds): the
 // photo on top with a dark "Ad" pill and a dark-gold ribbon, then a white
-// strip with the title, a short line and the action. One ad takes half the
-// row, like the tiles above it.
+// strip with the title, a short line and the action. Two per row like the
+// tiles above, as many rows as there are ads; a lone last ad stays half-width.
 import { Image } from 'expo-image';
 import { ChevronRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -18,8 +18,10 @@ export function AdCards({ ads, onPress }: { ads: AppAd[]; onPress: (ad: AppAd) =
   const { t } = useT();
   if (!ads.length) return null;
   return (
-    <View style={styles.pair}>
-      {ads.map(ad => (
+    <View style={styles.grid}>
+      {rows(ads).map(row => (
+      <View key={row[0].id} style={styles.pair}>
+      {row.map(ad => (
         <Pressable key={ad.id} onPress={() => onPress(ad)} accessibilityRole="button" accessibilityLabel={[ad.ribbon, ad.title, ad.line].filter(Boolean).join('. ')}
           style={({ pressed }) => [styles.card, pressed && { opacity: 0.88 }]}>
           <View style={styles.pic}>
@@ -36,12 +38,21 @@ export function AdCards({ ads, onPress }: { ads: AppAd[]; onPress: (ad: AppAd) =
           </View>
         </Pressable>
       ))}
-      {ads.length === 1 && <View style={{ flex: 1 }} />}
+      {row.length === 1 && <View style={{ flex: 1 }} />}
+      </View>
+      ))}
     </View>
   );
 }
 
+const rows = (ads: AppAd[]) => {
+  const out: AppAd[][] = [];
+  for (let i = 0; i < ads.length; i += 2) out.push(ads.slice(i, i + 2));
+  return out;
+};
+
 const styles = StyleSheet.create({
+  grid: { gap: 10 },
   pair: { flexDirection: 'row', gap: 10 },
   card: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18, overflow: 'hidden' },
   pic: { aspectRatio: 16 / 11, backgroundColor: '#e9e3d6' },

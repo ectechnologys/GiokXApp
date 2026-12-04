@@ -1,5 +1,5 @@
 // Home's ad cards (web admin Settings → App ads; app_settings `app_ads`).
-// Up to two, each a photo with an optional "Ad" tag and ribbon, a title, a
+// Up to MAX_ADS (two per row, as many rows as needed), each a photo with an optional "Ad" tag and ribbon, a title, a
 // short line and what tapping does. Off, photo-less or past their end date
 // ones are dropped here, so Home only gets what should show.
 import { useQuery } from '@tanstack/react-query';
@@ -25,6 +25,8 @@ export interface AppAd {
   ends_on: string | null;
 }
 
+export const MAX_ADS = 10;
+
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -37,7 +39,7 @@ export function parseAds(raw: unknown): AppAd[] {
   return list
     .filter(a => a && a.enabled !== false && typeof a.image_url === 'string' && a.image_url)
     .filter(a => !a.ends_on || String(a.ends_on) >= now)
-    .slice(0, 2)
+    .slice(0, MAX_ADS)
     .map((a, i) => ({
       id: String(a.id ?? i),
       image_url: String(a.image_url),
