@@ -16,7 +16,7 @@ import { CARD_MIN } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
 import { deleteBookingPhoto, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
-import { fmtBookingTime, t, useT } from '@/lib/i18n';
+import { fmtBookingDate, fmtBookingTime, t, useT } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import { addBookingReminder, isUpcoming } from '@/lib/reminder';
 import { accent, accentDeep, bf, gray } from '@/lib/theme';
@@ -363,7 +363,8 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
         </View>
       )}
 
-      <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)} />
+      <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)}
+        sub={`${t(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
 
       {/* Add add-ons / Pay for booking — centred, like the web */}
       {addOpen && <AddonPickerSheet b={b} token={token} onClose={() => setAddOpen(false)} onResult={setPayMsg} />}

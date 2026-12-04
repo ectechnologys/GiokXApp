@@ -401,7 +401,8 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
         </Pressable>
       </View>
       {photoErr && <Text style={styles.photoErr}>{photoErr}</Text>}
-      <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)} />
+      <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)}
+        sub={`${t(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
     </View>
   );
 }

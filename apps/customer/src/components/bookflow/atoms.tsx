@@ -3,7 +3,7 @@
 // the web shows its modals as on a phone, and the web's formatting helpers.
 import { ArrowRight, Check, Lock, X } from 'lucide-react-native';
 import type { ComponentProps, ReactNode } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -175,12 +175,12 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
 }
 
 /** Sheet heading: gold kicker, big title, a line under it and a round close. */
-export function SheetHead({ kicker, title, sub, onClose }: { kicker: string; title: string; sub?: string; onClose: () => void }) {
+export function SheetHead({ kicker, title, sub, onClose, kickerColor }: { kicker: string; title: string; sub?: string; onClose: () => void; kickerColor?: string }) {
   const { t } = useT();
   return (
     <View style={s.sheetHead}>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={s.sheetK}>{kicker}</Text>
+        <Text style={[s.sheetK, kickerColor ? { color: kickerColor } : null]}>{kicker}</Text>
         <Text style={s.sheetT}>{title}</Text>
         {!!sub && <Text style={s.sheetP}>{sub}</Text>}
       </View>
@@ -214,12 +214,44 @@ export function AddonTile({ on, name, description, price, onPress }: {
   );
 }
 
+/** Dark bar at the bottom of a sheet; clears the system bar itself. */
+export function DarkFoot({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return <View style={[s.foot, { paddingBottom: Math.max(14, insets.bottom + 8) }]}>{children}</View>;
+}
+
+/** Gold-glass button for the dark footers. */
+export function GoldButton({ label, icon, onPress, disabled, busy }: {
+  label: string; icon?: ReactNode; onPress: () => void; disabled?: boolean; busy?: boolean;
+}) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled || busy}
+      style={({ pressed }) => [s.footBtn, pressed && { opacity: 0.85 }, (disabled || busy) && { opacity: 0.45 }]}>
+      {busy ? <ActivityIndicator size="small" color={GOLD_TEXT} /> : icon}
+      <Text style={s.footBtnText} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Radio choice as a card: dark with a gold dot when picked. */
+export function PickCard({ on, title, sub, onPress }: { on: boolean; title: string; sub?: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }}
+      style={({ pressed }) => [s.tile, pressed && !on && s.tilePressed, on && s.tileOn]}>
+      <View style={[s.radio, on && { borderColor: '#c3a46f' }]}>{on && <View style={s.radioDot} />}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[s.tileName, on && { color: '#f5f2ea' }]}>{title}</Text>
+        {!!sub && <Text style={[s.tileDesc, on && { color: '#b9b3a3' }]}>{sub}</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
 /** Dark footer of the extras sheets: "n extras added / + RM x" and a gold button. */
 export function SheetFoot({ count, total, button, onPress }: { count: number; total: number; button: string; onPress: () => void }) {
   const { t } = useT();
-  const insets = useSafeAreaInsets();
   return (
-    <View style={[s.foot, { paddingBottom: Math.max(14, insets.bottom + 8) }]}>
+    <DarkFoot>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.footSmall} numberOfLines={1}>
           {count === 0 ? t('No extras') : count === 1 ? t('{n} extra added', { n: count }) : t('{n} extras added', { n: count })}
@@ -230,7 +262,7 @@ export function SheetFoot({ count, total, button, onPress }: { count: number; to
         <Text style={s.footBtnText} numberOfLines={1}>{button}</Text>
         <ArrowRight size={15} color={GOLD_TEXT} strokeWidth={2.5} />
       </Pressable>
-    </View>
+    </DarkFoot>
   );
 }
 
@@ -276,6 +308,8 @@ export const s = StyleSheet.create({
   freeOn: { backgroundColor: 'rgba(233,207,156,0.12)', borderColor: 'rgba(233,207,156,0.4)' },
   freeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: GOLD_TEXT_LIGHT },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 14, paddingHorizontal: 16, backgroundColor: '#29292f', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: '#cfc8b8', alignItems: 'center', justifyContent: 'center' },
+  radioDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: GOLD_TEXT },
   footSmall: { fontSize: 12.5, color: '#b9b3a3' },
   footBig: { fontSize: 19, fontWeight: '800', color: '#f5f2ea', marginTop: 1 },
   footBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 14, ...goldGlass },

@@ -1,65 +1,57 @@
-// The two centred sheets a "My appointments" row opens, laid out like the web
-// (CustomerProfilePage BookingPaySheet / AddonPickerModal):
-//  - Pay for booking: booking summary + amount due, saved card (pre-selected)
-//    or another way, "Pay RM x" → "Charge RM x to Visa ••4242?".
-//  - Add add-ons: bordered tick rows, the unpaid / after-the-job note, the
-//    card choice when paying now, then "Pay RM x" or "Add · RM x".
+// The two sheets a "My appointments" row opens (web BookingPaySheet /
+// AddonPickerModal), in the booking flow's look: cream sheet, gold kicker,
+// white / dark pick cards and a dark footer with the gold button.
+//  - Pay for booking: dark amount-due card, saved card or another way.
+//  - Add add-ons: tick cards, the unpaid / after-the-job note, the card choice
+//    when paying now, then "Pay RM x" or "Add".
 import { useQuery } from '@tanstack/react-query';
-import { Check, CreditCard, Plus, X, Zap } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CreditCard, Plus, Zap } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AddonTile, DarkFoot, GoldButton, PickCard, Sheet, SheetHead } from '@/components/bookflow/atoms';
 import { usePayment } from '@/components/booking/Extras';
-import { PayMethodChoice } from '@/components/cards/SavedCardPay';
+import { cardLabel } from '@/lib/cards';
+import { GOLD_TEXT } from '@/components/GoldFill';
 import type { CustomerBooking } from '@/lib/api';
 import { addonOptionPrices, getAddonOptions, startAddonPayment, startBookingPayment } from '@/lib/extras';
 import { fmtBookingDate, t } from '@/lib/i18n';
-import { accent, accentDeep, accentSoft, twGray as gray } from '@/lib/theme';
-// Pop-up: plain Tailwind colours, like the web's modals (portaled outside .book-flow).
+import { bf } from '@/lib/theme';
 
 const rm = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const bkId = (id: string) => `BK-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 
-function Sheet({ title, onClose, busy, children, footer }: {
-  title: string; onClose: () => void; busy?: boolean; children: ReactNode; footer?: ReactNode;
-}) {
-  const close = () => { if (!busy) onClose(); };
-  return (
-    <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-      <Pressable style={st.backdrop} onPress={close}>
-        <Pressable style={st.card} onPress={() => {}}>
-          <View style={st.head}>
-            <Text style={st.title}>{title}</Text>
-            <Pressable onPress={close} hitSlop={10} accessibilityLabel={t('Close')} style={{ padding: 4 }}>
-              <X size={16} color={gray[400]} />
-            </Pressable>
-          </View>
-          {children}
-          {footer}
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 function Waiting({ onCancel }: { onCancel: () => void }) {
   return (
     <View style={{ gap: 8, alignItems: 'center', paddingVertical: 6 }}>
-      <ActivityIndicator color={accent} />
-      <Text style={{ color: gray[700], textAlign: 'center', fontSize: 14.5 }}>{t('Confirming your payment…')}</Text>
+      <ActivityIndicator color="#a8873f" />
+      <Text style={{ color: bf.ink, textAlign: 'center', fontSize: 14.5 }}>{t('Confirming your payment…')}</Text>
       <Pressable onPress={onCancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
     </View>
   );
 }
 
-function MainButton({ onPress, disabled, busy, busyLabel, icon, label }: {
-  onPress: () => void; disabled?: boolean; busy?: boolean; busyLabel: string; icon: ReactNode; label: string;
-}) {
+type Pay = ReturnType<typeof usePayment>;
+
+/** Saved card or another way, as pick cards. */
+function PayChoice({ pay }: { pay: Pay }) {
+  if (!pay.card) return null;
   return (
-    <Pressable onPress={onPress} disabled={disabled || busy} style={[st.btn, (disabled || busy) && { opacity: 0.5 }]}>
-      {busy ? <ActivityIndicator size="small" color="#fff" /> : icon}
-      <Text style={st.btnText}>{busy ? busyLabel : label}</Text>
-    </Pressable>
+    <>
+      <PickCard on={pay.useCard} onPress={() => pay.setUseCard(true)}
+        title={t('Pay with {card}', { card: cardLabel(pay.card) })} sub={t('Charged now — no payment page.')} />
+      <PickCard on={!pay.useCard} onPress={() => pay.setUseCard(false)}
+        title={t('Pay another way')} sub={t('Online banking, e-wallet or another card.')} />
+    </>
+  );
+}
+
+function FootText({ small, big }: { small: string; big: string }) {
+  return (
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={st.footSmall} numberOfLines={1}>{small}</Text>
+      <Text style={st.footBig} numberOfLines={1}>{big}</Text>
+    </View>
   );
 }
 
@@ -87,28 +79,29 @@ export function BookingPaySheet({ b, token, onClose, onResult }: {
   };
 
   return (
-    <Sheet title={t('Pay for booking')} onClose={onClose} busy={busy}>
-      <View style={st.body}>
-        <View style={st.summary}>
-          <View style={st.sumTop}>
-            <Text style={st.sumName} numberOfLines={1}>{b.service_name}</Text>
-            <Text style={st.sumId}>{bkId(b.id)}</Text>
+    <Sheet open onClose={() => { if (!busy) onClose(); }}>
+      <SheetHead kicker={t('Payment')} title={t('Pay for booking')} onClose={() => { if (!busy) onClose(); }} />
+      <ScrollView style={st.scroll} contentContainerStyle={st.body}>
+        <View style={st.due}>
+          <View style={st.dueTop}>
+            <Text style={st.dueK}>{t('Amount due')}</Text>
+            <Text style={st.dueId}>{bkId(b.id)}</Text>
           </View>
-          <Text style={st.sumDate}>{fmtBookingDate(b.booking_date)}</Text>
-          <View style={st.sumDue}>
-            <Text style={st.sumDueLabel}>{t('Amount due')}</Text>
-            <Text style={st.sumDueAmt}>RM {rm(amount)}</Text>
-          </View>
+          <Text style={st.dueAmt}>RM {rm(amount)}</Text>
+          <Text style={st.dueSub} numberOfLines={1}>{t(b.service_name)} · {fmtBookingDate(b.booking_date)}</Text>
         </View>
         {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
-        {pay.card && <PayMethodChoice card={pay.card} useCard={pay.useCard} onChange={pay.setUseCard} />}
-        {pay.dialog}
-        {pay.waiting ? <Waiting onCancel={pay.cancel} /> : (
-          <MainButton onPress={go} busy={busy && !pay.dialog} busyLabel={pay.useCard ? t('Charging…') : t('Redirecting…')}
-            icon={<Zap size={16} color="#fff" strokeWidth={2.5} />} label={`${t('Pay')} RM ${rm(amount)}`} />
-        )}
-        {!pay.useCard && <Text style={st.foot}>{t("You'll be redirected to our secure payment page.")}</Text>}
-      </View>
+        <PayChoice pay={pay} />
+        {pay.waiting && <Waiting onCancel={pay.cancel} />}
+        {!pay.useCard && <Text style={st.note}>{t("You'll be redirected to our secure payment page.")}</Text>}
+      </ScrollView>
+      {pay.dialog}
+      <DarkFoot>
+        <FootText small={t('To pay')} big={`RM ${rm(amount)}`} />
+        <GoldButton onPress={go} disabled={pay.waiting} busy={busy && !pay.dialog && !pay.waiting}
+          icon={<Zap size={15} color={GOLD_TEXT} strokeWidth={2.5} />}
+          label={busy && !pay.dialog ? (pay.useCard ? t('Charging…') : t('Redirecting…')) : t('Pay now')} />
+      </DarkFoot>
     </Sheet>
   );
 }
@@ -153,90 +146,61 @@ export function AddonPickerSheet({ b, token, onClose, onResult }: {
     }
   };
 
-  const footer = (
-    <View style={st.footer}>
-      {byCard ? (
-        <View style={st.noteRow}>
-          <CreditCard size={14} color={gray[500]} strokeWidth={2} style={{ marginTop: 1 }} />
-          <Text style={st.note}>{t('Charged to your saved card with this booking after the job.')}</Text>
-        </View>
-      ) : addOnly ? (
-        <Text style={st.note}>{t('Added to this booking — pay it together with the booking.')}</Text>
-      ) : null}
-      {pay.card && !isFree && picked.length > 0 && (
-        <PayMethodChoice card={pay.card} useCard={pay.useCard} onChange={pay.setUseCard} />
-      )}
-      {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
-      {pay.dialog}
-      {pay.waiting ? <Waiting onCancel={pay.cancel} /> : (
-        <MainButton onPress={go} disabled={!picked.length} busy={busy && !pay.dialog}
-          busyLabel={isFree ? t('Adding…') : pay.useCard ? t('Charging…') : t('Redirecting…')}
-          icon={isFree || !picked.length ? <Plus size={16} color="#fff" strokeWidth={2.75} /> : <Zap size={16} color="#fff" strokeWidth={2.5} />}
-          label={isFree || !picked.length
-            ? `${t('Add')}${addOnly && total > 0 ? ` · RM ${rm(total)}` : ''}`
-            : `${t('Pay')} RM ${rm(total)}`} />
-      )}
-    </View>
-  );
+  const close = () => { if (!busy) onClose(); };
+  const n = picked.length;
 
   return (
-    <Sheet title={t('Add add-ons')} onClose={onClose} busy={busy} footer={footer}>
-      <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={st.list}>
-        <Text style={st.sub} numberOfLines={1}>{b.service_name} · {fmtBookingDate(b.booking_date)}</Text>
+    <Sheet open onClose={close}>
+      <SheetHead kicker={t('Add-ons')} title={t('Add to this booking')} onClose={close}
+        sub={`${t(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
+      <ScrollView style={st.scroll} contentContainerStyle={st.body}>
         {q.isPending ? <Text style={st.empty}>{t('Loading add-ons…')}</Text>
           : q.isError ? <Text style={[st.empty, { color: '#ef4444' }]}>{t("Couldn't load add-ons.")}</Text>
           : options.length === 0 ? <Text style={st.empty}>{t('No more add-ons available for this booking.')}</Text>
-          : options.map(a => {
-            const on = picked.includes(a.id);
-            const p = rowPrice(a);
-            const foc = !!q.data?.is_member && a.is_member_special && p === 0;
-            return (
-              <Pressable key={a.id} onPress={() => toggle(a.id)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
-                style={[st.row, on && { borderColor: accentDeep, backgroundColor: accentSoft }]}>
-                <View style={[st.box, on && { backgroundColor: accentDeep, borderColor: accentDeep }]}>
-                  {on && <Check size={12} color="#fff" strokeWidth={3} />}
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={st.rowName} numberOfLines={1}>{a.name}</Text>
-                  {!!a.description && <Text style={st.rowDesc}>{a.description}</Text>}
-                </View>
-                <Text style={st.rowPrice}>{foc ? t('FREE') : `RM ${rm(p)}`}</Text>
-              </Pressable>
-            );
-          })}
+          : options.map(a => (
+            <AddonTile key={a.id} on={picked.includes(a.id)} name={a.name} description={a.description}
+              price={rowPrice(a)} onPress={() => toggle(a.id)} />
+          ))}
+        {byCard ? (
+          <View style={st.noteRow}>
+            <CreditCard size={14} color={bf.muted} strokeWidth={2} style={{ marginTop: 2 }} />
+            <Text style={[st.note, { flex: 1, textAlign: 'left' }]}>{t('Charged to your saved card with this booking after the job.')}</Text>
+          </View>
+        ) : addOnly ? (
+          <Text style={[st.note, { textAlign: 'left', paddingHorizontal: 4 }]}>{t('Added to this booking — pay it together with the booking.')}</Text>
+        ) : null}
+        {!isFree && n > 0 && <PayChoice pay={pay} />}
+        {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
+        {pay.waiting && <Waiting onCancel={pay.cancel} />}
       </ScrollView>
+      {pay.dialog}
+      <DarkFoot>
+        <FootText small={n === 0 ? t('Nothing picked') : n === 1 ? t('{n} add-on', { n }) : t('{n} add-ons', { n })}
+          big={`+ RM ${rm(total)}`} />
+        <GoldButton onPress={go} disabled={!n || pay.waiting} busy={busy && !pay.dialog && !pay.waiting}
+          icon={isFree || !n ? <Plus size={15} color={GOLD_TEXT} strokeWidth={2.75} /> : <Zap size={15} color={GOLD_TEXT} strokeWidth={2.5} />}
+          label={busy && !pay.dialog
+            ? (isFree ? t('Adding…') : pay.useCard ? t('Charging…') : t('Redirecting…'))
+            : isFree || !n ? (n ? t('Add {n}', { n }) : t('Add')) : `${t('Pay')} RM ${rm(total)}`} />
+      </DarkFoot>
     </Sheet>
   );
 }
 
 const st = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 384, maxHeight: '85%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: gray[100] },
-  title: { fontSize: 16, fontWeight: '700', color: gray[900] },
-  body: { paddingHorizontal: 20, paddingVertical: 16, gap: 14 },
-  summary: { borderRadius: 12, backgroundColor: gray[50], paddingHorizontal: 14, paddingVertical: 12 },
-  sumTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  sumName: { flex: 1, fontSize: 16, fontWeight: '600', color: gray[900] },
-  sumId: { fontSize: 11.5, fontFamily: 'monospace', color: gray[400] },
-  sumDate: { fontSize: 14, color: gray[500], marginTop: 2 },
-  sumDue: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: gray[200] },
-  sumDueLabel: { fontSize: 16, color: gray[500] },
-  sumDueAmt: { fontSize: 16, fontFamily: 'monospace', fontWeight: '700', color: gray[900] },
-  err: { borderRadius: 8, backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 8 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  body: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14, gap: 6 },
+  due: { backgroundColor: '#29292f', borderRadius: 16, paddingVertical: 13, paddingHorizontal: 14, marginBottom: 4 },
+  dueTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  dueK: { fontSize: 11, fontWeight: '700', letterSpacing: 1.8, textTransform: 'uppercase', color: '#b9b3a3' },
+  dueId: { fontSize: 11.5, fontFamily: 'monospace', color: '#b9b3a3' },
+  dueAmt: { fontSize: 26, fontWeight: '800', color: GOLD_TEXT, marginTop: 2, letterSpacing: -0.3 },
+  dueSub: { fontSize: 13, color: '#b9b3a3', marginTop: 2 },
+  err: { borderRadius: 12, backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 8 },
   errText: { fontSize: 14, color: '#dc2626' },
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 11, backgroundColor: accent },
-  btnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  foot: { fontSize: 12.5, color: gray[400], textAlign: 'center', marginTop: -4 },
-  list: { paddingHorizontal: 20, paddingVertical: 16, gap: 8 },
-  sub: { fontSize: 14, color: gray[500], marginBottom: 4 },
-  empty: { paddingVertical: 24, textAlign: 'center', fontSize: 16, color: gray[400] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff' },
-  box: { width: 16, height: 16, borderRadius: 4, borderWidth: 1, borderColor: '#d1d5db', alignItems: 'center', justifyContent: 'center' },
-  rowName: { fontSize: 16, fontWeight: '500', color: gray[800] },
-  rowDesc: { fontSize: 14, color: gray[400], lineHeight: 18, marginTop: 1 },
-  rowPrice: { fontSize: 16, fontWeight: '600', color: accentDeep },
-  footer: { paddingHorizontal: 20, paddingVertical: 16, borderTopWidth: 1, borderTopColor: gray[100], gap: 10 },
-  noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  note: { flex: 1, fontSize: 14, color: gray[500] },
+  note: { fontSize: 12.5, color: bf.muted, textAlign: 'center', marginTop: 2 },
+  noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 4, marginTop: 2 },
+  empty: { paddingVertical: 24, textAlign: 'center', fontSize: 15, color: bf.muted },
+  footSmall: { fontSize: 12.5, color: '#b9b3a3' },
+  footBig: { fontSize: 19, fontWeight: '800', color: '#f5f2ea', marginTop: 1 },
 });
