@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { CalendarPlus, Camera, CheckCircle2, Clock, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,7 +15,7 @@ import { VanPills, usePayment } from '@/components/booking/Extras';
 import { CARD_MIN } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
-import { deleteBookingPhoto, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
+import { deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, t, useT } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import { addBookingReminder, isUpcoming } from '@/lib/reminder';
@@ -68,6 +68,12 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   const insets = useSafeAreaInsets();
   const { lang } = useT();
   const isCancelled = b.status === 'cancelled';
+  // The Add-on sheet's list (and prices) is fetched as the card shows, so
+  // tapping "Add-on" opens it filled instead of waiting on the server.
+  const addable = !!canAdd && !isCancelled && !b.team_completed_at;
+  useEffect(() => {
+    if (addable) void queryClient.prefetchQuery({ queryKey: ['addon-options', b.id], queryFn: () => getAddonOptions(token, b.id), staleTime: 60_000 });
+  }, [addable, b.id, token]);
   const photos = (b.attachment_urls ?? []).filter(u => u && isImageUrl(u));
   const paid = b.payment_status === 'paid' || b.payment_status === 'cash';
   const partialRedeem = b.payment_status === 'redemption' && b.outstanding_amount > 0;

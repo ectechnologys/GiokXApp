@@ -8,6 +8,7 @@ import { useColorScheme } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
+import { LaunchLogo } from '@/components/LaunchLogo';
 import { queryClient, usePrefetch } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 import { setOutboxSession } from '@/lib/chatOutbox';
@@ -57,6 +58,7 @@ function Routes() {
   if (loading) return null;
 
   return (
+    <>
     <Stack screenOptions={{ headerShown: false, headerTintColor: accent, headerTitleStyle: { color: '#111827', fontWeight: '700' }, headerShadowVisible: false }}>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" />
@@ -72,6 +74,8 @@ function Routes() {
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
     </Stack>
+    <LaunchLogo active={!!session} />
+    </>
   );
 }
 

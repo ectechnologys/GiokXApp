@@ -31,7 +31,7 @@ export const queryClient = new QueryClient({
 // (slots, chat, van ETA) and anything keyed by the sign-in token are left out.
 const KEEP = new Set([
   'bookings', 'profile', 'coins', 'services', 'booking-config', 'peak-rules', 'addons', 'price-addons',
-  'holidays', 'display-settings', 'site-sections', 'public-reviews', 'my-reviews', 'support',
+  'holidays', 'addon-options', 'display-settings', 'site-sections', 'public-reviews', 'my-reviews', 'support',
 ]);
 const CACHE_VERSION = 1;
 const MAX_AGE = 7 * DAY;
