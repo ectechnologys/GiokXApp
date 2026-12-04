@@ -162,7 +162,8 @@ export default function Book() {
 
   // ── Availability for the picked date ──────────────────────────────────────
   const slotsQ = useQuery({
-    queryKey: ['slots', date, session?.customer.id],
+    // Same key the calendar used for this day, so its answer shows at once.
+    queryKey: ['slots', date, token ? 'me' : 'anon'],
     queryFn: () => getSlots(date!, token),
     enabled: !!date && step === 2,
     refetchInterval: 10_000,

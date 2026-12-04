@@ -1,20 +1,85 @@
 // Cached server data for the signed-in customer (React Query). Screens read
 // these hooks; pull-to-refresh and focus refetch keep them fresh.
-import { focusManager, QueryClient, useQuery } from '@tanstack/react-query';
+import { dehydrate, focusManager, hydrate, QueryClient, useQuery } from '@tanstack/react-query';
+import { File, Paths } from 'expo-file-system';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { ApiError, getBookings, getProfile } from '@/lib/api';
-import { getCoins } from '@/lib/booking';
+import { getAddons, getBookingConfig, getCoins, getPeakRules, getServices } from '@/lib/booking';
 import { useSession } from '@/lib/session';
+
+const DAY = 24 * 60 * 60_000;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
+      // Kept a day (not 5 minutes) so a screen opened again later, or the
+      // next launch via the disk copy below, shows its last data at once.
+      gcTime: DAY,
       retry: (count, err) => !(err instanceof ApiError && err.status === 401) && count < 2,
     },
   },
 });
+
+// ── Disk copy ────────────────────────────────────────────────────────────────
+// Each launch used to start empty and wait ~1 s per server call before any
+// screen had something to show. The last answers are saved to the app's own
+// storage and loaded back before the first screen draws; they show straight
+// away and refresh in the background (they load as stale). Live-moving data
+// (slots, chat, van ETA) and anything keyed by the sign-in token are left out.
+const KEEP = new Set([
+  'bookings', 'profile', 'coins', 'services', 'booking-config', 'peak-rules', 'addons', 'price-addons',
+  'holidays', 'display-settings', 'site-sections', 'public-reviews', 'my-reviews', 'support',
+]);
+const CACHE_VERSION = 1;
+const MAX_AGE = 7 * DAY;
+const disk = new File(Paths.document, 'query-cache.json');
+
+try {
+  if (disk.exists) {
+    const v = JSON.parse(disk.textSync());
+    if (v?.v === CACHE_VERSION && Date.now() - v.at < MAX_AGE) hydrate(queryClient, v.state);
+  }
+} catch { /* a bad copy just means a cold start */ }
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function saveSoon() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      const state = dehydrate(queryClient, {
+        shouldDehydrateQuery: q => q.state.status === 'success' && KEEP.has(String(q.queryKey[0])),
+      });
+      if (!state.queries.length) { if (disk.exists) disk.delete(); return; }
+      disk.write(JSON.stringify({ v: CACHE_VERSION, at: Date.now(), state }));
+    } catch { /* next change tries again */ }
+  }, 2000);
+}
+queryClient.getQueryCache().subscribe(e => {
+  if (e.type === 'added' || e.type === 'removed' || (e.type === 'updated' && e.action.type === 'success')) saveSoon();
+});
+
+// ── Warm-up ──────────────────────────────────────────────────────────────────
+// What Home, Book and the price list need, fetched together right after
+// sign-in / launch instead of one screen at a time when each is opened.
+// Booking add-ons for every service come too, so picking a service shows its
+// extras without a wait.
+export function usePrefetch(customerId: string | null | undefined) {
+  useEffect(() => {
+    if (!customerId) return;
+    const q = queryClient;
+    void q.prefetchQuery({ queryKey: ['booking-config'], queryFn: getBookingConfig, staleTime: 60_000 });
+    void q.prefetchQuery({ queryKey: ['peak-rules'], queryFn: getPeakRules, staleTime: 5 * 60_000 });
+    void q.fetchQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000 })
+      .then(list => {
+        for (const s of list) void q.prefetchQuery({ queryKey: ['addons', s.id], queryFn: () => getAddons(s.id), staleTime: 5 * 60_000 });
+      })
+      .catch(() => {});
+  }, [customerId]);
+}
 
 // React Query's "window focus" for a phone app: coming back to the app counts
 // as focus, so anything stale (settings changed on the web meanwhile) reloads.

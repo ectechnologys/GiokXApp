@@ -51,7 +51,8 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
   });
   const unavailable = useMemo(() => {
     const s = new Set<string>();
-    if (!qs.every(q => q.isFetched)) return s;
+    // Each day greys out as its own answer arrives, instead of the whole
+    // month waiting for the slowest of ~30 calls.
     const nowHour = new Date().getHours();
     qs.forEach((q, i) => {
       const k = openKeys[i];

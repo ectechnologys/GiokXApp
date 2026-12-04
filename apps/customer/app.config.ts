@@ -94,6 +94,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    './plugins/withHttpConcurrency',
     'expo-secure-store',
     [
       'expo-image-picker',

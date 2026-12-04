@@ -8,7 +8,7 @@ import { useColorScheme } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
-import { queryClient } from '@/lib/queries';
+import { queryClient, usePrefetch } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 import { setOutboxSession } from '@/lib/chatOutbox';
 import { useLiveSync } from '@/lib/liveSync';
@@ -20,6 +20,7 @@ function Routes() {
   const { session, loading } = useSession();
   // Admin saves (membership, prices, services, add-ons, settings) land at once.
   useLiveSync(session?.customer.id);
+  usePrefetch(session?.customer.id);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();
@@ -42,10 +43,11 @@ function Routes() {
     setTimeout(() => router.push(to as never), 0);
   }, [loading, session]);
 
-  // Signing out drops every cached screen's data.
+  // Signing out drops every cached screen's data. Not while the saved session
+  // is still loading: that would wipe the copy just restored from disk.
   useEffect(() => {
-    if (!session) queryClient.clear();
-  }, [session]);
+    if (!loading && !session) queryClient.clear();
+  }, [loading, session]);
 
   // Chat messages waiting to go send from any screen (lib/chatOutbox).
   useEffect(() => {
