@@ -702,6 +702,27 @@ export default function Book() {
     <Notice tone="warn">{cfg?.bookingFrom ? `Online booking opens for dates from ${fmtDate(cfg.bookingFrom)}.` : 'No dates are open for booking right now.'}</Notice>
   );
 
+  // The summary shows the visits' totals once a date is ticked (steps 1–2) or at checkout.
+  const multiLive = multiOn && (step === 4 ? multiPicks.length > 0 : multiDates.length > 0);
+  const summaryEl = (
+    <SummaryCard
+      service={service} isMember={mem} date={date} time={time} timeFormat={timeFormat}
+      addons={pickedAddons.map(a => ({ id: a.id, name: a.name, price: price?.eff.get(a.id) ?? a.price }))}
+      addonTotal={price?.addonTotal ?? 0} priceFrom={price?.from ?? null} slotPrice={price?.slotPrice ?? null}
+      peakName={price?.peak.rule?.name ?? ''}
+      sdAmount={(multiTotals && multiLive ? multiTotals.sd : price?.sd) ?? 0}
+      sdCfg={(multiTotals && multiLive ? multiTotals.sdCfg : price?.sdCfg) ?? null}
+      taxRate={cfg?.taxRate ?? 0} taxMode={cfg?.taxMode ?? 'exclusive'} taxName={cfg?.taxName || 'Tax'}
+      tax={(multiTotals && multiLive ? multiTotals.tax : price?.tax) ?? { tax: 0, total: 0, rounding: 0 }} checkout={step === 4}
+      multi={multiOn && step < 4 ? { dates: multiDates, picks: multiPicks, working: workingDateKey, onRemove: removeMultiPick, hideTimes: order === 'date-first' } : null}
+      visits={multiOn && step === 4 ? multiPicks : null}
+      points={{
+        name: pointsName, enabled: pointsOn && balance > 0, balance, whole, use: usePoints, onToggle: setUsePoints,
+        amount: pointsAmount, onAmount: setPointsAmount, applied: pointsApplied,
+      }}
+    />
+  );
+
   const stepView = (() => {
     if (failed) {
       return <PaymentFailedStep tenantName={tenant.name} {...failed}
@@ -753,9 +774,9 @@ export default function Book() {
         draft={draft} setDraft={setDraft} chosen={chosen} coverage={coverage} notes={notes} setNotes={setNotes} />;
     }
     if (step === 4 && (multiOn ? multiPicks.length > 0 : !!(service && date && time && price))) {
-      return <ConfirmStep tenantName={tenant.name} serviceName={service?.name ?? ''} slotPrice={price?.slotPrice ?? null} isMember={mem}
-        date={date ?? ''} time={time ?? ''} timeFormat={timeFormat} addons={pickedAddons} addonTotal={price?.addonTotal ?? 0}
-        visits={multiOn ? multiPicks : null}
+      return <ConfirmStep tenantName={tenant.name} serviceName={service?.name ?? ''}
+        date={date ?? ''} time={time ?? ''} timeFormat={timeFormat}
+        visits={multiOn ? multiPicks : null} middle={!paying && !failed ? summaryEl : null}
         name={cust?.name ?? ''} phone={cust?.phone_e164 ?? ''}
         addressLine={[addr.unit.trim(), addr.address.trim()].filter(Boolean).join(', ')}
         addressSub={[addr.postcode.trim(), addr.city.trim()].filter(Boolean).join(' ')}
@@ -774,14 +795,12 @@ export default function Book() {
   })();
 
   const showFoot = step !== 5 && !paying && !failed;
-  // The summary shows the visits' totals once a date is ticked (steps 1–2) or at checkout.
-  const multiLive = multiOn && (step === 4 ? multiPicks.length > 0 : multiDates.length > 0);
 
   const stepLabels = order === 'date-first'
     ? [t('Date'), t('Service and time'), t('Your details'), t('Confirm')]
     : [t('Service'), t('Date and time'), t('Your details'), t('Confirm')];
   const shownStep = paying ? 4 : step;
-  const showSummary = !paying && !failed && (step === 4 || (multiOn && step === 2 && multiDates.length > 0));
+  const showSummary = !paying && !failed && multiOn && step === 2 && multiDates.length > 0;
 
   // Bottom bar: what is picked so far, and the price (or what to pick next).
   const toPay = Math.max(0, r2(total - pointsApplied));
@@ -838,24 +857,7 @@ export default function Book() {
           )}
         </View>
 
-        {showSummary && (
-          <SummaryCard
-            service={service} isMember={mem} date={date} time={time} timeFormat={timeFormat}
-            addons={pickedAddons.map(a => ({ id: a.id, name: a.name, price: price?.eff.get(a.id) ?? a.price }))}
-            addonTotal={price?.addonTotal ?? 0} priceFrom={price?.from ?? null} slotPrice={price?.slotPrice ?? null}
-            peakName={price?.peak.rule?.name ?? ''}
-            sdAmount={(multiTotals && multiLive ? multiTotals.sd : price?.sd) ?? 0}
-            sdCfg={(multiTotals && multiLive ? multiTotals.sdCfg : price?.sdCfg) ?? null}
-            taxRate={cfg?.taxRate ?? 0} taxMode={cfg?.taxMode ?? 'exclusive'} taxName={cfg?.taxName || 'Tax'}
-            tax={(multiTotals && multiLive ? multiTotals.tax : price?.tax) ?? { tax: 0, total: 0, rounding: 0 }} checkout={step === 4}
-            multi={multiOn && step < 4 ? { dates: multiDates, picks: multiPicks, working: workingDateKey, onRemove: removeMultiPick, hideTimes: order === 'date-first' } : null}
-            visits={multiOn && step === 4 ? multiPicks : null}
-            points={{
-              name: pointsName, enabled: pointsOn && balance > 0, balance, whole, use: usePoints, onToggle: setUsePoints,
-              amount: pointsAmount, onAmount: setPointsAmount, applied: pointsApplied,
-            }}
-          />
-        )}
+        {showSummary && summaryEl}
       </KeyboardAwareScrollView>
 
       {/* Pinned dark bar: what's picked and the price · Continue (gold) / Pay (cream). */}

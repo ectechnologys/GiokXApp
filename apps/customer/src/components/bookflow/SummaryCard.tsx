@@ -112,26 +112,28 @@ export function SummaryCard(p: SummaryProps) {
     const toPay = Math.max(0, Math.round((grandTotal - applied) * 100) / 100);
     return (
       <View style={st.card}>
-        {isMulti ? (
-          <View style={st.head}>
-            <Text style={st.h3}>{t('Your {n} bookings', { n: p.visits!.length })}</Text>
-            <Text style={st.live}>{t('Ready')}</Text>
-          </View>
-        ) : head}
+        <View style={st.head}>
+          <Text style={st.h3}>{t('Visits and price')}</Text>
+          {isMulti && <Text style={st.live}>{t('{n} visits', { n: p.visits!.length })}</Text>}
+        </View>
         <View>
           {isMulti ? p.visits!.map((v, i) => (
             <View key={v.dateKey} style={[st.visit, i > 0 && st.visitSep]}>
-              <View style={st.visitH}><Text style={st.visitHText}>{`${fmtDayMid(v.dateKey)} · ${fmtBookingTime(v.time, p.timeFormat)}`}</Text></View>
+              <View style={st.visitH}><Text style={st.visitHText}>{`${t('Visit {n}', { n: i + 1 })} · ${fmtDayMid(v.dateKey)} · ${fmtBookingTime(v.time, p.timeFormat)}`}</Text></View>
               <Line label={`${v.serviceName}${v.member ? ` · ${t('Member')}` : ''}`} value={rm(v.basePrice)} />
               {!!v.peakName && <Line label={`${t('Peak day')} · ${v.peakName}`} color={accent} />}
               {v.addons.map(a => <Line key={a.id} label={a.name} value={rm(a.price)} />)}
+              {!!v.requestedMaidLabel && <Line label={t('Team: {name}', { name: v.requestedMaidLabel })} />}
             </View>
           )) : (
-            <>
+            <View style={st.visit}>
+              {!!p.date && !!p.time && (
+                <View style={st.visitH}><Text style={st.visitHText}>{`${fmtDayMid(p.date)} · ${fmtBookingTime(p.time, p.timeFormat)}`}</Text></View>
+              )}
               <Line label={`${p.service!.name}${p.isMember ? ` · ${t('Member')}` : ''}`} value={rm(basePrice ?? 0)} />
               {!!p.peakName && <Line label={`${t('Peak day')} · ${p.peakName}`} color={accent} />}
               {p.addons.map(a => <Line key={a.id} label={a.name} value={rm(a.price)} />)}
-            </>
+            </View>
           )}
           {breakdown}
           <Big label={t('Total')} value={rm(grandTotal)} />

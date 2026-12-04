@@ -1,6 +1,7 @@
 // Web ConfirmStep ("Review your booking"), SuccessStep, PaymentFailedStep and
 // the payment-return "checking" spinner.
 import { CalendarDays, CheckCircle2, MapPin, XCircle } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { GOLD_TEXT } from '@/components/GoldFill';
@@ -25,16 +26,16 @@ function ConfirmRow({ label, value, note }: { label: string; value: string; note
   );
 }
 
-export function ConfirmStep({ tenantName, serviceName, slotPrice, isMember, date, time, timeFormat, addons, addonTotal, name, phone, addressLine, addressSub, lobby, notes, visits }: {
-  tenantName: string; serviceName: string; slotPrice: number | null; isMember: boolean;
+export function ConfirmStep({ tenantName, serviceName, date, time, timeFormat, name, phone, addressLine, addressSub, lobby, notes, visits, middle }: {
+  tenantName: string; serviceName: string;
   date: string; time: string; timeFormat: '12h' | '24h';
-  addons: { name: string }[]; addonTotal: number;
   name: string; phone: string; addressLine: string; addressSub: string; lobby: string; notes: string;
-  /** Multi-date checkout: one row per visit replaces Service / Extras / When. */
+  /** Multi-date checkout: the hero lists every visit. */
   visits?: MultiPick[] | null;
+  /** The visits-and-price card, shown between the hero and the details. */
+  middle?: ReactNode;
 }) {
   const { t } = useT();
-  const r2 = (n: number) => Math.round(n * 100) / 100;
   const isMulti = !!visits?.length;
   return (
     <View>
@@ -57,29 +58,10 @@ export function ConfirmStep({ tenantName, serviceName, slotPrice, isMember, date
           </View>
         )}
       </View>
+      {middle ? <View style={{ marginBottom: 12 }}>{middle}</View> : null}
       <View style={st.review}>
         {/* marginBottom -1 clips the last row's divider (web :last-child). */}
         <View style={{ marginBottom: -1 }}>
-        {isMulti ? visits!.map((p, i) => (
-          <ConfirmRow key={p.dateKey} label={t('Visit {n}', { n: i + 1 })}
-            value={`${fmtDayLong(p.dateKey)} · ${fmtBookingTime(p.time, timeFormat)}`}
-            note={[
-              `${p.serviceName} RM ${r2(p.basePrice)}`,
-              ...p.addons.map(a => `${a.name} RM ${r2(a.price)}`),
-              ...(p.addons.length ? [t('RM {n} total', { n: r2(p.price) })] : []),
-              ...(p.member ? [t('Member price')] : []),
-              ...(p.requestedMaidLabel ? [t('Team: {name}', { name: p.requestedMaidLabel })] : []),
-            ].join(' · ')} />
-        )) : (
-          <>
-            <ConfirmRow label={t('Service')} value={serviceName}
-              note={slotPrice !== null ? `RM ${r2(slotPrice)}${isMember ? ` · ${t('Member price')}` : ''}` : undefined} />
-            {addons.length > 0 && (
-              <ConfirmRow label={t('Extras ({n})', { n: addons.length })} value={addons.map(a => a.name).join(' · ')} note={`+ RM ${r2(addonTotal)}`} />
-            )}
-            <ConfirmRow label={t('When')} value={fmtDayLong(date)} note={fmtBookingTime(time, timeFormat)} />
-          </>
-        )}
         <ConfirmRow label={t('Customer')} value={name || '—'} note={phone} />
         <ConfirmRow label={t('Address')} value={addressLine || '—'} note={addressSub} />
         {!!lobby && <ConfirmRow label={t('Lobby / guard')} value={lobby} />}
