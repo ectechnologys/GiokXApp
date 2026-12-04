@@ -43,7 +43,11 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
     [`tenant-${tid}-appointments`, ...live.map(b => chatTopic(b.id)), ...(supportTopic ? [supportTopic] : [])],
     (topic, event, p) => {
       if (topic === `tenant-${tid}-appointments`) {
-        if (event === 'changed') {
+        // `status` is the server's early ping (status and times only, sent
+        // before it works out the chat flags); `changed` follows with those
+        // flags and asks for the bookings to be checked again.
+        if (event === 'status') applyStatusTap(p);
+        else if (event === 'changed') {
           applyStatusTap(p);
           void queryClient.invalidateQueries({ queryKey: ['bookings'] });
         }
