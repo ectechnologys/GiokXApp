@@ -10,7 +10,7 @@ import { tenant } from '@/config/tenant';
 import { inOutbox, useOutboxEntries } from '@/lib/chatOutbox';
 import { useChatReads } from '@/lib/chatReads';
 import type { CustomerBooking } from '@/lib/api';
-import { chatList, supportList, type ChatMessage } from '@/lib/extras';
+import { chatList, supportList, type ChatMessage, type VanEta } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
 import { holdLive, useHeldAll, useLiveTopics, withHeld } from '@/lib/live';
 import { queryClient, useBookings } from '@/lib/queries';
@@ -131,6 +131,12 @@ function applyStatusTap(p: any) {
   const id = p?.appointmentId;
   if (!id || p?.source !== 'staff-status') return;
   if (p.kind === 'driver') {
+    // The crew's driver tapped Arrived (or past it): drop their van from the
+    // ETA now, so Home's "Crew arrives at" line goes at once; the refetch
+    // below confirms it.
+    if (p.driver_leg !== 'pickup' && p.job_status && p.job_status !== 'in_progress') {
+      queryClient.setQueryData<{ vans: VanEta[]; now: number }>(['van-eta', id], d => d && { ...d, vans: d.vans.filter(v => v.leg === 'pickup') });
+    }
     void queryClient.invalidateQueries({ queryKey: ['van-eta', id] });
   }
   queryClient.setQueriesData<CustomerBooking[]>({ queryKey: ['bookings'] }, list => list?.map(b => {

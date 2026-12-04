@@ -231,12 +231,14 @@ const sendVan = (vans: VanEta[] | undefined) => vans?.find(v => v.leg !== 'picku
  *  the van is on the way it stays empty (dashes, van at the start). */
 function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: string; timeFormat: '12h' | '24h' }) {
   const { t } = useT();
-  // Always there until the crew arrives; filled in once the van is on the
-  // way (on the day, with a driver, while it reports), blank until then.
-  const show = b.status !== 'cancelled' && !b.team_arrived_at && !b.team_completed_at;
+  // Follows the DRIVER bringing the crew, not the team: the line stays while
+  // that van is on the way, even if the team has already tapped Arrived, and
+  // goes when the driver taps Arrived (the server stops reporting the van).
+  // Before the van sets off it shows blank, until the team arrives.
+  const open = b.status !== 'cancelled' && !b.team_completed_at;
   // Only the van bringing the crew (send); the pick-up run afterwards isn't shown.
   const sender = (b.assignees ?? []).find(a => a.role.startsWith('Driver') && !a.role.includes('Pickup'));
-  const on = show && b.booking_date === todayIso() && !!sender;
+  const on = open && b.booking_date === todayIso() && !!sender;
   // Same key and shape as the Appointments card, so the two share one fetch.
   const q = useQuery({
     queryKey: ['van-eta', b.id],
@@ -251,6 +253,10 @@ function VanArrival({ b, token, timeFormat }: { b: CustomerBooking; token: strin
   const [slide] = useState(() => new Animated.Value(0));
   const found = on ? sendVan(q.data?.vans) : undefined;
   const van = found && found.km != null && found.min != null ? { ...found, km: found.km, min: found.min } : null;
+  // Seen on the way earlier (this run or a saved start distance) and no longer
+  // reported = the driver has arrived.
+  const wasOnWay = found ? true : (vanStart.get(b.id) ?? 0) > 0;
+  const show = open && (!!van || (!wasOnWay && !b.team_arrived_at));
 
   let done = 0, arrive = '—', sub = '— km · — min';
   if (van) {
