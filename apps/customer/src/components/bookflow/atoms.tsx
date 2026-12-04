@@ -1,13 +1,14 @@
 // Shared bits of the web booking flow (BookingFlowPage.tsx / .css) for the
 // app: --bf-* sizes, the Stepper, step heading, field atoms, the bottom sheet
 // the web shows its modals as on a phone, and the web's formatting helpers.
-import { Check, Lock } from 'lucide-react-native';
+import { ArrowRight, Check, Lock, X } from 'lucide-react-native';
 import type { ComponentProps, ReactNode } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
+import { GOLD_TEXT, GOLD_TEXT_LIGHT, goldGlass, goldGlassLight } from '@/components/GoldFill';
 
 import { getLang, useT } from '@/lib/i18n';
 import { accent, bf } from '@/lib/theme';
@@ -158,30 +159,76 @@ export function Tick({ on, color = bf.ink, size = 18, radius = 5 }: { on: boolea
 // footer carries its own padding; the sheet only clears the system bar. ──────
 
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
-  const insets = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <DismissKeyboard style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior="padding" style={s.scrim}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View style={[s.sheet, { paddingBottom: insets.bottom }]}>{children}</View>
+          <View style={s.sheet}>
+            <View style={s.grab} />
+            {children}
+          </View>
         </KeyboardAvoidingView>
       </DismissKeyboard>
     </Modal>
   );
 }
 
-/** Footer used by both add-on sheets: "n added · RM x" + ink button. */
-export function SheetFoot({ count, total, button, onPress }: { count: number; total: number; button: string; onPress: () => void }) {
+/** Sheet heading: gold kicker, big title, a line under it and a round close. */
+export function SheetHead({ kicker, title, sub, onClose }: { kicker: string; title: string; sub?: string; onClose: () => void }) {
   const { t } = useT();
   return (
-    <View style={s.foot}>
-      <Text style={s.footText}>
-        {t('{n} added', { n: count })}
-        {count > 0 && <Text> · <Text style={s.footTotal}>{`RM ${total.toFixed(2).replace(/\.00$/, '')}`}</Text></Text>}
-      </Text>
-      <Pressable onPress={onPress} style={({ pressed }) => [s.footBtn, pressed && { backgroundColor: bf.ink2 }]}>
-        <Text style={s.footBtnText}>{button}</Text>
+    <View style={s.sheetHead}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.sheetK}>{kicker}</Text>
+        <Text style={s.sheetT}>{title}</Text>
+        {!!sub && <Text style={s.sheetP}>{sub}</Text>}
+      </View>
+      <Pressable onPress={onClose} hitSlop={8} style={s.sheetX} accessibilityLabel={t('Close')}>
+        <X size={16} color={bf.muted} strokeWidth={2.5} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** One extra as a card: tick box, name, note and price; dark with gold when picked. */
+export function AddonTile({ on, name, description, price, onPress }: {
+  on: boolean; name: string; description?: string | null; price: number; onPress: () => void;
+}) {
+  const { t } = useT();
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.tile, pressed && !on && s.tilePressed, on && s.tileOn]}>
+      <View style={[s.tileBox, on && s.tileBoxOn]}>
+        {on && <Check size={14} color={GOLD_TEXT} strokeWidth={3} />}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[s.tileName, on && { color: '#f5f2ea' }]}>{name}</Text>
+        {description ? <Text style={[s.tileDesc, on && { color: '#b9b3a3' }]}>{description}</Text> : null}
+      </View>
+      {Number(price) > 0 ? (
+        <Text style={[s.tilePrice, on && { color: GOLD_TEXT }]}>{`+ RM ${Number(price)}`}</Text>
+      ) : (
+        <View style={[s.free, on && s.freeOn]}><Text style={[s.freeText, on && { color: GOLD_TEXT }]}>{t('Free')}</Text></View>
+      )}
+    </Pressable>
+  );
+}
+
+/** Dark footer of the extras sheets: "n extras added / + RM x" and a gold button. */
+export function SheetFoot({ count, total, button, onPress }: { count: number; total: number; button: string; onPress: () => void }) {
+  const { t } = useT();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[s.foot, { paddingBottom: Math.max(14, insets.bottom + 8) }]}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.footSmall} numberOfLines={1}>
+          {count === 0 ? t('No extras') : count === 1 ? t('{n} extra added', { n: count }) : t('{n} extras added', { n: count })}
+        </Text>
+        <Text style={s.footBig} numberOfLines={1}>{`+ RM ${total.toFixed(2).replace(/\.00$/, '')}`}</Text>
+      </View>
+      <Pressable onPress={onPress} style={({ pressed }) => [s.footBtn, pressed && { opacity: 0.85 }]}>
+        <Text style={s.footBtnText} numberOfLines={1}>{button}</Text>
+        <ArrowRight size={15} color={GOLD_TEXT} strokeWidth={2.5} />
       </Pressable>
     </View>
   );
@@ -207,13 +254,30 @@ export const s = StyleSheet.create({
 
   scrim: { flex: 1, backgroundColor: 'rgba(20,20,15,0.35)', justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: bf.paper, borderWidth: 1, borderBottomWidth: 0, borderColor: bf.line, borderTopLeftRadius: 16, borderTopRightRadius: 16,
-    maxHeight: '84%', overflow: 'hidden',
+    backgroundColor: '#f5f2ea', borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    maxHeight: '86%', overflow: 'hidden',
     shadowColor: '#14140f', shadowOpacity: 0.35, shadowRadius: 30, shadowOffset: { width: 0, height: -8 }, elevation: 12,
   },
-  foot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: line2 },
-  footText: { fontSize: 14, color: bf.muted, flexShrink: 1 },
-  footTotal: { color: bf.ink, fontWeight: '600', fontSize: 15 },
-  footBtn: { backgroundColor: bf.ink, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8 },
-  footBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#d6cfbf', marginTop: 10 },
+  sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 12, paddingHorizontal: 18, paddingBottom: 10 },
+  sheetK: { fontSize: 11.5, fontWeight: '700', letterSpacing: 2, textTransform: 'uppercase', color: GOLD_TEXT_LIGHT },
+  sheetT: { fontSize: 21, fontWeight: '800', letterSpacing: -0.3, color: bf.ink, marginTop: 4 },
+  sheetP: { fontSize: 13.5, color: bf.muted, lineHeight: 19, marginTop: 4 },
+  sheetX: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, alignItems: 'center', justifyContent: 'center' },
+  tile: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 14 },
+  tilePressed: { borderColor: pressedLine, backgroundColor: bf.hover },
+  tileOn: { backgroundColor: bf.ink, borderColor: bf.ink },
+  tileBox: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: '#cfc8b8', alignItems: 'center', justifyContent: 'center' },
+  tileBoxOn: { borderColor: '#c3a46f', backgroundColor: 'rgba(233,207,156,0.16)' },
+  tileName: { fontSize: 15, fontWeight: '600', color: bf.ink },
+  tileDesc: { fontSize: 12.5, color: bf.muted, marginTop: 1, lineHeight: 17 },
+  tilePrice: { fontSize: 14, fontWeight: '700', color: bf.ink },
+  free: { paddingVertical: 2, paddingHorizontal: 8, borderRadius: 999, ...goldGlassLight },
+  freeOn: { backgroundColor: 'rgba(233,207,156,0.12)', borderColor: 'rgba(233,207,156,0.4)' },
+  freeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: GOLD_TEXT_LIGHT },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 14, paddingHorizontal: 16, backgroundColor: '#29292f', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  footSmall: { fontSize: 12.5, color: '#b9b3a3' },
+  footBig: { fontSize: 19, fontWeight: '800', color: '#f5f2ea', marginTop: 1 },
+  footBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 14, ...goldGlass },
+  footBtnText: { color: GOLD_TEXT, fontSize: 14.5, fontWeight: '700' },
 });

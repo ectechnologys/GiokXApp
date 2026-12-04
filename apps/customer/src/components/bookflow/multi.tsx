@@ -1,15 +1,16 @@
 // Multi-date checkout (web BookingFlowPage: MultiPick, MULTI_MAX, the
 // MultiAddonPrompt, the per-visit
 // "Add extras to any visit" sheet raised on Continue).
-import { X } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { GOLD_TEXT, GOLD_TEXT_LIGHT, goldGlassLight } from '@/components/GoldFill';
 
 import { priceAddons, type AddonRow } from '@/lib/booking';
 import { fmtBookingTime, useT } from '@/lib/i18n';
-import { accent, accentSoft, accentTint, bf } from '@/lib/theme';
+import { bf } from '@/lib/theme';
 
-import { fmtDayMid, line2, Sheet, Tick } from './atoms';
+import { AddonTile, fmtDayMid, Sheet, SheetFoot, SheetHead } from './atoms';
 
 /** Web MULTI_MAX — payments-start refuses more than 10 visits. */
 export const MULTI_MAX = 10;
@@ -106,92 +107,44 @@ export function MultiAddonPrompt({ open, onClose, onConfirm, visits, tenantName,
 
   return (
     <Sheet open={open} onClose={onClose}>
-      <View style={st.head}>
-        <Text style={st.headK}>{t('Optional extras')}</Text>
-        <Pressable onPress={onClose} hitSlop={8} style={st.x} accessibilityLabel={t('Close')}>
-          <X size={16} color={bf.muted2} strokeWidth={2.5} />
-        </Pressable>
-        <Text style={st.headT}>{t('Add extras to any visit')}</Text>
-        <Text style={st.headP}>
-          {visits.length === 1 ? t('This visit has no extras yet.') : t('These {n} visits have no extras yet.', { n: visits.length })}{' '}
-          {t('Anything you tick is added to that visit only — {name} bills each visit separately.', { name: tenantName })}
-        </Text>
-      </View>
+      <SheetHead kicker={t('Optional extras')} title={t('Add extras to any visit')} onClose={onClose}
+        sub={`${visits.length === 1 ? t('This visit has no extras yet.') : t('These {n} visits have no extras yet.', { n: visits.length })} ${t('Anything you tick is added to that visit only — {name} bills each visit separately.', { name: tenantName })}`} />
 
-      <ScrollView style={st.body} contentContainerStyle={{ padding: 14, gap: 12 }}>
+      <ScrollView style={st.body} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14, gap: 14 }}>
         {visits.map((v, i) => {
           const n = sel[v.dateKey]?.length ?? 0;
           return (
-            <View key={v.dateKey} style={st.card}>
-              <View style={st.cardHead}>
+            <View key={v.dateKey} style={{ gap: 6 }}>
+              <View style={st.visitHead}>
                 <View style={st.idx}><Text style={st.idxText}>{i + 1}</Text></View>
-                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={st.when} numberOfLines={1}>{`${fmtDayMid(v.dateKey)} · ${fmtBookingTime(v.time, timeFormat)}`}</Text>
                   <Text style={st.svc} numberOfLines={1}>{v.serviceName}</Text>
                 </View>
                 <Text style={[st.sub, n > 0 && st.subOn]}>{n > 0 ? `+ RM ${r2(visitExtras(v))}` : t('No extras')}</Text>
               </View>
-              <View style={{ padding: 4 }}>
-                {v.serviceAddons.map(a => {
-                  const on = sel[v.dateKey]?.includes(a.id) ?? false;
-                  return (
-                    <Pressable key={a.id} onPress={() => toggle(v.dateKey, a.id)}
-                      style={({ pressed }) => [st.opt, on && { backgroundColor: accentTint }, pressed && !on && { backgroundColor: bf.hover }]}>
-                      <Tick on={on} />
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={st.optName}>{a.name}</Text>
-                        {a.description ? <Text style={st.optDesc}>{a.description}</Text> : null}
-                      </View>
-                      <Text style={st.optPrice}>RM {optPrice(v, a)}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {v.serviceAddons.map(a => (
+                <AddonTile key={a.id} on={sel[v.dateKey]?.includes(a.id) ?? false} name={a.name} description={a.description}
+                  price={optPrice(v, a)} onPress={() => toggle(v.dateKey, a.id)} />
+              ))}
             </View>
           );
         })}
       </ScrollView>
 
-      <View style={st.foot}>
-        <Text style={st.footText}>
-          {count > 0 ? (
-            <>
-              {count > 1 ? t('{n} extras', { n: count }) : t('{n} extra', { n: count })}
-              <Text> · <Text style={st.footTotal}>{`RM ${total.toFixed(2).replace(/\.00$/, '')}`}</Text></Text>
-            </>
-          ) : t('No extras added')}
-        </Text>
-        <Pressable onPress={() => onConfirm(sel)} style={({ pressed }) => [st.footBtn, pressed && { backgroundColor: bf.ink2 }]}>
-          <Text style={st.footBtnText}>{count > 0 ? t('Add {n} & continue', { n: count }) : t('No thanks, continue')}</Text>
-        </Pressable>
-      </View>
+      <SheetFoot count={count} total={total} onPress={() => onConfirm(sel)}
+        button={count > 0 ? t('Add {n} and continue', { n: count }) : t('Skip, continue')} />
     </Sheet>
   );
 }
 
 const st = StyleSheet.create({
-
-  head: { paddingTop: 18, paddingHorizontal: 20, paddingBottom: 15, borderBottomWidth: 1, borderBottomColor: line2 },
-  headK: { fontSize: 12, fontWeight: '700', letterSpacing: 2.1, textTransform: 'uppercase', color: accent, marginBottom: 5 },
-  x: { position: 'absolute', top: 14, right: 14, width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  headT: { fontSize: 18, fontWeight: '600', letterSpacing: -0.16, color: bf.ink, marginBottom: 5 },
-  headP: { fontSize: 14, color: bf.muted, lineHeight: 21 },
-  body: { flexGrow: 0, flexShrink: 1, backgroundColor: bf.ground },
-  card: { backgroundColor: bf.paper, borderWidth: 1, borderColor: bf.line, borderRadius: 12, overflow: 'hidden' },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 11, paddingHorizontal: 13, backgroundColor: bf.raised, borderBottomWidth: 1, borderBottomColor: line2 },
-  idx: { width: 22, height: 22, borderRadius: 11, backgroundColor: bf.ink, alignItems: 'center', justifyContent: 'center' },
-  idxText: { color: '#fff', fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  when: { fontSize: 14, fontWeight: '600', color: bf.ink },
+  body: { flexGrow: 0, flexShrink: 1 },
+  visitHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 2, paddingTop: 2 },
+  idx: { width: 24, height: 24, borderRadius: 12, backgroundColor: bf.ink, alignItems: 'center', justifyContent: 'center' },
+  idxText: { color: GOLD_TEXT, fontSize: 12.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  when: { fontSize: 14, fontWeight: '700', color: bf.ink },
   svc: { fontSize: 12.5, color: bf.muted },
   sub: { fontSize: 12.5, fontWeight: '600', color: bf.muted2, fontVariant: ['tabular-nums'] },
-  subOn: { color: accent, backgroundColor: accentSoft, paddingVertical: 2, paddingHorizontal: 9, borderRadius: 999, overflow: 'hidden' },
-  opt: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 8 },
-  optName: { fontSize: 15, fontWeight: '500', color: bf.ink },
-  optDesc: { fontSize: 13, color: bf.muted, marginTop: 2, lineHeight: 18 },
-  optPrice: { fontSize: 14, fontWeight: '600', color: bf.ink2 },
-  foot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 13, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: line2, backgroundColor: bf.paper },
-  footText: { fontSize: 14, color: bf.muted, flexShrink: 1 },
-  footTotal: { color: bf.ink, fontWeight: '600', fontSize: 15 },
-  footBtn: { backgroundColor: bf.ink, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8 },
-  footBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  subOn: { color: GOLD_TEXT_LIGHT, paddingVertical: 2, paddingHorizontal: 9, borderRadius: 999, overflow: 'hidden', ...goldGlassLight },
 });

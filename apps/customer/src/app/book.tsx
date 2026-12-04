@@ -897,7 +897,8 @@ export default function Book() {
         onConfirm={sel => { setMultiPromptOpen(false); setMultiPicks(ps => applyVisitAddons(ps, sel, addonMode)); advance(); }} />
       <AddonSkipConfirm open={skipOpen} onClose={() => setSkipOpen(false)}
         onConfirm={() => { setSkipOpen(false); advance(); }}
-        addons={pricedAddons} selected={pickedAddons.map(a => a.id)} onToggle={toggleAddon} tenantName={tenant.name} />
+        addons={pricedAddons} selected={pickedAddons.map(a => a.id)} onToggle={toggleAddon}
+        when={date && time ? `${fmtDayShort(date)} · ${fmtBookingTime(time, timeFormat)}` : undefined} />
     </View>
   );
 }
