@@ -15,7 +15,7 @@ const gold = '#f1d892';
 const goldDeep = '#8f6a2a';
 
 const actionLabel = (a: AppAd, t: (k: string) => string) =>
-  a.action === 'book' ? t('Book') : a.action === 'reload' ? t('Reload') : a.action === 'membership' ? t('See more') : a.action === 'link' ? t('Open') : '';
+  a.action === 'book' ? t('Book') : a.action === 'reload' ? t('Reload') : a.action === 'membership' ? t('See more') : a.action === 'link' ? t('Open') : a.action === 'photo' ? t('View') : '';
 
 export function AdCards({ ads, onPress }: { ads: AppAd[]; onPress: (ad: AppAd) => void }) {
   const { t } = useT();
