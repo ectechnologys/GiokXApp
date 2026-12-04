@@ -780,7 +780,7 @@ export default function Book() {
     ? [t('Date'), t('Service and time'), t('Your details'), t('Confirm')]
     : [t('Service'), t('Date and time'), t('Your details'), t('Confirm')];
   const shownStep = paying ? 4 : step;
-  const showSummary = !paying && !failed && (step === 4 || (multiOn && step < 3 && multiDates.length > 0));
+  const showSummary = !paying && !failed && (step === 4 || (multiOn && step === 2 && multiDates.length > 0));
 
   // Bottom bar: what is picked so far, and the price (or what to pick next).
   const toPay = Math.max(0, r2(total - pointsApplied));
