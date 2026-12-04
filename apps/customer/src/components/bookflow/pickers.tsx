@@ -34,31 +34,35 @@ export function ServiceStep({ cards, value, onChange, isMember, addonCount, pick
       {cards.length === 0 ? (
         <Text style={st.empty}>{t('No services published yet. Check back soon.')}</Text>
       ) : (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: 6 }}>
           {cards.map(({ svc, from, disabled }) => {
             const active = value === svc.id;
             const color = (svc as ServiceRow & { calendar_color?: string | null }).calendar_color || accent;
             return (
               <Pressable key={svc.id} disabled={disabled} onPress={() => onChange(svc)}
                 style={({ pressed }) => [st.svc, pressed && !active && st.svcPressed, active && st.svcActive, disabled && st.svcDisabled]}>
-                <View style={[st.mark, active && st.markOn]}>
-                  {active ? <Check size={17} color={GOLD_TEXT} strokeWidth={2.8} /> : <View style={[st.markDot, { backgroundColor: color }]} />}
+                <View style={st.mark}>
+                  {active ? <Check size={14} color={GOLD_TEXT} strokeWidth={3} /> : <View style={[st.markDot, { backgroundColor: color }]} />}
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[st.name, active && { color: '#f5f2ea' }]}>{svc.name}</Text>
-                  {svc.description ? <Text style={[st.desc, active && st.onMuted]} numberOfLines={3}>{svc.description}</Text> : null}
-                  <View style={st.meta}>
-                    <Clock size={12} color={active ? '#b9b3a3' : bf.muted} />
-                    <Text style={[st.metaText, active && st.onMuted]}>{durationLabel(svc)}</Text>
+                  <View style={st.row}>
+                    <Text style={[st.name, active && { color: '#f5f2ea' }]} numberOfLines={1}>{svc.name}</Text>
+                    {from !== null && (
+                      <Text style={[st.priceVal, active && { color: GOLD_TEXT }]}>
+                        <Text style={[st.priceSmall, active && st.onMuted]}>{t('From')} </Text>{rm(from)}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={st.row}>
+                    <View style={st.meta}>
+                      <Clock size={11} color={active ? '#b9b3a3' : bf.muted} style={{ marginTop: 3 }} />
+                      <Text style={[st.metaText, active && st.onMuted]} numberOfLines={active ? undefined : 1}>
+                        {[durationLabel(svc), svc.description?.replace(/\s*\n\s*/g, ' · ')].filter(Boolean).join(' · ')}
+                      </Text>
+                    </View>
+                    {from !== null && isMember && <Text style={[st.member, active && { color: GOLD_TEXT }]}>{t('Member')}</Text>}
                   </View>
                 </View>
-                {from !== null && (
-                  <View style={st.price}>
-                    <Text style={[st.priceSmall, active && st.onMuted]}>{t('From')}</Text>
-                    <Text style={[st.priceVal, active && { color: GOLD_TEXT }]}>{rm(from)}</Text>
-                    {isMember && <Text style={[st.member, active && { color: GOLD_TEXT }]}>{t('Member')}</Text>}
-                  </View>
-                )}
               </Pressable>
             );
           })}
@@ -212,22 +216,20 @@ export function SuspendedNote() {
 
 const st = StyleSheet.create({
   empty: { fontSize: 16, color: '#9ca3af', fontStyle: 'italic', marginTop: 32 },
-  svc: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18 },
+  svc: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 14 },
   svcPressed: { borderColor: pressedLine, backgroundColor: bf.hover },
   svcActive: { borderColor: bf.ink, backgroundColor: bf.ink },
   svcDisabled: { opacity: 0.45, backgroundColor: bf.raised },
-  mark: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
-  markOn: { backgroundColor: 'rgba(233,207,156,0.16)' },
-  markDot: { width: 14, height: 14, borderRadius: 4 },
+  mark: { width: 16, height: 20, alignItems: 'center', justifyContent: 'center' },
+  markDot: { width: 10, height: 10, borderRadius: 3 },
+  row: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
   onMuted: { color: '#b9b3a3' },
-  name: { fontSize: 16, fontWeight: '700', lineHeight: 20, color: bf.ink },
-  desc: { fontSize: 13, color: bf.muted, marginTop: 3, lineHeight: 18 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
-  metaText: { fontSize: 13, color: bf.muted },
-  price: { alignItems: 'flex-end', gap: 2, paddingLeft: 8 },
-  priceSmall: { fontSize: 11, fontWeight: '500', color: bf.muted, letterSpacing: 1.33, textTransform: 'uppercase' },
-  priceVal: { fontSize: 16, fontWeight: '800', color: bf.ink },
-  member: { fontSize: 12.5, fontWeight: '600', color: accent, marginTop: 1 },
+  name: { flexShrink: 1, fontSize: 15, fontWeight: '700', lineHeight: 20, color: bf.ink },
+  meta: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 2 },
+  metaText: { flex: 1, fontSize: 12.5, color: bf.muted, lineHeight: 17 },
+  priceSmall: { fontSize: 11, fontWeight: '500', color: bf.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
+  priceVal: { fontSize: 15, fontWeight: '800', color: bf.ink },
+  member: { fontSize: 12, fontWeight: '600', color: accent },
 
   extrasRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 14 },
   extrasT: { fontSize: 14.5, color: bf.ink, fontWeight: '600' },
