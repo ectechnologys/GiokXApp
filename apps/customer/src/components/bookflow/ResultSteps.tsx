@@ -1,6 +1,6 @@
 // Web ConfirmStep ("Review your booking"), SuccessStep, PaymentFailedStep and
 // the payment-return "checking" spinner.
-import { CalendarDays, CheckCircle2, MapPin, XCircle } from 'lucide-react-native';
+import { Building2, CalendarDays, CheckCircle2, MapPin, MessageSquareText, UserRound, XCircle } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
@@ -9,18 +9,19 @@ import { HeroBackground } from '@/components/HeroBackground';
 import { fmtBookingTime, useT } from '@/lib/i18n';
 import { accent, bf, gray } from '@/lib/theme';
 
-import { fmtDayLong, fmtDayMid, fmtDayShort, Kicker, line2, mono, StepHead } from './atoms';
+import { fmtDayLong, fmtDayMid, fmtDayShort, Kicker, mono, StepHead } from './atoms';
 import type { MultiPick } from './multi';
 
 // ── Step 4 — Confirm ────────────────────────────────────────────────────────
 
-function ConfirmRow({ label, value, note }: { label: string; value: string; note?: string }) {
+/** One detail line in the dark hero: customer, address, lobby, notes. */
+function HeroLine({ icon: Icon, value, sub }: { icon: typeof MapPin; value: string; sub?: string }) {
   return (
-    <View style={st.reviewRow}>
-      <Text style={st.reviewK}>{label}</Text>
-      <View style={st.reviewV}>
-        <Text style={st.reviewVal}>{value}</Text>
-        {note ? <Text style={st.reviewNote}>{note}</Text> : null}
+    <View style={st.heroLine}>
+      <Icon size={14} color="#b9b3a3" strokeWidth={2.2} style={{ marginTop: 2 }} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={st.heroLineT}>{value}</Text>
+        {!!sub && <Text style={st.heroLineSub}>{sub}</Text>}
       </View>
     </View>
   );
@@ -51,23 +52,14 @@ export function ConfirmStep({ tenantName, serviceName, date, time, timeFormat, n
             {isMulti ? visits!.map(v => fmtDayShort(v.dateKey)).join('  ·  ') : `${fmtDayLong(date)} · ${fmtBookingTime(time, timeFormat)}`}
           </Text>
         </View>
-        {!!addressLine && (
-          <View style={st.heroAddr}>
-            <MapPin size={13} color="#b9b3a3" strokeWidth={2.2} />
-            <Text style={st.heroAddrT} numberOfLines={2}>{addressLine}</Text>
-          </View>
-        )}
-      </View>
-      {middle ? <View style={{ marginBottom: 12 }}>{middle}</View> : null}
-      <View style={st.review}>
-        {/* marginBottom -1 clips the last row's divider (web :last-child). */}
-        <View style={{ marginBottom: -1 }}>
-        <ConfirmRow label={t('Customer')} value={name || '—'} note={phone} />
-        <ConfirmRow label={t('Address')} value={addressLine || '—'} note={addressSub} />
-        {!!lobby && <ConfirmRow label={t('Lobby / guard')} value={lobby} />}
-        {!!notes && <ConfirmRow label={t('Notes')} value={notes} />}
+        <View style={st.heroInfo}>
+          <HeroLine icon={UserRound} value={[name || '—', phone].filter(Boolean).join(' · ')} />
+          <HeroLine icon={MapPin} value={addressLine || '—'} sub={addressSub} />
+          {!!lobby && <HeroLine icon={Building2} value={lobby} />}
+          {!!notes && <HeroLine icon={MessageSquareText} value={notes} />}
         </View>
       </View>
+      {middle}
     </View>
   );
 }
@@ -216,14 +208,10 @@ const st = StyleSheet.create({
   heroT: { marginTop: 6, fontSize: 21, fontWeight: '800', color: '#f5f2ea', letterSpacing: -0.3 },
   heroWhen: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8 },
   heroWhenT: { flex: 1, fontSize: 14, fontWeight: '600', color: GOLD_TEXT },
-  heroAddr: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: 'rgba(233,207,156,0.35)' },
-  heroAddrT: { flex: 1, fontSize: 13, color: '#b9b3a3', lineHeight: 18 },
-  review: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, overflow: 'hidden' },
-  reviewRow: { flexDirection: 'row', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: line2 },
-  reviewK: { width: 88, fontSize: 12, fontWeight: '700', letterSpacing: 1.89, textTransform: 'uppercase', color: bf.muted, paddingTop: 3 },
-  reviewV: { flex: 1, minWidth: 0, gap: 4 },
-  reviewVal: { fontSize: 15, color: bf.ink, fontWeight: '500', lineHeight: 21.5 },
-  reviewNote: { fontSize: 13, color: bf.muted, lineHeight: 19 },
+  heroInfo: { marginTop: 12, paddingTop: 12, gap: 10, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: 'rgba(233,207,156,0.35)' },
+  heroLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  heroLineT: { fontSize: 14, color: '#f5f2ea', fontWeight: '500', lineHeight: 20 },
+  heroLineSub: { fontSize: 12.5, color: '#b9b3a3', lineHeight: 18, marginTop: 1 },
 
   done: { paddingVertical: 28, paddingHorizontal: 4, alignItems: 'center', gap: 18 },
   doneMark: { width: 56, height: 56, borderRadius: 28, backgroundColor: bf.goodSoft, borderWidth: 1, borderColor: 'rgba(8,96,72,0.16)', alignItems: 'center', justifyContent: 'center' },
