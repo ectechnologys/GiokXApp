@@ -5,6 +5,7 @@ import { Check, X, Zap } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { DismissKeyboard } from '@/components/DismissKeyboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePayment } from '@/components/booking/Extras';
@@ -62,7 +63,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
 
   return (
     <Modal visible animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <View style={[styles.page, { paddingTop: insets.top }]}>
+      <DismissKeyboard style={[styles.page, { paddingTop: insets.top }]}>
         <View style={styles.top}>
           <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityLabel={t('Close')}>
             <X size={20} color={bf.ink} strokeWidth={2.4} />
@@ -181,7 +182,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
             <Text style={styles.note}>{t('Secure payment via HitPay. {points} are credited the moment payment completes.', { points: pointsName })}</Text>
           </View>
         )}
-      </View>
+      </DismissKeyboard>
     </Modal>
   );
 }

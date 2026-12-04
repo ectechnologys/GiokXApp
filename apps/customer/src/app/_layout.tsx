@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { useColorScheme } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
+import { DismissKeyboard } from '@/components/DismissKeyboard';
 import { queryClient } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 import { setOutboxSession } from '@/lib/chatOutbox';
@@ -83,7 +84,9 @@ export default function RootLayout() {
       <ThemeProvider value={theme}>
         <SessionProvider>
           <StatusBar style="auto" />
-          <Routes />
+          <DismissKeyboard style={{ flex: 1 }}>
+            <Routes />
+          </DismissKeyboard>
         </SessionProvider>
       </ThemeProvider>
     </QueryClientProvider>
