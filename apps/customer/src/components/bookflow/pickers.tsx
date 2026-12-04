@@ -240,8 +240,8 @@ const st = StyleSheet.create({
 
   panel: { marginTop: 4 },
   panelDate: { fontSize: 17, fontWeight: '700', color: bf.ink, marginBottom: 12 },
-  timeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  time: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: bf.line, borderRadius: 14, backgroundColor: '#fff' },
+  timeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
+  time: { width: '48.6%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: bf.line, borderRadius: 14, backgroundColor: '#fff' },
   timePressed: { borderColor: pressedLine, backgroundColor: bf.hover },
   timeOn: { backgroundColor: bf.ink, borderColor: bf.ink },
   timeOff: { backgroundColor: bf.raised },
