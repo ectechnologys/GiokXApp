@@ -10,7 +10,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { getSlots, type ServerSlot } from '@/lib/booking';
 import { fmtMonth, useT } from '@/lib/i18n';
-import { accent, bf } from '@/lib/theme';
+import { GOLD_TEXT } from '@/components/GoldFill';
+import { bf } from '@/lib/theme';
 
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -97,9 +98,9 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
                   (past || beyond || unavail) && { color: bf.muted2 },
                   holBlocked && { color: 'rgba(164,56,31,0.42)' },
                   unavail && { textDecorationLine: 'line-through' },
-                  on && { color: '#fff', fontWeight: '600' },
+                  on && { color: GOLD_TEXT, fontWeight: '700' },
                 ]}>{d.getDate()}</Text>
-                {hol ? <View style={[styles.holDot, on && { backgroundColor: '#fff' }]} /> : null}
+                {hol ? <View style={[styles.holDot, on && { backgroundColor: GOLD_TEXT }]} /> : null}
                 {multiDone ? <View style={styles.doneDot} /> : null}
               </Pressable>
             </View>
@@ -111,16 +112,16 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 14, marginTop: 8 },
+  panel: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 14, marginTop: 4 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  nav: { width: 30, height: 30, borderWidth: 1, borderColor: bf.line, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
-  month: { fontSize: 14.5, fontWeight: '600', color: bf.ink },
+  nav: { width: 32, height: 32, borderWidth: 1, borderColor: bf.line, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+  month: { fontSize: 16, fontWeight: '700', color: bf.ink },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   dow: { width: `${100 / 7}%`, textAlign: 'center', fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: bf.muted2, paddingVertical: 4 },
-  cell: { width: `${100 / 7}%`, aspectRatio: 1, padding: 1.5 },
-  day: { flex: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
+  cell: { width: `${100 / 7}%`, aspectRatio: 1, padding: 3 },
+  day: { flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
   dayOn: { backgroundColor: bf.ink },
-  today: { borderColor: accent },
+  today: { borderColor: '#c3a46f', borderWidth: 1.5 },
   dayText: { fontSize: 14.5, fontWeight: '500', color: bf.ink, fontVariant: ['tabular-nums'] },
   working: { borderColor: bf.muted2 },
   doneDot: { position: 'absolute', bottom: 3, width: 4, height: 4, borderRadius: 2, backgroundColor: bf.good },

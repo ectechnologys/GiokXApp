@@ -6,9 +6,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { durationLabel, type ServiceRow } from '@/lib/booking';
 import { fmtBookingTime, useT } from '@/lib/i18n';
+import { GOLD_TEXT, GOLD_TEXT_LIGHT, goldGlassLight } from '@/components/GoldFill';
 import { accent, bf } from '@/lib/theme';
 
-import { fmtDayShort, Kicker, line2, mono, pressedLine, rm, StepHead } from './atoms';
+import { fmtDayShort, Kicker, mono, pressedLine, rm, StepHead } from './atoms';
 
 export interface ServiceCard {
   svc: ServiceRow;
@@ -40,22 +41,22 @@ export function ServiceStep({ cards, value, onChange, isMember, addonCount, pick
             return (
               <Pressable key={svc.id} disabled={disabled} onPress={() => onChange(svc)}
                 style={({ pressed }) => [st.svc, pressed && !active && st.svcPressed, active && st.svcActive, disabled && st.svcDisabled]}>
-                <View style={st.mark}>
-                  {active ? <Check size={16} color={bf.ink} strokeWidth={2.6} /> : <View style={[st.markDot, { backgroundColor: color }]} />}
+                <View style={[st.mark, active && st.markOn]}>
+                  {active ? <Check size={17} color={GOLD_TEXT} strokeWidth={2.8} /> : <View style={[st.markDot, { backgroundColor: color }]} />}
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={st.name}>{svc.name}</Text>
-                  {svc.description ? <Text style={st.desc} numberOfLines={3}>{svc.description}</Text> : null}
+                  <Text style={[st.name, active && { color: '#f5f2ea' }]}>{svc.name}</Text>
+                  {svc.description ? <Text style={[st.desc, active && st.onMuted]} numberOfLines={3}>{svc.description}</Text> : null}
                   <View style={st.meta}>
-                    <Clock size={12} color={bf.muted} />
-                    <Text style={st.metaText}>{durationLabel(svc)}</Text>
+                    <Clock size={12} color={active ? '#b9b3a3' : bf.muted} />
+                    <Text style={[st.metaText, active && st.onMuted]}>{durationLabel(svc)}</Text>
                   </View>
                 </View>
                 {from !== null && (
                   <View style={st.price}>
-                    <Text style={st.priceSmall}>{t('From')}</Text>
-                    <Text style={st.priceVal}>{rm(from)}</Text>
-                    {isMember && <Text style={st.member}>{t('Member')}</Text>}
+                    <Text style={[st.priceSmall, active && st.onMuted]}>{t('From')}</Text>
+                    <Text style={[st.priceVal, active && { color: GOLD_TEXT }]}>{rm(from)}</Text>
+                    {isMember && <Text style={[st.member, active && { color: GOLD_TEXT }]}>{t('Member')}</Text>}
                   </View>
                 )}
               </Pressable>
@@ -70,7 +71,7 @@ export function ServiceStep({ cards, value, onChange, isMember, addonCount, pick
             <Kicker>{t('Optional')}</Kicker>
             <Text style={st.extrasT}>{t('Extras for this booking')}</Text>
           </View>
-          <Pressable onPress={onOpenAddons} style={({ pressed }) => [st.extrasBtn, pressed && { backgroundColor: bf.ink2 }]}>
+          <Pressable onPress={onOpenAddons} style={({ pressed }) => [st.extrasBtn, pressed && { opacity: 0.85 }]}>
             {pickedCount > 0 ? (
               <>
                 <View style={st.extrasDot} />
@@ -80,7 +81,7 @@ export function ServiceStep({ cards, value, onChange, isMember, addonCount, pick
               </>
             ) : (
               <>
-                <View style={st.extrasPlus}><Plus size={10} color="#fff" strokeWidth={2.6} /></View>
+                <View style={st.extrasPlus}><Plus size={13} color={GOLD_TEXT_LIGHT} strokeWidth={2.6} /></View>
                 <Text style={st.extrasBtnText}>{t('Add extras')}</Text>
               </>
             )}
@@ -141,15 +142,15 @@ export function TimesPanel({ date, rows, timeFormat, time, onTime, maids, maidId
       ) : !date ? (
         emptyHint ? <View style={st.timeEmpty}><Text style={st.timeEmptyText}>{t("Time slots appear once you've picked a date.")}</Text></View> : null
       ) : (
-        <View style={{ gap: 4 }}>
+        <View style={st.timeGrid}>
           {(rows ?? []).map(r => {
             const on = time === r.time && !r.blocked;
             return (
               <Pressable key={r.time} disabled={r.blocked} onPress={() => onTime(r.time)}
                 style={({ pressed }) => [st.time, pressed && !on && st.timePressed, on && st.timeOn, r.blocked && st.timeOff]}>
-                <Text style={[st.timeText, on && { color: '#fff' }, r.blocked && st.strike]}>{fmtBookingTime(r.time, timeFormat)}</Text>
+                <Text style={[st.timeText, on && { color: GOLD_TEXT }, r.blocked && st.strike]}>{fmtBookingTime(r.time, timeFormat)}</Text>
                 {r.price != null && r.price > 0 && (
-                  <Text style={[st.timePrice, on && { color: 'rgba(255,255,255,0.72)' }, r.blocked && st.strike]}>{rm(r.price)}</Text>
+                  <Text style={[st.timePrice, on && { color: 'rgba(241,216,146,0.75)' }, r.blocked && st.strike]}>{rm(r.price)}</Text>
                 )}
               </Pressable>
             );
@@ -165,7 +166,7 @@ export function TimesPanel({ date, rows, timeFormat, time, onTime, maids, maidId
               return (
                 <Pressable key={m.id ?? 'any'} onPress={() => onMaid(m.id === null ? null : maidId === m.id ? null : m.id)}
                   style={[st.maid, on && st.maidOn]}>
-                  <Text style={[st.maidText, on && { color: '#fff' }]}>{m.label}</Text>
+                  <Text style={[st.maidText, on && { color: GOLD_TEXT }]}>{m.label}</Text>
                 </Pressable>
               );
             })}
@@ -211,56 +212,55 @@ export function SuspendedNote() {
 
 const st = StyleSheet.create({
   empty: { fontSize: 16, color: '#9ca3af', fontStyle: 'italic', marginTop: 32 },
-  svc: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 10 },
+  svc: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18 },
   svcPressed: { borderColor: pressedLine, backgroundColor: bf.hover },
-  svcActive: { borderColor: bf.ink, borderWidth: 2, paddingVertical: 11, paddingHorizontal: 13, backgroundColor: bf.paper },
+  svcActive: { borderColor: bf.ink, backgroundColor: bf.ink },
   svcDisabled: { opacity: 0.45, backgroundColor: bf.raised },
-  mark: { width: 34, height: 34, borderRadius: 8, backgroundColor: bf.hover, alignItems: 'center', justifyContent: 'center' },
+  mark: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
+  markOn: { backgroundColor: 'rgba(233,207,156,0.16)' },
   markDot: { width: 14, height: 14, borderRadius: 4 },
-  name: { fontSize: 15, fontWeight: '600', lineHeight: 19, color: bf.ink },
+  onMuted: { color: '#b9b3a3' },
+  name: { fontSize: 16, fontWeight: '700', lineHeight: 20, color: bf.ink },
   desc: { fontSize: 13, color: bf.muted, marginTop: 3, lineHeight: 18 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
   metaText: { fontSize: 13, color: bf.muted },
   price: { alignItems: 'flex-end', gap: 2, paddingLeft: 8 },
   priceSmall: { fontSize: 11, fontWeight: '500', color: bf.muted, letterSpacing: 1.33, textTransform: 'uppercase' },
-  priceVal: { fontSize: 14.5, fontWeight: '600', color: bf.ink },
+  priceVal: { fontSize: 16, fontWeight: '800', color: bf.ink },
   member: { fontSize: 12.5, fontWeight: '600', color: accent, marginTop: 1 },
 
-  extrasRow: { marginTop: 24, paddingTop: 22, borderTopWidth: 1, borderTopColor: line2, gap: 12 },
-  extrasT: { fontSize: 15, color: bf.ink2, fontWeight: '500' },
-  extrasBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: bf.ink, borderRadius: 999,
-    paddingTop: 9, paddingBottom: 9, paddingLeft: 16, paddingRight: 12,
-    shadowColor: '#14140f', shadowOpacity: 0.55, shadowRadius: 11, shadowOffset: { width: 0, height: 8 }, elevation: 4,
-  },
-  extrasBtnText: { color: '#fff', fontSize: 14, fontWeight: '500' },
-  extrasPlus: { width: 16, height: 16, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },
-  extrasDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: accent },
-  badge: { paddingVertical: 2, paddingHorizontal: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  badgeText: { fontFamily: mono, fontSize: 12, color: 'rgba(255,255,255,0.72)' },
+  extrasRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 14 },
+  extrasT: { fontSize: 14.5, color: bf.ink, fontWeight: '600' },
+  extrasBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 12, paddingVertical: 8, paddingLeft: 10, paddingRight: 8, ...goldGlassLight },
+  extrasBtnText: { color: GOLD_TEXT_LIGHT, fontSize: 13.5, fontWeight: '700' },
+  extrasPlus: { alignItems: 'center', justifyContent: 'center' },
+  extrasDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#c3a46f' },
+  badge: { paddingVertical: 1, paddingHorizontal: 7, borderRadius: 999, backgroundColor: 'rgba(195,164,111,0.2)' },
+  badgeText: { fontFamily: mono, fontSize: 12, fontWeight: '700', color: GOLD_TEXT_LIGHT },
 
-  panel: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 10, padding: 14 },
-  panelDate: { fontSize: 15, fontWeight: '600', color: bf.ink, marginBottom: 12 },
-  time: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: bf.line, borderRadius: 6, backgroundColor: '#fff' },
+  panel: { marginTop: 4 },
+  panelDate: { fontSize: 17, fontWeight: '700', color: bf.ink, marginBottom: 12 },
+  timeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  time: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: bf.line, borderRadius: 14, backgroundColor: '#fff' },
   timePressed: { borderColor: pressedLine, backgroundColor: bf.hover },
   timeOn: { backgroundColor: bf.ink, borderColor: bf.ink },
   timeOff: { backgroundColor: bf.raised },
-  timeText: { fontSize: 14.5, fontWeight: '500', color: bf.ink },
-  timePrice: { fontSize: 13, fontWeight: '500', color: bf.muted },
+  timeText: { fontSize: 14.5, fontWeight: '600', color: bf.ink },
+  timePrice: { fontSize: 12.5, fontWeight: '500', color: bf.muted },
   strike: { color: bf.muted2, textDecorationLine: 'line-through' },
-  timeEmpty: { paddingVertical: 28, paddingHorizontal: 20, backgroundColor: bf.raised, borderWidth: 1, borderStyle: 'dashed', borderColor: bf.line, borderRadius: 8 },
+  timeEmpty: { paddingVertical: 28, paddingHorizontal: 20, backgroundColor: '#fff', borderWidth: 1, borderStyle: 'dashed', borderColor: bf.line, borderRadius: 18 },
   timeEmptyText: { textAlign: 'center', color: bf.muted, fontSize: 14, lineHeight: 21 },
-  maids: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: bf.line },
+  maids: { marginTop: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18, padding: 14 },
   maidList: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  maid: { paddingVertical: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: bf.line, borderRadius: 999, backgroundColor: '#fff' },
+  maid: { paddingVertical: 8, paddingHorizontal: 13, borderWidth: 1, borderColor: bf.line, borderRadius: 999, backgroundColor: '#fff' },
   maidOn: { backgroundColor: bf.ink, borderColor: bf.ink },
-  maidText: { fontSize: 14, fontWeight: '500', color: bf.ink },
-  save: { marginTop: 12, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, backgroundColor: bf.ink, alignItems: 'center' },
-  saveText: { color: '#fff', fontSize: 14.5, fontWeight: '600' },
+  maidText: { fontSize: 14, fontWeight: '600', color: bf.ink },
+  save: { marginTop: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: bf.ink, alignItems: 'center' },
+  saveText: { color: GOLD_TEXT, fontSize: 14.5, fontWeight: '700' },
   progress: { fontSize: 12.5, fontWeight: '600', color: accent },
   maidNote: { marginTop: 8, fontSize: 13, lineHeight: 19, color: bf.muted },
 
-  closed: { gap: 6, marginTop: 18, paddingVertical: 26, paddingHorizontal: 24, borderRadius: 12, backgroundColor: bf.raised, borderWidth: 1, borderColor: bf.line, alignItems: 'center' },
+  closed: { gap: 6, marginTop: 18, paddingVertical: 26, paddingHorizontal: 24, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, alignItems: 'center' },
   closedT: { fontSize: 16.5, fontWeight: '600', color: bf.ink, textAlign: 'center' },
   closedP: { fontSize: 14, lineHeight: 21, color: bf.muted, textAlign: 'center' },
   susp: { borderWidth: 1, borderColor: '#fecaca', backgroundColor: 'rgba(164,56,31,0.08)', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 14 },

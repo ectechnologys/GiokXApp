@@ -4,6 +4,7 @@
 // Account → Payment methods.
 import { StyleSheet, Text, View } from 'react-native';
 
+import { CardLogo } from '@/components/account/CardLogo';
 import { ChoiceRow } from '@/components/cards/SavedCardPay';
 import { cardLabel, type SavedCard } from '@/lib/cards';
 import { useT } from '@/lib/i18n';
@@ -16,7 +17,10 @@ export function PayChoice({ card, pick, onPick }: { card: SavedCard | null; pick
   const name = card ? cardLabel(card) : '';
   return (
     <View style={st.box}>
-      <Text style={st.h}>{t('How would you like to pay?')}</Text>
+      <View style={st.hRow}>
+        <Text style={st.h}>{t('How would you like to pay?')}</Text>
+        {card && <CardLogo brand={card.brand} />}
+      </View>
       {card ? (
         <>
           <ChoiceRow on={pick === 'card'} onPress={() => onPick('card')}
@@ -37,7 +41,8 @@ export function PayChoice({ card, pick, onPick }: { card: SavedCard | null; pick
 }
 
 const st = StyleSheet.create({
-  box: { marginTop: 16, gap: 6, backgroundColor: bf.paper, borderWidth: 1, borderColor: bf.line, borderRadius: 14, padding: 14 },
-  h: { fontSize: 14.5, fontWeight: '700', color: gray[900], marginBottom: 4 },
+  box: { marginTop: 16, gap: 6, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, padding: 16 },
+  hRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 4 },
+  h: { flex: 1, fontSize: 16, fontWeight: '700', color: gray[900] },
   note: { fontSize: 14, color: gray[500], marginTop: 4, lineHeight: 19 },
 });

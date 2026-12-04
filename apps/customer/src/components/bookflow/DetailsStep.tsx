@@ -3,13 +3,14 @@
 // and the note for the team. The web's Google map / Places autocomplete is
 // not in the app yet — a marked placeholder sits where the map goes.
 import { router } from 'expo-router';
-import { ArrowLeft, Lock, MapPin, Plus } from 'lucide-react-native';
+import { ArrowLeft, CheckCircle2, Lock, MapPin, Plus } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { SavedAddress } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import type { CoverageVerdict } from '@/lib/settings';
+import { GOLD_TEXT_LIGHT } from '@/components/GoldFill';
 import { bf, gray } from '@/lib/theme';
 
 import { AddressSearchField } from '@/components/AddressSearchField';
@@ -75,19 +76,20 @@ export function DetailsStep({ firstName, saved, addrId, onPick, onUseNew, draft,
               const on = addrId === a.id;
               return (
                 <Pressable key={a.id} onPress={() => onPick(a.id)} style={[st.row, on && st.rowOn]}>
-                  <Radio on={on} />
+                  <View style={st.pin}><MapPin size={17} color={GOLD_TEXT_LIGHT} strokeWidth={2.2} /></View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={st.line} numberOfLines={1}>{addrLine(a)}</Text>
                     {(a.postcode || a.city) ? <Text style={st.sub}>{[a.postcode, a.city].filter(Boolean).join(' ')}</Text> : null}
                   </View>
                   {i === 0 && <View style={st.badge}><Text style={st.badgeText}>{t('Primary')}</Text></View>}
+                  {on && <CheckCircle2 size={20} color={bf.ink} strokeWidth={2.2} />}
                 </Pressable>
               );
             })}
             <Pressable onPress={onUseNew} style={[st.row, st.rowNew, addrId === '__new' && st.rowNewOn]}>
-              <Radio on={addrId === '__new'} />
-              <Plus size={14} color={bf.muted} strokeWidth={2.5} />
+              <View style={st.pin}><Plus size={17} color={GOLD_TEXT_LIGHT} strokeWidth={2.4} /></View>
               <Text style={st.newText}>{t('Use a new address (just this booking)')}</Text>
+              {addrId === '__new' && <CheckCircle2 size={20} color={bf.ink} strokeWidth={2.2} style={{ marginLeft: 'auto' }} />}
             </Pressable>
           </View>
         </View>
@@ -149,10 +151,6 @@ export function DetailsStep({ firstName, saved, addrId, onPick, onUseNew, draft,
   );
 }
 
-function Radio({ on }: { on: boolean }) {
-  return <View style={[st.radio, on && { borderColor: bf.ink }]}>{on && <View style={st.radioDot} />}</View>;
-}
-
 function CoverageNote({ v }: { v: CoverageVerdict }) {
   const { t, lang } = useT();
   const tone = v.kind === 'covered' ? 'ok' : v.kind === 'coming_soon' ? 'warn' : 'err';
@@ -177,32 +175,31 @@ function CoverageNote({ v }: { v: CoverageVerdict }) {
 }
 
 const st = StyleSheet.create({
-  picker: { borderWidth: 1, borderColor: bf.line, backgroundColor: bf.raised, borderRadius: 10, paddingTop: 14, paddingHorizontal: 14, paddingBottom: 12, marginTop: -6, marginBottom: 18 },
+  picker: { marginBottom: 14 },
   pickerH: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   count: { marginLeft: 'auto', fontSize: 12, fontWeight: '600', color: bf.muted },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 8 },
-  rowOn: { borderColor: bf.ink, borderWidth: 2, paddingVertical: 8, paddingHorizontal: 11 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1.5, borderColor: bf.line, borderRadius: 18 },
+  rowOn: { borderColor: bf.ink },
   rowNew: { borderStyle: 'dashed', backgroundColor: 'transparent' },
-  rowNewOn: { backgroundColor: '#fff', borderStyle: 'solid', borderColor: bf.ink, borderWidth: 2, paddingVertical: 8, paddingHorizontal: 11 },
-  radio: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: bf.muted2, alignItems: 'center', justifyContent: 'center' },
-  radioDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: bf.ink },
-  line: { fontSize: 14, fontWeight: '500', color: bf.ink },
+  rowNewOn: { backgroundColor: '#fff', borderStyle: 'solid', borderColor: bf.ink },
+  pin: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(195,164,111,0.16)', alignItems: 'center', justifyContent: 'center' },
+  line: { fontSize: 14.5, fontWeight: '700', color: bf.ink },
   sub: { fontSize: 12.5, color: bf.muted, marginTop: 2 },
   badge: { borderRadius: 999, paddingVertical: 2, paddingHorizontal: 8, backgroundColor: bf.goodSoft },
   badgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 1.52, textTransform: 'uppercase', color: bf.good },
-  newText: { fontSize: 14, fontWeight: '500', color: bf.ink3, flexShrink: 1 },
+  newText: { fontSize: 14, fontWeight: '600', color: bf.ink3, flexShrink: 1 },
   cta: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   ctaText: { fontSize: 13, fontWeight: '600', color: bf.ink, textDecorationLine: 'underline' },
-  lock: { flexDirection: 'row', gap: 10, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: bf.raised, borderWidth: 1, borderColor: '#ecead9', borderRadius: 8, marginBottom: 12 },
+  lock: { flexDirection: 'row', gap: 10, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: '#fbf6ea', borderWidth: 1, borderColor: 'rgba(195,164,111,0.35)', borderRadius: 16, marginBottom: 14 },
   lockT: { fontSize: 13, fontWeight: '600', color: bf.ink },
   lockP: { fontSize: 13, color: bf.ink3, marginTop: 2, lineHeight: 19 },
   link: { color: bf.ink, textDecorationLine: 'underline' },
-  fset: { gap: 10, marginBottom: 18 },
+  fset: { gap: 10, marginBottom: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, padding: 14 },
   map: { borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: gray[200] },
   mapArea: { height: 160, backgroundColor: gray[100], alignItems: 'center', justifyContent: 'center', gap: 6 },
   mapText: { fontSize: 12.5, fontWeight: '600', color: gray[500] },
   mapFoot: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: gray[50], borderTopWidth: 1, borderTopColor: gray[200] },
   mapPin: { fontSize: 12.5, color: gray[400], fontFamily: mono },
-  cov: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1 },
+  cov: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1 },
   covText: { fontSize: 14.5, fontWeight: '500', lineHeight: 20 },
 });

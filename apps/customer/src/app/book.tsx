@@ -12,14 +12,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { ArrowLeft, ArrowRight, Check, CreditCard } from 'lucide-react-native';
+import { ArrowLeftRight, ArrowRight, Check, ChevronLeft, CreditCard } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@/components/AppHeader';
 import { AddonsPalette, AddonSkipConfirm, type PricedAddon } from '@/components/bookflow/AddonSheets';
-import { formatBookingId, line2, redeemCap, redeemClamp, StepHead, Stepper } from '@/components/bookflow/atoms';
+import { fmtDayShort, formatBookingId, redeemCap, redeemClamp, rm, StepHead } from '@/components/bookflow/atoms';
 import { DetailsStep, type AddrDraft } from '@/components/bookflow/DetailsStep';
 import { applyVisitAddons, MULTI_MAX, MultiAddonPrompt, type MultiPick } from '@/components/bookflow/multi';
 import { ClosedStep, ServiceStep, SuspendedNote, TimesPanel, type ServiceCard, type TimeRow } from '@/components/bookflow/pickers';
@@ -27,6 +26,7 @@ import { PayChoice, type PayPick } from '@/components/bookflow/PayChoice';
 import { ConfirmStep, PayingStep, PaymentFailedStep, SuccessStep } from '@/components/bookflow/ResultSteps';
 import { CardChargeConfirm } from '@/components/cards/SavedCardPay';
 import { SummaryCard } from '@/components/bookflow/SummaryCard';
+import { GOLD_TEXT, goldGlass, goldGlassLight, GOLD_TEXT_LIGHT } from '@/components/GoldFill';
 import { MonthCalendar } from '@/components/MonthCalendar';
 import { Notice, PrimaryButton } from '@/components/ui';
 import { tenant } from '@/config/tenant';
@@ -38,7 +38,7 @@ import {
 } from '@/lib/booking';
 import { CARD_MIN, cardLabel, useCards } from '@/lib/cards';
 import { fmtDate, todayIso } from '@/lib/format';
-import { useT } from '@/lib/i18n';
+import { fmtBookingTime, useT } from '@/lib/i18n';
 import { queryClient, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { judgeCoverage, useDisplaySettings } from '@/lib/settings';
@@ -776,14 +776,55 @@ export default function Book() {
   // The summary shows the visits' totals once a date is ticked (steps 1–2) or at checkout.
   const multiLive = multiOn && (step === 4 ? multiPicks.length > 0 : multiDates.length > 0);
 
+  const stepLabels = order === 'date-first'
+    ? [t('Date'), t('Service and time'), t('Your details'), t('Confirm')]
+    : [t('Service'), t('Date and time'), t('Your details'), t('Confirm')];
+  const shownStep = paying ? 4 : step;
+  const showSummary = !paying && !failed && (step === 4 || (multiOn && step < 4 && multiDates.length > 0));
+
+  // Bottom bar: what is picked so far, and the price (or what to pick next).
+  const toPay = Math.max(0, r2(total - pointsApplied));
+  const footSmall = step === 4
+    ? t('To pay')
+    : multiOn
+      ? t('{n} of {m} visits ready', { n: multiPicks.length, m: multiDates.length })
+      : [date ? fmtDayShort(date) : null, time ? fmtBookingTime(time, timeFormat) : null, !date ? service?.name : null].filter(Boolean).join(' · ');
+  const footBig = step === 4
+    ? rm(toPay)
+    : multiOn
+      ? (multiPicks.length ? rm(total) : t('Pick a time for each date'))
+      : service && price && (time ? price.slotPrice !== null : price.from !== null)
+        ? (time ? rm(price.tax.total) : t('From {p}', { p: rm(price.from ?? 0) }))
+        : !date && !service
+          ? (order === 'date-first' ? t('Pick a date') : t('Pick a service'))
+          : !service ? t('Pick a service next') : t('Pick a date next');
+
   return (
     <View style={styles.root}>
-      <AppHeader kicker="Book online" points={coinsQ.data?.enabled ? balance : null} />
-      <Stepper step={paying ? 4 : step} onSwap={swapOrder}
-        swapLabel={order === 'date-first' ? t('Switch to Service first') : t('Switch to Date first')} />
+      <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.headRow}>
+          {!paying ? (
+            <Pressable onPress={() => (step === 5 || failed ? router.back() : back())} hitSlop={10} style={styles.headBack} accessibilityLabel={t('Back')}>
+              <ChevronLeft size={24} color={bf.ink} strokeWidth={2.4} />
+            </Pressable>
+          ) : <View style={styles.headBack} />}
+          <Text style={styles.headStep} numberOfLines={1}>
+            {step === 5 ? t('Booking confirmed') : t('Step {n} of {m}', { n: shownStep, m: 4 }) + ' · ' + stepLabels[shownStep - 1]}
+          </Text>
+          {step <= 2 && !paying && !failed && (
+            <Pressable onPress={swapOrder} hitSlop={6} style={({ pressed }) => [styles.swap, pressed && { opacity: 0.8 }]}>
+              <ArrowLeftRight size={12} color={GOLD_TEXT_LIGHT} strokeWidth={2.5} />
+              <Text style={styles.swapText}>{order === 'date-first' ? t('Service first') : t('Date first')}</Text>
+            </Pressable>
+          )}
+        </View>
+        <View style={styles.bar}>
+          {[1, 2, 3, 4].map(n => <View key={n} style={[styles.barSeg, n <= shownStep && styles.barOn]} />)}
+        </View>
+      </View>
 
-      <ScrollView ref={scroller} contentContainerStyle={[styles.main, { paddingBottom: showFoot ? 110 : 32 + insets.bottom }]} keyboardShouldPersistTaps="handled">
-        <View style={styles.content}>
+      <ScrollView ref={scroller} contentContainerStyle={[styles.main, { paddingBottom: showFoot ? 120 + insets.bottom : 32 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+        <View>
           {suspended && <SuspendedNote />}
           <View style={suspended ? { opacity: 0.45 } : null} pointerEvents={suspended ? 'none' : 'auto'}>
             {stepView}
@@ -796,7 +837,7 @@ export default function Book() {
           )}
         </View>
 
-        {!paying && !failed && !(step === 5 && multiOn) && (
+        {showSummary && (
           <SummaryCard
             service={service} isMember={mem} date={date} time={time} timeFormat={timeFormat}
             addons={pickedAddons.map(a => ({ id: a.id, name: a.name, price: price?.eff.get(a.id) ?? a.price }))}
@@ -816,27 +857,27 @@ export default function Book() {
         )}
       </ScrollView>
 
-      {/* Bottom bar (web .bf-nav): Back · Continue (ink) / Confirm (accent). */}
+      {/* Pinned dark bar: what's picked and the price · Continue (gold) / Pay (cream). */}
       {showFoot && (
-        <View style={[styles.nav, { paddingBottom: Math.max(6, insets.bottom - 12) + 4 }]}>
-          <Pressable onPress={back} style={styles.back} hitSlop={8}>
-            <ArrowLeft size={16} color={bf.muted} strokeWidth={2.5} />
-            <Text style={styles.backText}>{t('Back')}</Text>
-          </Pressable>
+        <View style={[styles.nav, { paddingBottom: Math.max(12, insets.bottom) + 4 }]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            {!!footSmall && <Text style={styles.navSmall} numberOfLines={1}>{footSmall}</Text>}
+            <Text style={styles.navBig} numberOfLines={1}>{footBig}</Text>
+          </View>
           {step < 4 ? (
             <Pressable onPress={onContinue} disabled={!canContinue}
-              style={({ pressed }) => [styles.cont, pressed && { backgroundColor: bf.ink2 }, !canContinue && { opacity: 0.4 }]}>
+              style={({ pressed }) => [styles.cont, pressed && { opacity: 0.85 }, !canContinue && { opacity: 0.4 }]}>
               <Text style={styles.contText}>{t('Continue')}</Text>
-              <ArrowRight size={16} color="#fff" strokeWidth={2.5} />
+              <ArrowRight size={16} color={GOLD_TEXT} strokeWidth={2.5} />
             </Pressable>
           ) : (
             <Pressable onPress={submit} disabled={busy || !canContinue}
-              style={({ pressed }) => [styles.cont, styles.contAccent, pressed && { opacity: 0.92 }, (busy || !canContinue) && { opacity: 0.4 }]}>
-              <Text style={styles.contText}>
+              style={({ pressed }) => [styles.pay, pressed && { opacity: 0.9 }, (busy || !canContinue) && { opacity: 0.4 }]}>
+              {needsPay ? <CreditCard size={16} color="#c3a46f" strokeWidth={2.5} /> : <Check size={16} color="#c3a46f" strokeWidth={2.5} />}
+              <Text style={styles.payText} numberOfLines={1}>
                 {busy ? (needsPay ? t('Redirecting…') : t('Confirming…'))
                   : (needsPay ? (payPick === 'card' && defaultCard ? t('Pay with {card}', { card: cardLabel(defaultCard) }) : t('Proceed to payment')) : t('Confirm booking'))}
               </Text>
-              {needsPay ? <CreditCard size={16} color="#fff" strokeWidth={2.5} /> : <Check size={16} color="#fff" strokeWidth={2.5} />}
             </Pressable>
           )}
         </View>
@@ -864,20 +905,26 @@ function Center({ children }: { children: React.ReactNode }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: bf.ground },
-  main: { paddingTop: 16, paddingHorizontal: 12, gap: 16 },
-  content: {
-    backgroundColor: bf.paper, borderWidth: 1, borderColor: bf.line, borderRadius: 12, paddingVertical: 20, paddingHorizontal: 18, minHeight: 440,
-    shadowColor: '#14140f', shadowOpacity: 0.03, shadowRadius: 2, shadowOffset: { width: 0, height: 1 },
-  },
-  formErr: { marginTop: 16, backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  head: { paddingHorizontal: 16, paddingBottom: 4, backgroundColor: bf.ground },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
+  headBack: { width: 32, height: 40, justifyContent: 'center', marginLeft: -6 },
+  headStep: { flex: 1, fontSize: 13.5, fontWeight: '600', color: bf.muted },
+  swap: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 11, ...goldGlassLight },
+  swapText: { fontSize: 12.5, fontWeight: '700', color: GOLD_TEXT_LIGHT },
+  bar: { flexDirection: 'row', gap: 5, marginTop: 6, marginBottom: 6 },
+  barSeg: { flex: 1, height: 4, borderRadius: 2, backgroundColor: '#e4dfd1' },
+  barOn: { backgroundColor: '#c3a46f' },
+  main: { paddingTop: 12, paddingHorizontal: 16, gap: 16 },
+  formErr: { marginTop: 16, backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   formErrText: { fontSize: 14, color: '#a4381f', lineHeight: 18 },
   nav: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12,
-    paddingTop: 10, paddingHorizontal: 12, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: line2,
+    position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingTop: 14, paddingHorizontal: 18, backgroundColor: '#29292f', borderTopLeftRadius: 24, borderTopRightRadius: 24,
   },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 8 },
-  backText: { fontSize: 14.5, fontWeight: '500', color: bf.muted },
-  cont: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bf.ink, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10 },
-  contAccent: { backgroundColor: accent, shadowColor: accent, shadowOpacity: 0.6, shadowRadius: 10, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
-  contText: { color: '#fff', fontSize: 14.5, fontWeight: '600' },
+  navSmall: { fontSize: 12.5, color: '#b9b3a3', marginBottom: 2 },
+  navBig: { fontSize: 17, fontWeight: '800', color: '#f5f2ea' },
+  cont: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 18, paddingVertical: 12, ...goldGlass },
+  contText: { color: GOLD_TEXT, fontSize: 15, fontWeight: '700' },
+  pay: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: '#f5f2ea', flexShrink: 1 },
+  payText: { color: '#29292f', fontSize: 15, fontWeight: '700', flexShrink: 1 },
 });

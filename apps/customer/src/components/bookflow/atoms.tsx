@@ -1,9 +1,8 @@
 // Shared bits of the web booking flow (BookingFlowPage.tsx / .css) for the
 // app: --bf-* sizes, the Stepper, step heading, field atoms, the bottom sheet
 // the web shows its modals as on a phone, and the web's formatting helpers.
-import { ArrowLeftRight, Check, Lock } from 'lucide-react-native';
+import { Check, Lock } from 'lucide-react-native';
 import type { ComponentProps, ReactNode } from 'react';
-import { Fragment } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -77,36 +76,6 @@ export function redeemCap(balance: number, total: number, whole: boolean): numbe
 export function redeemClamp(n: number, cap: number, whole: boolean, total: number): number {
   const r = Math.round(Math.max(0, Math.min(n, cap)) * 100) / 100;
   return minChargeRedeem(whole && r < cap ? Math.floor(r) : r, total);
-}
-
-// ── Stepper (web Stepper, .bf-stepper / .bf-step; labels hidden ≤900px) ──────
-
-export function Stepper({ step, onSwap, swapLabel }: { step: number; onSwap?: () => void; swapLabel: string }) {
-  return (
-    <View style={s.stepper}>
-      {[1, 2, 3, 4, 5].map(n => {
-        const done = step > n;
-        const active = step === n;
-        const showSwap = n === 1 && !!onSwap && step <= 2;
-        return (
-          <Fragment key={n}>
-            <View style={[s.stepIdx, done && s.stepDone, active && s.stepActive]}>
-              {done ? <Check size={12} color="#fff" strokeWidth={3} /> : <Text style={[s.stepNum, (done || active) && { color: '#fff' }]}>{n}</Text>}
-            </View>
-            {n < 5 && (showSwap ? (
-              <View style={s.connector}>
-                <View style={[s.rail, { flex: 1, minWidth: 12 }]} />
-                <Pressable onPress={onSwap} hitSlop={8} style={s.swap} accessibilityLabel={swapLabel}>
-                  <ArrowLeftRight size={12} color={bf.muted} strokeWidth={2.5} />
-                </Pressable>
-                <View style={[s.rail, { flex: 1, minWidth: 12 }]} />
-              </View>
-            ) : <View style={[s.rail, s.railSolo]} />)}
-          </Fragment>
-        );
-      })}
-    </View>
-  );
 }
 
 // ── Step heading ────────────────────────────────────────────────────────────
@@ -214,19 +183,9 @@ export function SheetFoot({ count, total, button, onPress }: { count: number; to
 }
 
 export const s = StyleSheet.create({
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 12, paddingHorizontal: 12, paddingBottom: 10 },
-  stepIdx: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: bf.line, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  stepDone: { borderColor: bf.good, backgroundColor: bf.good },
-  stepActive: { borderColor: bf.ink, backgroundColor: bf.ink },
-  stepNum: { fontFamily: mono, fontSize: 12.5, fontWeight: '600', color: bf.muted },
-  rail: { height: 1, backgroundColor: bf.line },
-  railSolo: { flex: 1, minWidth: 20 },
-  connector: { flex: 1, minWidth: 40, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  swap: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, alignItems: 'center', justifyContent: 'center' },
-
   headRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 10, marginBottom: 6 },
-  h2: { fontSize: 20, fontWeight: '600', letterSpacing: -0.36, color: bf.ink, marginBottom: 6 },
-  sub: { fontSize: 15, color: bf.ink3, lineHeight: 23, marginBottom: 22 },
+  h2: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, color: bf.ink, marginBottom: 6, lineHeight: 31 },
+  sub: { fontSize: 14.5, color: bf.muted, lineHeight: 21, marginBottom: 16 },
   kicker: { fontSize: 12, fontWeight: '700', letterSpacing: 2.3, textTransform: 'uppercase', color: bf.muted },
 
   field: { gap: 5 },
@@ -234,7 +193,7 @@ export const s = StyleSheet.create({
   fieldLabel: { fontSize: 13, fontWeight: '600', color: bf.ink2 },
   req: { color: accent, fontWeight: '700' },
   fieldIcon: { position: 'absolute', left: 12, top: 0, bottom: 0, justifyContent: 'center', zIndex: 1 },
-  input: { paddingVertical: 9, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 8, fontSize: 14.5, color: bf.ink },
+  input: { paddingVertical: 10, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 12, fontSize: 14.5, color: bf.ink },
   textarea: { minHeight: 68 },
   inputLocked: { backgroundColor: bf.raised, color: bf.ink3 },
   fsetH: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 4 },

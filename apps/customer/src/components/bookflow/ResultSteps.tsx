@@ -1,12 +1,14 @@
 // Web ConfirmStep ("Review your booking"), SuccessStep, PaymentFailedStep and
 // the payment-return "checking" spinner.
-import { CheckCircle2, XCircle } from 'lucide-react-native';
+import { CalendarDays, CheckCircle2, MapPin, XCircle } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
+import { GOLD_TEXT } from '@/components/GoldFill';
+import { HeroBackground } from '@/components/HeroBackground';
 import { fmtBookingTime, useT } from '@/lib/i18n';
 import { accent, bf, gray } from '@/lib/theme';
 
-import { fmtDayLong, fmtDayMid, line2, mono, StepHead } from './atoms';
+import { fmtDayLong, fmtDayMid, fmtDayShort, Kicker, line2, mono, StepHead } from './atoms';
 import type { MultiPick } from './multi';
 
 // ── Step 4 — Confirm ────────────────────────────────────────────────────────
@@ -38,6 +40,23 @@ export function ConfirmStep({ tenantName, serviceName, slotPrice, isMember, date
     <View>
       <StepHead title={isMulti ? t('Review your {n} bookings', { n: visits!.length }) : t('Review your booking')}
         sub={t('A quick read-back before we send it to {name}.', { name: tenantName })} />
+      <View style={st.hero}>
+        <HeroBackground watermark={false} />
+        <Kicker color="#b9b3a3">{isMulti ? t('Your {n} bookings', { n: visits!.length }) : t('Your booking')}</Kicker>
+        <Text style={st.heroT}>{isMulti ? [...new Set(visits!.map(v => v.serviceName))].join(' · ') : serviceName}</Text>
+        <View style={st.heroWhen}>
+          <CalendarDays size={14} color={GOLD_TEXT} strokeWidth={2.2} />
+          <Text style={st.heroWhenT}>
+            {isMulti ? visits!.map(v => fmtDayShort(v.dateKey)).join('  ·  ') : `${fmtDayLong(date)} · ${fmtBookingTime(time, timeFormat)}`}
+          </Text>
+        </View>
+        {!!addressLine && (
+          <View style={st.heroAddr}>
+            <MapPin size={13} color="#b9b3a3" strokeWidth={2.2} />
+            <Text style={st.heroAddrT} numberOfLines={2}>{addressLine}</Text>
+          </View>
+        )}
+      </View>
       <View style={st.review}>
         {/* marginBottom -1 clips the last row's divider (web :last-child). */}
         <View style={{ marginBottom: -1 }}>
@@ -211,7 +230,13 @@ export function PayingStep({ busy, onCancel }: { busy: boolean; onCancel: () => 
 }
 
 const st = StyleSheet.create({
-  review: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 10, overflow: 'hidden' },
+  hero: { backgroundColor: '#29292f', borderRadius: 20, overflow: 'hidden', padding: 18, marginBottom: 12 },
+  heroT: { marginTop: 6, fontSize: 21, fontWeight: '800', color: '#f5f2ea', letterSpacing: -0.3 },
+  heroWhen: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8 },
+  heroWhenT: { flex: 1, fontSize: 14, fontWeight: '600', color: GOLD_TEXT },
+  heroAddr: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: 'rgba(233,207,156,0.35)' },
+  heroAddrT: { flex: 1, fontSize: 13, color: '#b9b3a3', lineHeight: 18 },
+  review: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, overflow: 'hidden' },
   reviewRow: { flexDirection: 'row', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: line2 },
   reviewK: { width: 88, fontSize: 12, fontWeight: '700', letterSpacing: 1.89, textTransform: 'uppercase', color: bf.muted, paddingTop: 3 },
   reviewV: { flex: 1, minWidth: 0, gap: 4 },
@@ -223,7 +248,7 @@ const st = StyleSheet.create({
   doneKicker: { fontSize: 12, fontWeight: '700', letterSpacing: 2.3, textTransform: 'uppercase', color: bf.good },
   doneH2: { marginTop: 8, fontSize: 24, fontWeight: '600', letterSpacing: -0.4, lineHeight: 25, color: bf.ink, textAlign: 'center' },
   doneP: { marginTop: 8, fontSize: 16, color: bf.ink3, lineHeight: 23.7, textAlign: 'center' },
-  ref: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 10, alignSelf: 'stretch' },
+  ref: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 18, alignSelf: 'stretch' },
   refK: { fontSize: 12, fontWeight: '700', letterSpacing: 2.3, textTransform: 'uppercase', color: bf.muted },
   refVal: { flex: 1, fontFamily: mono, fontSize: 16.5, fontWeight: '600', color: bf.ink, letterSpacing: 0.3 },
   copy: { paddingVertical: 6, paddingHorizontal: 12, borderWidth: 1, borderColor: bf.line, borderRadius: 6 },
@@ -232,7 +257,7 @@ const st = StyleSheet.create({
   detailsB: { color: bf.ink, fontWeight: '600' },
   detailsRef: { fontFamily: mono, fontSize: 12.5, color: bf.muted },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 4 },
-  act: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 8 },
+  act: { paddingVertical: 12, paddingHorizontal: 18, borderRadius: 14 },
   actPrimary: { backgroundColor: bf.ink },
   actSecondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line },
   actText: { fontSize: 14.5, fontWeight: '600', color: bf.ink },

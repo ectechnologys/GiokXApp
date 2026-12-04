@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { durationLabel, type ServiceRow } from '@/lib/booking';
 import { fmtBookingTime, useT } from '@/lib/i18n';
-import { accent, accentTint, bf } from '@/lib/theme';
+import { accent, bf } from '@/lib/theme';
 import type { SpecialDiscountConfig } from '@/shared/specialDiscount';
 import type { TaxMode } from '@/shared/tax';
 
@@ -254,9 +254,9 @@ function PointsRedeemControl({ name, balance, whole, use, onToggle, amount, onAm
     if (!on) onAmount(null);
   };
   return (
-    <View style={[st.pts, use && { backgroundColor: accentTint, borderColor: accent }]}>
+    <View style={[st.pts, use && { backgroundColor: '#fbf6ea', borderColor: '#c3a46f' }]}>
       <Pressable onPress={toggle} style={st.ptsHead} accessibilityRole="checkbox" accessibilityState={{ checked: use }}>
-        <Tick on={use} color={accent} size={16} radius={3} />
+        <Tick on={use} color={bf.ink} size={18} radius={5} />
         <Text style={st.ptsName} numberOfLines={1}>{t('Use my {name}', { name: t(name) })}</Text>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={st.ptsBalK}>{t('Balance')}</Text>
@@ -297,9 +297,9 @@ function PointsRedeemControl({ name, balance, whole, use, onToggle, amount, onAm
 }
 
 const st = StyleSheet.create({
-  card: { backgroundColor: bf.raised, borderWidth: 1, borderColor: bf.line, borderRadius: 14, padding: 16, gap: 14 },
+  card: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, padding: 16, gap: 12 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  h3: { fontSize: 15, fontWeight: '600', color: bf.ink },
+  h3: { fontSize: 16, fontWeight: '700', color: bf.ink },
   live: { fontSize: 12, fontWeight: '700', letterSpacing: 2.3, textTransform: 'uppercase', color: bf.muted },
   row: { flexDirection: 'row', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: line2 },
   rowK: { width: 72, fontSize: 12, fontWeight: '700', letterSpacing: 1.68, textTransform: 'uppercase', color: bf.muted },
@@ -311,7 +311,7 @@ const st = StyleSheet.create({
   lineV: { fontSize: 14, color: bf.ink, fontWeight: '600' },
   big: { paddingTop: 8, marginTop: 6, borderTopWidth: 1, borderTopColor: line2 },
   bigK: { fontSize: 14, fontWeight: '600', color: bf.ink },
-  bigV: { fontSize: 24, fontWeight: '600', letterSpacing: -0.4, color: bf.ink },
+  bigV: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4, color: bf.ink },
   visit: { paddingVertical: 7 },
   visitSep: { borderTopWidth: 1, borderTopColor: line2 },
   visitH: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 3 },
@@ -322,7 +322,7 @@ const st = StyleSheet.create({
   covered: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 2 },
   coveredText: { flex: 1, fontSize: 13, color: accent, fontWeight: '600', lineHeight: 18 },
 
-  pts: { marginTop: 12, borderRadius: 12, overflow: 'hidden', backgroundColor: bf.paper, borderWidth: 1.5, borderColor: bf.line },
+  pts: { marginTop: 12, borderRadius: 16, overflow: 'hidden', backgroundColor: bf.paper, borderWidth: 1.5, borderColor: bf.line },
   ptsHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 12 },
   ptsName: { flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: '600', color: bf.ink },
   ptsBalK: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.9, textTransform: 'uppercase', color: '#9ca3af' },
@@ -330,7 +330,7 @@ const st = StyleSheet.create({
   ptsAmt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: bf.line, borderStyle: 'dashed' },
   ptsAmtK: { fontSize: 12, fontWeight: '700', letterSpacing: 0.74, textTransform: 'uppercase', color: '#6b7280' },
   ptsInput: { width: 88, textAlign: 'right', fontSize: 14.5, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1.5, borderColor: bf.line, backgroundColor: bf.paper, color: bf.ink },
-  max: { paddingVertical: 6, paddingHorizontal: 9, borderRadius: 9, borderWidth: 1.5, borderColor: accent },
-  maxText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase', color: accent },
+  max: { paddingVertical: 6, paddingHorizontal: 9, borderRadius: 9, borderWidth: 1.5, borderColor: '#c3a46f' },
+  maxText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase', color: '#8f6a2a' },
   minNote: { paddingHorizontal: 12, paddingBottom: 10, fontSize: 12.5, lineHeight: 17, color: '#6b7280' },
 });
