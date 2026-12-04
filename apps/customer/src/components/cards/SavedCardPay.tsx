@@ -3,8 +3,11 @@
 // "Charge RM x to Visa ••4242?" confirm — no payment page follows a card
 // charge, so it is always asked first. The flow itself is usePayment
 // (components/booking/Extras.tsx).
-import { CreditCard, X } from 'lucide-react-native';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { CreditCard } from 'lucide-react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { DarkFoot, Sheet, SheetHead } from '@/components/bookflow/atoms';
+import { GOLD_TEXT, GOLD_TEXT_LIGHT, goldGlass } from '@/components/GoldFill';
 
 import { cardLabel, type SavedCard } from '@/lib/cards';
 import { useT } from '@/lib/i18n';
@@ -38,7 +41,8 @@ export function PayMethodChoice({ card, useCard, onChange }: { card: SavedCard; 
   );
 }
 
-/** "Charge RM x to Visa ••4242?" — Confirm / (Pay another way) / Cancel. */
+/** "Charge RM x to Visa ••4242?" — Confirm / (Pay another way) / Cancel, in
+ *  the booking flow's sheet look: dark charge card, dark footer, gold Confirm. */
 export function CardChargeConfirm({ amount, card, busy, error, onConfirm, onCancel, onOtherWay }: {
   amount: number | null;
   card: SavedCard;
@@ -50,44 +54,42 @@ export function CardChargeConfirm({ amount, card, busy, error, onConfirm, onCanc
   onOtherWay?: () => void;
 }) {
   const { t } = useT();
+  const close = () => { if (!busy) onCancel(); };
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onCancel(); }} statusBarTranslucent>
-      <Pressable style={st.backdrop} onPress={() => { if (!busy) onCancel(); }}>
-        <Pressable style={st.card} onPress={() => {}}>
-          <View style={st.head}>
-            <View style={st.headL}>
-              <CreditCard size={16} color={accent} strokeWidth={2.25} />
-              <Text style={st.title}>{t('Pay with your saved card')}</Text>
-            </View>
-            {!busy && <Pressable onPress={onCancel} hitSlop={10} accessibilityLabel={t('Close')}><X size={18} color={gray[400]} /></Pressable>}
+    <Sheet open onClose={close}>
+      <SheetHead kicker={t('Saved card')} title={t('Pay with your saved card')} onClose={close} />
+      <View style={st.body}>
+        <View style={st.charge}>
+          <View style={st.chargeTop}>
+            <Text style={st.chargeK}>{t('Charge now')}</Text>
+            <CreditCard size={16} color="#b9b3a3" strokeWidth={2.2} />
           </View>
-          <View style={st.body}>
-            <Text style={st.q}>
-              {amount != null
-                ? t('Charge RM {amount} to {card}?', { amount: rm(amount), card: cardLabel(card) })
-                : t('Charge this payment to {card}?', { card: cardLabel(card) })}
-            </Text>
-            {!!error && <View style={st.err}><Text style={st.errText}>{t(error)}</Text></View>}
-          </View>
-          <View style={st.btns}>
-            {!error && (
-              <Pressable onPress={onConfirm} disabled={busy} style={[st.primary, busy && { opacity: 0.6 }]}>
-                {busy ? <><ActivityIndicator size="small" color="#fff" /><Text style={st.primaryText}>{t('Charging…')}</Text></>
-                  : <Text style={st.primaryText}>{t('Confirm')}</Text>}
-              </Pressable>
-            )}
-            {onOtherWay && (
-              <Pressable onPress={onOtherWay} disabled={busy} style={[error ? st.primary : st.outline, busy && { opacity: 0.6 }]}>
-                <Text style={error ? st.primaryText : st.outlineText}>{t('Pay another way')}</Text>
-              </Pressable>
-            )}
-            <Pressable onPress={onCancel} disabled={busy} style={[st.outline, busy && { opacity: 0.6 }]}>
-              <Text style={st.outlineText}>{error ? t('Close') : t('Cancel')}</Text>
-            </Pressable>
-          </View>
+          <Text style={st.chargeAmt}>{amount != null ? `RM ${rm(amount)}` : t('This payment')}</Text>
+          <Text style={st.chargeSub}>{t('to {card} · no payment page', { card: cardLabel(card) })}</Text>
+        </View>
+        {!!error && <View style={st.err}><Text style={st.errText}>{t(error)}</Text></View>}
+        {onOtherWay && !error && (
+          <Pressable onPress={onOtherWay} disabled={busy} hitSlop={6} style={({ pressed }) => [st.other, (pressed || busy) && { opacity: 0.6 }]}>
+            <Text style={st.otherText}>{t('Pay another way')}</Text>
+          </Pressable>
+        )}
+      </View>
+      <DarkFoot>
+        <Pressable onPress={onCancel} disabled={busy} style={({ pressed }) => [st.cancel, (pressed || busy) && { opacity: 0.6 }]}>
+          <Text style={st.cancelText}>{error ? t('Close') : t('Cancel')}</Text>
         </Pressable>
-      </Pressable>
-    </Modal>
+        {!error ? (
+          <Pressable onPress={onConfirm} disabled={busy} style={({ pressed }) => [st.confirm, (pressed || busy) && { opacity: 0.75 }]}>
+            {busy && <ActivityIndicator size="small" color={GOLD_TEXT} />}
+            <Text style={st.confirmText}>{busy ? t('Charging…') : t('Confirm')}</Text>
+          </Pressable>
+        ) : onOtherWay ? (
+          <Pressable onPress={onOtherWay} disabled={busy} style={({ pressed }) => [st.confirm, (pressed || busy) && { opacity: 0.75 }]}>
+            <Text style={st.confirmText}>{t('Pay another way')}</Text>
+          </Pressable>
+        ) : null}
+      </DarkFoot>
+    </Sheet>
   );
 }
 
@@ -97,18 +99,18 @@ const st = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: accent },
   rowTitle: { fontSize: 16, fontWeight: '600', color: gray[900] },
   rowSub: { fontSize: 14, color: gray[500], marginTop: 1 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 384, backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: gray[100] },
-  headL: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: 16, fontWeight: '700', color: gray[900] },
-  body: { paddingHorizontal: 20, paddingVertical: 16 },
-  q: { fontSize: 16, color: gray[700], lineHeight: 22 },
-  err: { marginTop: 12, borderRadius: 8, backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 8 },
+  body: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14, gap: 8 },
+  charge: { backgroundColor: '#29292f', borderRadius: 16, paddingVertical: 13, paddingHorizontal: 14 },
+  chargeTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  chargeK: { fontSize: 11, fontWeight: '700', letterSpacing: 1.8, textTransform: 'uppercase', color: '#b9b3a3' },
+  chargeAmt: { fontSize: 28, fontWeight: '800', color: GOLD_TEXT, marginTop: 2, letterSpacing: -0.3 },
+  chargeSub: { fontSize: 13, color: '#b9b3a3', marginTop: 2 },
+  other: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
+  otherText: { fontSize: 14, fontWeight: '700', color: GOLD_TEXT_LIGHT, textDecorationLine: 'underline' },
+  cancel: { flex: 1, borderRadius: 14, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(245,242,234,0.25)' },
+  cancelText: { fontSize: 15, fontWeight: '700', color: '#f5f2ea' },
+  confirm: { flex: 1, flexDirection: 'row', gap: 6, borderRadius: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', ...goldGlass },
+  confirmText: { fontSize: 15, fontWeight: '700', color: GOLD_TEXT },
+  err: { borderRadius: 8, backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 8 },
   errText: { fontSize: 14, color: '#b91c1c' },
-  btns: { paddingHorizontal: 20, paddingBottom: 16, gap: 8 },
-  primary: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 12, paddingVertical: 11, backgroundColor: accent },
-  primaryText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  outline: { alignItems: 'center', borderRadius: 12, paddingVertical: 11, borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff' },
-  outlineText: { fontSize: 16, fontWeight: '600', color: gray[600] },
 });
