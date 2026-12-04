@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { useColorScheme } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { queryClient } from '@/lib/queries';
 import { accent } from '@/lib/theme';
@@ -77,6 +78,7 @@ export default function RootLayout() {
   const theme = { ...base, colors: { ...base.colors, primary: accent } };
 
   return (
+    <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={theme}>
         <SessionProvider>
@@ -85,5 +87,6 @@ export default function RootLayout() {
         </SessionProvider>
       </ThemeProvider>
     </QueryClientProvider>
+    </KeyboardProvider>
   );
 }

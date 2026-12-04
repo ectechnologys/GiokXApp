@@ -4,7 +4,7 @@
 import { router, type Href } from 'expo-router';
 import { ChevronRight, Coins, CreditCard, Crosshair, Globe, Lock, LogOut, MapPin, Plus, Save, Trash2, User } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { CardLogo } from '@/components/account/CardLogo';
 import { AddressSearchField } from '@/components/AddressSearchField';
@@ -24,6 +24,7 @@ import { useSession } from '@/lib/session';
 import { cardLabel, useCards } from '@/lib/cards';
 import { judgeCoverage, useDisplaySettings, type CoverageVerdict } from '@/lib/settings';
 import { accent, accentDeep, bf, gray } from '@/lib/theme';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const ink = '#29292f';
@@ -200,8 +201,8 @@ export default function Account() {
       <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.topTitle} accessibilityRole="header">{t('Account')}</Text>
       </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <View style={{ flex: 1 }}>
+        <KeyboardAwareScrollView bottomOffset={48} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {!p ? <ActivityIndicator color={accent} style={{ marginTop: 40 }} /> : (
             <>
               {/* Same membership card as Rewards, without the points balance. */}
@@ -295,7 +296,7 @@ export default function Account() {
               </View>
             </>
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
         {p && (
           <View style={styles.saveBar}>
             {err ? <Text style={[styles.status, styles.statusErr]}>{err}</Text>
@@ -307,7 +308,7 @@ export default function Account() {
             </Pressable>
           </View>
         )}
-      </KeyboardAvoidingView>
+      </View>
       {membership && coins?.membership && (
         <MembershipSheet mode={membership} cfg={coins.membership}
           currentStart={p?.member_start ?? null} currentExpires={p?.member_expires ?? null}

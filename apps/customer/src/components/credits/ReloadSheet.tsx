@@ -3,7 +3,8 @@
 // saved-card choice and a dark "Pay RM x" bar pinned to the bottom.
 import { Check, X, Zap } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePayment } from '@/components/booking/Extras';
@@ -61,14 +62,14 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
 
   return (
     <Modal visible animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.page, { paddingTop: insets.top }]}>
+      <View style={[styles.page, { paddingTop: insets.top }]}>
         <View style={styles.top}>
           <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityLabel={t('Close')}>
             <X size={20} color={bf.ink} strokeWidth={2.4} />
           </Pressable>
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView bottomOffset={48} style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Text style={styles.pageTitle} accessibilityRole="header">{t('Reload {points}', { points: pointsName })}</Text>
 
           {/* Balance card */}
@@ -164,7 +165,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
               {err && <Text style={styles.err}>{t(err)}</Text>}
             </>
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         {!pay.waiting && (
           <View style={[styles.bar, { paddingBottom: 12 + insets.bottom }]}>
@@ -180,7 +181,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
             <Text style={styles.note}>{t('Secure payment via HitPay. {points} are credited the moment payment completes.', { points: pointsName })}</Text>
           </View>
         )}
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

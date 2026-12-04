@@ -14,7 +14,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { ArrowLeftRight, ArrowRight, Check, ChevronLeft, CreditCard } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddonsPalette, AddonSkipConfirm, type PricedAddon } from '@/components/bookflow/AddonSheets';
@@ -80,7 +81,7 @@ export default function Book() {
   const [order, setOrder] = useState<OrderMode>('date-first');
   const [step, setStep] = useState<Step>(1);
   // Each step starts at the top, like the web.
-  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scroller = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [step]);
   const [service, setService] = useState<ServiceRow | null>(null);
   const [addonIds, setAddonIds] = useState<string[]>([]); // pick order matters
@@ -823,7 +824,7 @@ export default function Book() {
         </View>
       </View>
 
-      <ScrollView ref={scroller} contentContainerStyle={[styles.main, { paddingBottom: showFoot ? 120 + insets.bottom : 32 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView ref={scroller} bottomOffset={48} contentContainerStyle={[styles.main, { paddingBottom: showFoot ? 120 + insets.bottom : 32 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View>
           {suspended && <SuspendedNote />}
           <View style={suspended ? { opacity: 0.45 } : null} pointerEvents={suspended ? 'none' : 'auto'}>
@@ -855,7 +856,7 @@ export default function Book() {
             }}
           />
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {/* Pinned dark bar: what's picked and the price · Continue (gold) / Pay (cream). */}
       {showFoot && (

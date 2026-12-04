@@ -1,6 +1,7 @@
 // One booking: when, where, who's coming, payment, live progress, cancel.
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Badge, progressOf } from '@/components/BookingCard';
 import { SectionLabel, WCard } from '@/components/web';
@@ -44,7 +45,9 @@ export default function BookingDetail() {
   const cancelling = cancel.busyId === b.id;
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={48}
+      keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: gray[50] }}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={bookings.isRefetching} onRefresh={() => { bookings.refetch(); }} colors={[accent]} />}>
@@ -128,7 +131,7 @@ export default function BookingDetail() {
         <Text style={{ color: c.muted }}>Back to bookings</Text>
       </Pressable>
       <CancelSheet {...cancel.sheet} />
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

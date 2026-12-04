@@ -5,7 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ArrowUpDown, CalendarDays, ChevronRight, Plus, Star } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeroBackground } from '@/components/HeroBackground';
@@ -40,7 +41,7 @@ export default function Appointments() {
   const reviews = useQuery({ queryKey: ['my-reviews'], queryFn: () => myReviews(token), enabled: reviewsOn });
   const cancel = useCancelBooking(token, settings, profile, pointsName);
   const [sort, setSort] = useState<'soonest' | 'latest'>('soonest');
-  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scroll = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
   /** Each row, measured against the list (rows sit inside folded groups). */
   const rows = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
   const content = useRef<React.ComponentRef<typeof View>>(null);
@@ -83,7 +84,7 @@ export default function Appointments() {
       <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.topTitle} accessibilityRole="header">{t('Appointments')}</Text>
       </View>
-      <ScrollView ref={scroll} contentContainerStyle={styles.content}
+      <KeyboardAwareScrollView ref={scroll} bottomOffset={48} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); reviews.refetch(); }} colors={[accent]} />}>
         <View ref={content} collapsable={false} style={{ gap: 20 }}>
         {cancel.msg && <Notice tone={cancel.msg.tone}>{cancel.msg.text}</Notice>}
@@ -173,7 +174,7 @@ export default function Appointments() {
           </>
         )}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <CancelSheet {...cancel.sheet} />
     </View>
   );
