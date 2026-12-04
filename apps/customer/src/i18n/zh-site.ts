@@ -39,6 +39,9 @@ export const ZH_SITE: Record<string, string> = {
 
   // ── Footer ──
   'Book': '预约',
+  'Ad': '广告',
+  'See more': '查看更多',
+  'Open': '打开',
   'Policies': '条款政策',
   '© {year} {name}. All rights reserved.': '© {year} {name}。版权所有。',
 

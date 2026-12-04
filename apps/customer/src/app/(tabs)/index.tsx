@@ -27,6 +27,9 @@ import { queryClient, useBookings, useCoins, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews } from '@/lib/siteInfo';
+import { useAppAds, type AppAd } from '@/lib/appAds';
+import { AdCards } from '@/components/home/AdCards';
+import * as WebBrowser from 'expo-web-browser';
 import { accent, accentDeep, bf } from '@/lib/theme';
 
 const ink = '#29292f';
@@ -116,6 +119,14 @@ export default function Home() {
     setMembership(isMember ? 'extend' : 'signup');
   };
   const book = (s?: ServiceRow) => router.push(s ? { pathname: '/book', params: { service: s.id } } : '/book');
+  // Settings → App ads: up to two photo cards under Credits and Membership.
+  const ads = useAppAds().data ?? [];
+  const openAd = (ad: AppAd) => {
+    if (ad.action === 'book') router.push(ad.service_id ? { pathname: '/book', params: { service: ad.service_id } } : '/book');
+    else if (ad.action === 'reload') openReload();
+    else if (ad.action === 'membership') openMembership();
+    else if (ad.action === 'link' && ad.url) void WebBrowser.openBrowserAsync(/^https?:\/\//i.test(ad.url) ? ad.url : `https://${ad.url}`);
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
@@ -188,6 +199,7 @@ export default function Home() {
             )}
           </Pressable>
         </View>
+        <AdCards ads={ads} onPress={openAd} />
       </ScrollView>
       {reload && coins?.reload && (
         <ReloadSheet cfg={coins.reload} pointsName={coins.points_name} balance={coins.balance} onClose={() => setReload(false)} onResult={setMsg} />
