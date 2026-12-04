@@ -14,17 +14,13 @@ const ink = '#29292f';
 const gold = '#f1d892';
 const goldDeep = '#8f6a2a';
 
-const actionLabel = (a: AppAd, t: (k: string) => string) =>
-  a.action === 'book' ? t('Book') : a.action === 'reload' ? t('Reload') : a.action === 'membership' ? t('See more') : a.action === 'link' ? t('Open') : a.action === 'photo' ? t('View') : '';
-
 export function AdCards({ ads, onPress }: { ads: AppAd[]; onPress: (ad: AppAd) => void }) {
   const { t } = useT();
   if (!ads.length) return null;
   return (
     <View style={styles.pair}>
       {ads.map(ad => (
-        <Pressable key={ad.id} onPress={() => onPress(ad)} disabled={ad.action === 'none'}
-          accessibilityRole={ad.action === 'none' ? undefined : 'button'} accessibilityLabel={[ad.ribbon, ad.title, ad.line].filter(Boolean).join('. ')}
+        <Pressable key={ad.id} onPress={() => onPress(ad)} accessibilityRole="button" accessibilityLabel={[ad.ribbon, ad.title, ad.line].filter(Boolean).join('. ')}
           style={({ pressed }) => [styles.card, pressed && { opacity: 0.88 }]}>
           <View style={styles.pic}>
             <Image source={{ uri: ad.image_url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="disk" />
@@ -35,9 +31,7 @@ export function AdCards({ ads, onPress }: { ads: AppAd[]; onPress: (ad: AppAd) =
             {!!ad.title && <Text style={styles.title} numberOfLines={2}>{ad.title}</Text>}
             <View style={styles.lineRow}>
               <Text style={styles.line} numberOfLines={1}>{ad.line}</Text>
-              {ad.action !== 'none' && (
-                <View style={styles.act}><Text style={styles.actText}>{actionLabel(ad, t)}</Text><ChevronRight size={13} color={goldDeep} strokeWidth={2.4} /></View>
-              )}
+              <View style={styles.act}><Text style={styles.actText}>{t('View')}</Text><ChevronRight size={13} color={goldDeep} strokeWidth={2.4} /></View>
             </View>
           </View>
         </Pressable>

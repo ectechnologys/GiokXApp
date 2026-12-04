@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getPublicSettings } from '@/lib/settings';
 
-export type AppAdAction = 'book' | 'reload' | 'membership' | 'link' | 'photo' | 'none';
+export type AppAdAction = 'book' | 'reload' | 'membership' | 'link' | 'none';
 export interface AppAd {
   id: string;
   image_url: string;
@@ -17,8 +17,12 @@ export interface AppAd {
   action: AppAdAction;
   service_id: string | null;
   url: string | null;
-  /** 'photo': the full photo shown on tap (a poster), else the card photo. */
+  /** The details page (opened by tapping the card): its photo (the card
+   *  photo when none was set), description and button text. */
   detail_image_url: string;
+  description: string;
+  button_text: string;
+  ends_on: string | null;
 }
 
 const today = () => {
@@ -41,10 +45,13 @@ export function parseAds(raw: unknown): AppAd[] {
       line: String(a.line ?? ''),
       ribbon: String(a.ribbon ?? ''),
       show_ad_tag: a.show_ad_tag !== false,
-      action: (['book', 'reload', 'membership', 'link', 'photo'].includes(String(a.action)) ? a.action : 'none') as AppAdAction,
+      action: (['book', 'reload', 'membership', 'link'].includes(String(a.action)) ? a.action : 'none') as AppAdAction,
       service_id: a.service_id ? String(a.service_id) : null,
       url: a.url ? String(a.url) : null,
       detail_image_url: a.detail_image_url ? String(a.detail_image_url) : String(a.image_url),
+      description: String(a.description ?? ''),
+      button_text: String(a.button_text ?? ''),
+      ends_on: a.ends_on ? String(a.ends_on) : null,
     }));
 }
 

@@ -29,7 +29,7 @@ import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews } from '@/lib/siteInfo';
 import { useAppAds, type AppAd } from '@/lib/appAds';
 import { AdCards } from '@/components/home/AdCards';
-import { PhotoViewer } from '@/components/home/PhotoViewer';
+import { AdDetail } from '@/components/home/AdDetail';
 import * as WebBrowser from 'expo-web-browser';
 import { accent, accentDeep, bf } from '@/lib/theme';
 
@@ -122,9 +122,10 @@ export default function Home() {
   const book = (s?: ServiceRow) => router.push(s ? { pathname: '/book', params: { service: s.id } } : '/book');
   // Settings → App ads: up to two photo cards under Credits and Membership.
   const ads = useAppAds().data ?? [];
-  const [adPhoto, setAdPhoto] = useState<AppAd | null>(null);
+  // Tapping a card opens its details page; the page's button runs the action.
+  const [adOpen, setAdOpen] = useState<AppAd | null>(null);
   const openAd = (ad: AppAd) => {
-    if (ad.action === 'photo') { setAdPhoto(ad); return; }
+    setAdOpen(null);
     if (ad.action === 'book') router.push(ad.service_id ? { pathname: '/book', params: { service: ad.service_id } } : '/book');
     else if (ad.action === 'reload') openReload();
     else if (ad.action === 'membership') openMembership();
@@ -202,9 +203,9 @@ export default function Home() {
             )}
           </Pressable>
         </View>
-        <AdCards ads={ads} onPress={openAd} />
+        <AdCards ads={ads} onPress={setAdOpen} />
       </ScrollView>
-      <PhotoViewer uri={adPhoto?.detail_image_url ?? null} label={adPhoto?.title} onClose={() => setAdPhoto(null)} />
+      <AdDetail ad={adOpen} onClose={() => setAdOpen(null)} onAction={openAd} />
       {reload && coins?.reload && (
         <ReloadSheet cfg={coins.reload} pointsName={coins.points_name} balance={coins.balance} onClose={() => setReload(false)} onResult={setMsg} />
       )}

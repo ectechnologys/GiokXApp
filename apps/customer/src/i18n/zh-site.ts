@@ -43,6 +43,10 @@ export const ZH_SITE: Record<string, string> = {
   'See more': '查看更多',
   'Open': '打开',
   'View': '查看',
+  'Offer': '优惠',
+  'Book now': '立即预约',
+  'Until {date}': '至 {date}',
+  'See membership': '查看会员',
   'Policies': '条款政策',
   '© {year} {name}. All rights reserved.': '© {year} {name}。版权所有。',
 
