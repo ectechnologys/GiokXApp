@@ -4,7 +4,10 @@
 import { Check, Lock } from 'lucide-react-native';
 import type { ComponentProps, ReactNode } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { DismissKeyboard } from '@/components/DismissKeyboard';
 
 import { getLang, useT } from '@/lib/i18n';
 import { accent, bf } from '@/lib/theme';
@@ -158,10 +161,12 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.scrim}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[s.sheet, { paddingBottom: insets.bottom }]}>{children}</View>
-      </View>
+      <DismissKeyboard style={{ flex: 1 }}>
+        <KeyboardAvoidingView behavior="padding" style={s.scrim}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <View style={[s.sheet, { paddingBottom: insets.bottom }]}>{children}</View>
+        </KeyboardAvoidingView>
+      </DismissKeyboard>
     </Modal>
   );
 }

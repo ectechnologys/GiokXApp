@@ -5,9 +5,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Check, Clock, Crosshair, MapPin, Search, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DismissKeyboard } from '@/components/DismissKeyboard';
 import { CoverageMap } from '@/components/CoverageMap';
 import { useT } from '@/lib/i18n';
 import { currentAddress } from '@/lib/location';
@@ -225,9 +227,10 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
   const [hold, setHold] = useState(false);
   return (
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <DismissKeyboard style={styles.backdrop}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Close')} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.sheet, { marginTop: insets.top + 6 }]}>
+        <View style={[styles.sheet, { marginTop: insets.top + 6 }]}>
           <View style={styles.grip} />
           <View style={styles.head}>
             <Text style={styles.title}>{t('Do we clean in your area?')}</Text>
@@ -243,8 +246,9 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
               <Text style={styles.ctaText}>{t('Sign in to book')}</Text>
             </Pressable>
           </View>
-        </KeyboardAvoidingView>
-      </View>
+        </View>
+      </KeyboardAvoidingView>
+      </DismissKeyboard>
     </Modal>
   );
 }

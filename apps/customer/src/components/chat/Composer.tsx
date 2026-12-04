@@ -4,6 +4,7 @@
 import { Camera, Image as ImageIcon, Plus, Send, Smile } from 'lucide-react-native';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cw } from '@/components/chatUi';
@@ -20,6 +21,8 @@ export function Composer({ placeholder, onSendText, onAttach, onFocus }: {
 }) {
   const { t } = useT();
   const insets = useSafeAreaInsets();
+  // The keyboard covers the phone's nav bar, so no gap is kept for it then.
+  const kbOpen = useKeyboardState(st => st.isVisible);
   const [text, setText] = useState('');
   const [emoji, setEmoji] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -51,7 +54,7 @@ export function Composer({ placeholder, onSendText, onAttach, onFocus }: {
   const has = !!text.trim();
   return (
     <View style={styles.wrap}>
-      <View style={[styles.bar, { paddingBottom: emoji ? 8 : Math.max(insets.bottom, 8) }]} onLayout={e => setBarH(e.nativeEvent.layout.height)}>
+      <View style={[styles.bar, { paddingBottom: emoji || kbOpen ? 8 : Math.max(insets.bottom, 8) }]} onLayout={e => setBarH(e.nativeEvent.layout.height)}>
         {onAttach ? (
           <Pressable onPress={() => { Keyboard.dismiss(); setMenu(true); }} style={styles.icon} accessibilityLabel={t('Attach a photo or file')}>
             <Plus size={22} color={cw.sub} strokeWidth={2} />

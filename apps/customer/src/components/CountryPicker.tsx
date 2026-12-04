@@ -5,8 +5,10 @@ import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonen
 import { Check, Search, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DismissKeyboard } from '@/components/DismissKeyboard';
 import { COUNTRY_NAMES } from '@/lib/countryNames';
 import { useT } from '@/lib/i18n';
 import { flagOf } from '@/lib/phone';
@@ -42,7 +44,8 @@ export function CountryPicker({ open, value, onPick, onClose }: {
 
   return (
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={close}>
-      <View style={styles.backdrop}>
+      <DismissKeyboard style={styles.backdrop}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('Close')} />
         <View style={[styles.sheet, { marginTop: insets.top + 60, paddingBottom: insets.bottom }]}>
           <View style={styles.head}>
@@ -73,7 +76,8 @@ export function CountryPicker({ open, value, onPick, onClose }: {
             )}
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
+      </DismissKeyboard>
     </Modal>
   );
 }

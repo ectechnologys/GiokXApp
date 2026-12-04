@@ -5,7 +5,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { BadgeCheck, CalendarX, ChevronDown, ChevronLeft, Clock, Crown, FileText, MapPin, MessageCircle, RotateCcw, ShieldCheck, Star } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeroBackground } from '@/components/HeroBackground';
@@ -42,12 +43,12 @@ export default function Info() {
         </Pressable>
         <Text style={styles.headTitle}>{t(page.label)}</Text>
       </View>
-      <ScrollView scrollEnabled={!hold} contentContainerStyle={[styles.body, { paddingBottom: 32 + insets.bottom }]}>
+      <KeyboardAwareScrollView bottomOffset={48} keyboardShouldPersistTaps="handled" scrollEnabled={!hold} contentContainerStyle={[styles.body, { paddingBottom: 32 + insets.bottom }]}>
         {tab === 'prices' && <Prices />}
         {tab === 'coverage' && <Coverage onTouching={setHold} />}
         {tab === 'policy' && <Policy />}
         {tab === 'reviews' && <Reviews />}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
