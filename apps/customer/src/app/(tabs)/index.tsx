@@ -126,9 +126,13 @@ export default function Home() {
   const [adOpen, setAdOpen] = useState<AppAd | null>(null);
   const openAd = (ad: AppAd) => {
     setAdOpen(null);
+    // Reload / Membership are pop-ups of their own: open them once the
+    // details page has slid away, or Android can drop the second one.
+    if (ad.action === 'reload' || ad.action === 'membership') {
+      setTimeout(() => (ad.action === 'reload' ? openReload() : openMembership()), 350);
+      return;
+    }
     if (ad.action === 'book') router.push(ad.service_id ? { pathname: '/book', params: { service: ad.service_id } } : '/book');
-    else if (ad.action === 'reload') openReload();
-    else if (ad.action === 'membership') openMembership();
     else if (ad.action === 'link' && ad.url) void WebBrowser.openBrowserAsync(/^https?:\/\//i.test(ad.url) ? ad.url : `https://${ad.url}`);
   };
 

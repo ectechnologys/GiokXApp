@@ -37,7 +37,9 @@ function Body({ ad, onClose, onAction }: { ad: AppAd; onClose: () => void; onAct
     <View style={styles.root}>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }} bounces={false}>
         <View style={[styles.pic, { aspectRatio: ratio }]}>
-          <Image source={{ uri: ad.detail_image_url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="disk"
+          {/* No fade-in: started while the page slides up, it was cut off and
+              left the photo stuck almost see-through. */}
+          <Image source={{ uri: ad.detail_image_url }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk"
             onLoad={e => { const { width, height } = e.source; if (width && height) setRatio(Math.min(1.9, Math.max(0.6, width / height))); }} />
         </View>
         <View style={styles.body}>
