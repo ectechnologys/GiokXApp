@@ -14,6 +14,7 @@ import { BookingRow } from '@/components/BookingRow';
 import { CancelSheet } from '@/components/booking/CancelSheet';
 import { Notice } from '@/components/ui';
 import { canCancel, useCancelBooking } from '@/lib/cancel';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import { myReviews } from '@/lib/extras';
 import { todayIso } from '@/lib/format';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
@@ -78,6 +79,7 @@ export default function Appointments() {
     }, 80);
   };
 
+  const pull = usePullRefresh(() => Promise.allSettled([q.refetch(), reviews.refetch()]));
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
       {/* Just the tab's name on top (no logo bar, no membership strip). */}
@@ -85,7 +87,7 @@ export default function Appointments() {
         <Text style={styles.topTitle} accessibilityRole="header">{t('Appointments')}</Text>
       </View>
       <KeyboardAwareScrollView ref={scroll} bottomOffset={48} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); reviews.refetch(); }} colors={[accent]} />}>
+        refreshControl={<RefreshControl {...pull} colors={[accent]} />}>
         <View ref={content} collapsable={false} style={{ gap: 20 }}>
         {cancel.msg && <Notice tone={cancel.msg.tone}>{cancel.msg.text}</Notice>}
 

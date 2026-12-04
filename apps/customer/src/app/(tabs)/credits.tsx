@@ -14,6 +14,7 @@ import { HeroBackground } from '@/components/HeroBackground';
 import { ReloadSheet, type ReloadResult } from '@/components/credits/ReloadSheet';
 import { statementHtml, stmtDate, type StatementCompany } from '@/components/credits/statementPdf';
 import type { CoinTxn } from '@/lib/booking';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import { fmtMonth, fmtShortDate, useT } from '@/lib/i18n';
 import { invoiceMarkerOf } from '@/lib/invoice';
 import { useCoins, useProfile } from '@/lib/queries';
@@ -207,6 +208,7 @@ export default function Credits() {
   const [msg, setMsg] = useState<ReloadResult | null>(null);
   const { t } = useT();
   const insets = useSafeAreaInsets();
+  const pull = usePullRefresh(() => Promise.allSettled([coins.refetch(), profile.refetch()]));
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
@@ -215,7 +217,7 @@ export default function Credits() {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 32 + insets.bottom }]}
-        refreshControl={<RefreshControl refreshing={coins.isRefetching} onRefresh={() => { coins.refetch(); profile.refetch(); }} colors={[accent]} />}>
+        refreshControl={<RefreshControl {...pull} colors={[accent]} />}>
         <Text style={styles.title} accessibilityRole="header">{t('Rewards')}</Text>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
         <RewardsBody onReload={() => { setMsg(null); setReload(true); }} />

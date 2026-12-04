@@ -8,6 +8,7 @@ import { SectionLabel, WCard } from '@/components/web';
 import { AddExtras, PayBalance, Photos, Review, VanPills } from '@/components/booking/Extras';
 import { Notice } from '@/components/ui';
 import { canHaveInvoice } from '@/lib/extras';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import { fmtDate, fmtStamp, fmtTime, money } from '@/lib/format';
 import { useBookings, useCoins, useProfile } from '@/lib/queries';
 import { useCancelBooking } from '@/lib/cancel';
@@ -27,6 +28,7 @@ export default function BookingDetail() {
   const cancel = useCancelBooking(session?.token ?? '', settings.data, profile.data?.customer, pointsName);
   const msg = cancel.msg;
 
+  const pull = usePullRefresh(() => bookings.refetch());
   const b = bookings.data?.find(x => x.id === id);
   const timeFormat = settings.data?.timeFormat ?? '12h';
 
@@ -50,7 +52,7 @@ export default function BookingDetail() {
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: gray[50] }}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={bookings.isRefetching} onRefresh={() => { bookings.refetch(); }} colors={[accent]} />}>
+      refreshControl={<RefreshControl {...pull} colors={[accent]} />}>
       <Stack.Screen options={{ title: 'Booking' }} />
 
       <View style={{ gap: 8 }}>
