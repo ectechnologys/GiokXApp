@@ -27,6 +27,9 @@ export const CHANNELS = [
   { id: 'arrived_ring_v1', name: 'Team arrived', sound: 'arrived_ring.wav', description: 'Rings when your team has arrived' },
   { id: 'progress_v1', name: 'Cleaning progress', sound: 'status_progress.wav', description: 'Cleaning started and finished' },
   { id: 'booking_v1', name: 'Booking confirmed', sound: 'booking_confirmed.wav', description: 'Your booking is confirmed' },
+  // No sound: messages that arrive while Team arrived is ringing, so they
+  // don't cut the ringing short.
+  { id: 'quiet_v1', name: 'While your team is arriving', sound: null, description: 'Messages that come in while Team arrived is ringing' },
 ] as const;
 
 Notifications.setNotificationHandler({
