@@ -7,6 +7,7 @@ import { AppState } from 'react-native';
 
 import { ApiError, getBookings, getProfile } from '@/lib/api';
 import { getAddons, getBookingConfig, getCoins, getPeakRules, getServices } from '@/lib/booking';
+import { getAvatar } from '@/lib/extras';
 import { useSession } from '@/lib/session';
 
 const DAY = 24 * 60 * 60_000;
@@ -110,3 +111,9 @@ function useAuthed<T>(key: string, fn: (token: string) => Promise<T>) {
 export const useBookings = () => useAuthed('bookings', t => getBookings(t).then(r => r.bookings ?? []));
 export const useProfile = () => useAuthed('profile', getProfile);
 export const useCoins = () => useAuthed('coins', getCoins);
+/** The customer's profile photo URL (null = show the initial). Until the
+ *  server has the photo feature this quietly stays null. */
+export const useAvatar = () => useAuthed('avatar', t => getAvatar(t).catch(e => {
+  if (e instanceof ApiError && e.status === 401) throw e;
+  return null;
+}));

@@ -207,7 +207,7 @@ export default function Account() {
             <>
               {/* Same membership card as Rewards, without the points balance. */}
               {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-              <MembershipHero showBalance={false} onMembership={m => { setMsg(null); setMembership(m); }} />
+              <MembershipHero showBalance={false} editPhoto onMembership={m => { setMsg(null); setMembership(m); }} />
 
               {(cards?.enabled || coins?.enabled) && (
                 <View style={styles.quickRow}>

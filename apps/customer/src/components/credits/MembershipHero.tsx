@@ -4,15 +4,16 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Coins, Crown, Download, Zap } from 'lucide-react-native';
+import { Camera, Coins, Crown, Download, Zap } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
 import { HeroBackground } from '@/components/HeroBackground';
+import { AvatarFill, ProfilePhotoSheet } from '@/components/ProfilePhoto';
 import { tenant } from '@/config/tenant';
 import { fmtShortDate, useT } from '@/lib/i18n';
-import { useCoins, useProfile } from '@/lib/queries';
+import { useAvatar, useCoins, useProfile } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 
 const wordmark = require('@/assets/tenant/wordmark.png');
@@ -29,9 +30,11 @@ function GoldButton({ label, icon, onPress, big }: { label: string; icon: React.
   );
 }
 
-export function MembershipHero({ onReload, onMembership, showBalance = true, showMember = true }: { onReload?: () => void; onMembership?: (mode: 'signup' | 'extend') => void; showBalance?: boolean; showMember?: boolean }) {
+export function MembershipHero({ onReload, onMembership, showBalance = true, showMember = true, editPhoto = false }: { onReload?: () => void; onMembership?: (mode: 'signup' | 'extend') => void; showBalance?: boolean; showMember?: boolean; /** Account: tap the photo to change it. */ editPhoto?: boolean }) {
   const { t } = useT();
   const p = useProfile().data?.customer;
+  const photo = useAvatar().data ?? null;
+  const [photoSheet, setPhotoSheet] = useState(false);
   const coins = useCoins().data;
   const [now] = useState(() => Date.now());
   if (!p) return null;
@@ -60,14 +63,20 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
 
         {showMember && <>
         <View style={styles.idRow}>
-          <LinearGradient colors={[accent, 'rgba(255,255,255,0.25)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatar}>
-            <Text style={styles.avatarText}>{(p.name || '?').trim().charAt(0).toUpperCase()}</Text>
-          </LinearGradient>
+          <Pressable disabled={!editPhoto} onPress={() => setPhotoSheet(true)} hitSlop={6}
+            accessibilityRole={editPhoto ? 'button' : undefined} accessibilityLabel={editPhoto ? t('Change profile photo') : undefined}>
+            <LinearGradient colors={[accent, 'rgba(255,255,255,0.25)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatar}>
+              <AvatarFill url={photo} style={styles.avatarIn}
+                fallback={<Text style={styles.avatarText}>{(p.name || '?').trim().charAt(0).toUpperCase()}</Text>} />
+            </LinearGradient>
+            {editPhoto ? <View style={styles.cam}><Camera size={13} color="#1d1d22" strokeWidth={2.5} /></View> : null}
+          </Pressable>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.name} numberOfLines={1}>{p.name}</Text>
             <Text style={styles.phone}>{p.phone_e164 || '—'}</Text>
           </View>
         </View>
+        {editPhoto && !photo ? <Text style={styles.photoHint}>{t('Tap your photo to add one. It helps our crew recognise you at the door.')}</Text> : null}
 
         {(p.is_member || p.is_restricted) && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 20 }}>
@@ -131,6 +140,7 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
           </View>
         )}
       </View>
+      {editPhoto ? <ProfilePhotoSheet open={photoSheet} onClose={() => setPhotoSheet(false)} /> : null}
     </View>
   );
 }
@@ -147,6 +157,9 @@ const styles = StyleSheet.create({
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   avatar: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   avatarText: { color: '#fff', fontSize: 30, fontWeight: '900' },
+  avatarIn: { width: '100%', height: '100%', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  cam: { position: 'absolute', right: -5, bottom: -5, width: 24, height: 24, borderRadius: 12, backgroundColor: GOLD_TEXT, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#26262c' },
+  photoHint: { color: 'rgba(255,255,255,0.62)', fontSize: 12.5, marginTop: 10 },
   name: { color: '#fff', fontSize: 30, fontWeight: '700', letterSpacing: -0.5 },
   phone: { color: 'rgba(255,255,255,0.55)', fontSize: 12.5, marginTop: 4, letterSpacing: 1.6, fontFamily: 'monospace' },
   pill: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4, borderRadius: 16, paddingLeft: 10, paddingRight: 12, paddingVertical: 6, borderWidth: 1, maxWidth: '100%' },

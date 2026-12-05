@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
 import { HeroBackground } from '@/components/HeroBackground';
+import { AvatarFill } from '@/components/ProfilePhoto';
 import { CrewModal } from '@/components/booking/Crew';
 import { MembershipSheet } from '@/components/credits/MembershipSheet';
 import { ReloadSheet, type ReloadResult } from '@/components/credits/ReloadSheet';
@@ -23,7 +24,7 @@ import { getServices, type ServiceRow } from '@/lib/booking';
 import { isImageUrl, pickPhoto, uploadBookingPhoto, vanEta, type VanEta } from '@/lib/extras';
 import { fmtTime, todayIso } from '@/lib/format';
 import { fmtBookingDate, fmtShortDate, useT } from '@/lib/i18n';
-import { queryClient, useBookings, useCoins, useProfile } from '@/lib/queries';
+import { queryClient, useBookings, useCoins, useProfile, useAvatar } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews } from '@/lib/siteInfo';
@@ -90,6 +91,7 @@ export default function Home() {
   const lastService = last ? services.find(s => s.name === last.service_name) : undefined;
 
   const cust = profileQ.data?.customer;
+  const photo = useAvatar().data ?? null;
   const firstName = (cust?.name ?? session?.customer.name ?? '').split(' ')[0];
   const hour = new Date(now).getHours();
   const greeting = hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
@@ -146,8 +148,9 @@ export default function Home() {
             <Text style={styles.hello}>{firstName ? `${greeting}, ${firstName}` : greeting}</Text>
             <Text style={styles.title}>{t('Your home, today')}</Text>
           </View>
-          <Pressable onPress={() => router.navigate('/account')} style={styles.avatar} accessibilityLabel={t('My account')}>
-            <Text style={styles.avatarText}>{(firstName.charAt(0) || '?').toUpperCase()}</Text>
+          <Pressable onPress={() => router.navigate('/account')} accessibilityLabel={t('My account')}>
+            <AvatarFill url={photo} style={styles.avatar}
+              fallback={<Text style={styles.avatarText}>{(firstName.charAt(0) || '?').toUpperCase()}</Text>} />
           </Pressable>
         </View>
 

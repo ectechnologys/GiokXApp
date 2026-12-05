@@ -201,6 +201,47 @@ export function deleteBookingPhoto(token: string, bookingId: string, url: string
   return postForm<{ attachment_urls: string[] }>('customer-upload-attachment', token, form);
 }
 
+// ── Profile photo (customer-avatar, 2026-12-05) ─────────────────────────────
+
+/** The customer's own photo URL, or null (the initial shows instead). */
+export function getAvatar(token: string) {
+  return postForm<{ ok: true; avatar_url: string | null }>('customer-avatar', token, (() => { const f = new FormData(); f.append('action', 'get'); return f; })())
+    .then(r => r.avatar_url ?? null);
+}
+
+/** Camera or gallery with the phone's own square crop, then a 512 px JPEG
+ *  (~50-120 KB), or null if the customer backed out. */
+export async function pickAvatar(source: 'camera' | 'library'): Promise<{ uri: string; name: string } | null> {
+  const perm = source === 'camera'
+    ? await ImagePicker.requestCameraPermissionsAsync()
+    : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) throw new Error(source === 'camera' ? 'Camera permission was not given.' : 'Photo access was not given.');
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 };
+  const r = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+  if (r.canceled || !r.assets?.[0]) return null;
+  const a = r.assets[0];
+  const ctx = ImageManipulator.manipulate(a.uri);
+  // The crop is square already; centre-crop anyway in case a phone ignores it.
+  const side = Math.min(a.width || 0, a.height || 0);
+  if (side && a.width !== a.height) ctx.crop({ originX: (a.width - side) / 2, originY: (a.height - side) / 2, width: side, height: side });
+  ctx.resize({ width: 512, height: 512 });
+  const img = await (await ctx.renderAsync()).saveAsync({ compress: 0.82, format: SaveFormat.JPEG });
+  return { uri: img.uri, name: `avatar-${Date.now()}.jpg` };
+}
+
+export function uploadAvatar(token: string, f: { uri: string; name: string }) {
+  const form = new FormData();
+  form.append('action', 'upload');
+  form.append('file', filePart(f));
+  return postForm<{ ok: true; avatar_url: string | null }>('customer-avatar', token, form).then(r => r.avatar_url);
+}
+
+export function removeAvatar(token: string) {
+  const form = new FormData();
+  form.append('action', 'remove');
+  return postForm<{ ok: true; avatar_url: null }>('customer-avatar', token, form).then(() => null);
+}
+
 export const isImageUrl = (u: string) => /\.(jpe?g|png|webp|gif|heic|avif)(\?|$)/i.test(u);
 
 // ── Chat ─────────────────────────────────────────────────────────────────────

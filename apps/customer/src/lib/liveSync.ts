@@ -13,7 +13,7 @@ import { useLiveTopics } from '@/lib/live';
 import { queryClient } from '@/lib/queries';
 
 // Per-customer or live-moving data that a company-wide save doesn't touch.
-const PERSONAL = new Set(['bookings', 'profile', 'coins', 'chat', 'support', 'van-eta', 'customer-cards', 'my-reviews']);
+const PERSONAL = new Set(['bookings', 'profile', 'coins', 'chat', 'support', 'van-eta', 'customer-cards', 'my-reviews', 'avatar']);
 const reload = (...keys: string[]) => keys.forEach(k => void queryClient.invalidateQueries({ queryKey: [k] }));
 
 export function useLiveSync(customerId: string | null | undefined) {

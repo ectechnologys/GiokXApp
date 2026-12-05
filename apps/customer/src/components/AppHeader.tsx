@@ -9,8 +9,9 @@ import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MembershipExpiryBar } from '@/components/MembershipExpiryBar';
+import { AvatarFill } from '@/components/ProfilePhoto';
 import { loadLangConfig, useT } from '@/lib/i18n';
-import { useProfile } from '@/lib/queries';
+import { useAvatar, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { accent, accentSoft, gray } from '@/lib/theme';
 
@@ -42,6 +43,7 @@ export function AppHeader({ kicker = 'My account', points, ground }: {
   const insets = useSafeAreaInsets();
   const { session, signOut } = useSession();
   const name = useProfile().data?.customer.name ?? session?.customer.name ?? '';
+  const photo = useAvatar().data ?? null;
   const [menu, setMenu] = useState(false);
   return (
     <View style={[styles.bar, { paddingTop: insets.top + 10, backgroundColor: ground ?? '#fff' }]}>
@@ -59,7 +61,7 @@ export function AppHeader({ kicker = 'My account', points, ground }: {
             </Pressable>
           )}
           <Pressable onPress={() => setMenu(true)} style={styles.avatarBtn} accessibilityLabel={t('Account menu')}>
-            <View style={styles.avatar}><Text style={styles.avatarText}>{name.charAt(0).toUpperCase() || '?'}</Text></View>
+            <AvatarFill url={photo} style={styles.avatar} fallback={<Text style={styles.avatarText}>{name.charAt(0).toUpperCase() || '?'}</Text>} />
             <Svg width={10} height={10} viewBox="0 0 24 24"><Path d="M6 9l6 6 6-6" stroke={gray[500]} strokeWidth={2.5} strokeLinecap="round" fill="none" /></Svg>
           </Pressable>
         </View>
