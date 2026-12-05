@@ -68,7 +68,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   tenantName?: string;
 }) {
   const insets = useSafeAreaInsets();
-  const { lang } = useT();
+  const { lang, name: sName } = useT();
   const isCancelled = b.status === 'cancelled';
   // The Add-on sheet's list (and prices) is fetched as the card shows, so
   // tapping "Add-on" opens it filled instead of waiting on the server.
@@ -179,7 +179,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
           <Text style={[styles.dateMon, (dim || !upcoming) && { color: bf.muted }]}>{mon.toUpperCase()}</Text>
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-          <Text style={[styles.nameText, isCancelled && { textDecorationLine: 'line-through', color: bf.muted }]} numberOfLines={2}>{b.service_name}</Text>
+          <Text style={[styles.nameText, isCancelled && { textDecorationLine: 'line-through', color: bf.muted }]} numberOfLines={2}>{sName(b.service_name)}</Text>
           <View style={styles.meta}>
             <Clock size={13} color={bf.muted} strokeWidth={2.2} />
             <Text style={styles.metaText}>{fmtBookingTime(b.start_time, timeFormat)}</Text>
@@ -372,7 +372,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
       )}
 
       <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)}
-        sub={`${t(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
+        sub={`${sName(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
 
       {/* Add add-ons / Pay for booking — centred, like the web */}
       {addOpen && <AddonPickerSheet b={b} token={token} onClose={() => setAddOpen(false)} onResult={setPayMsg} />}

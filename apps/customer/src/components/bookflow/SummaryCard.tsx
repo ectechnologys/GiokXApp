@@ -86,7 +86,7 @@ function Row({ label, value, placeholder, last }: { label: string; value?: strin
 }
 
 export function SummaryCard(p: SummaryProps) {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const basePrice = p.time && p.slotPrice !== null ? p.slotPrice : p.priceFrom;
   const status = !p.service ? 'Pending' : !p.date || !p.time ? 'Live' : 'Ready';
   const taxLabel = `${p.taxMode === 'inclusive' ? t('Incl. {name}', { name: t(p.taxName) }) : t(p.taxName)} (${p.taxRate}%)`;
@@ -120,7 +120,7 @@ export function SummaryCard(p: SummaryProps) {
           {isMulti ? p.visits!.map((v, i) => (
             <View key={v.dateKey} style={[st.visit, i > 0 && st.visitSep]}>
               <View style={st.visitH}><Text style={st.visitHText}>{`${t('Visit {n}', { n: i + 1 })} · ${fmtDayMid(v.dateKey)} · ${fmtBookingTime(v.time, p.timeFormat)}`}</Text></View>
-              <Line label={`${v.serviceName}${v.member ? ` · ${t('Member')}` : ''}`} value={rm(v.basePrice)} />
+              <Line label={`${sName(v.serviceName)}${v.member ? ` · ${t('Member')}` : ''}`} value={rm(v.basePrice)} />
               {!!v.peakName && <Line label={`${t('Peak day')} · ${v.peakName}`} color={accent} />}
               {v.addons.map(a => <Line key={a.id} label={a.name} value={rm(a.price)} />)}
               {!!v.requestedMaidLabel && <Line label={t('Team: {name}', { name: v.requestedMaidLabel })} />}
@@ -180,7 +180,7 @@ export function SummaryCard(p: SummaryProps) {
                 </View>
                 {pick ? (
                   <>
-                    <Line label={`${fmtBookingTime(pick.time, p.timeFormat)} · ${pick.serviceName}${pick.member ? ` · ${t('Member')}` : ''}`} value={rm(pick.basePrice)} />
+                    <Line label={`${fmtBookingTime(pick.time, p.timeFormat)} · ${sName(pick.serviceName)}${pick.member ? ` · ${t('Member')}` : ''}`} value={rm(pick.basePrice)} />
                     {!!pick.peakName && <Line label={`${t('Peak day')} · ${pick.peakName}`} color={accent} />}
                     {!!pick.requestedMaidLabel && <Line label={`${t('Team')} · ${pick.requestedMaidLabel}`} />}
                     {pick.addons.map(a => <Line key={a.id} label={a.name} value={rm(a.price)} />)}

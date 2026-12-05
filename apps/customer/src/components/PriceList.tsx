@@ -36,7 +36,7 @@ const CrewIcon = ({ n, ...p }: { n: number; size: number; color: string; strokeW
 const lines = (text: string | null | undefined) => String(text ?? '').split(/\n+/).map(l => l.trim()).filter(Boolean);
 
 export function PriceList() {
-  const { t, lang } = useT();
+  const { t, name: nameT, desc: descT } = useT();
   const svcQ = useQuery({ queryKey: ['services'], queryFn: getServices, staleTime: 5 * 60_000 });
   const addQ = useQuery({ queryKey: ['price-addons'], queryFn: getAllAddons, staleTime: 5 * 60_000 });
   const cfgQ = useQuery({ queryKey: ['booking-config'], queryFn: getBookingConfig, staleTime: 60_000 });
@@ -48,8 +48,8 @@ export function PriceList() {
 
   if (svcQ.isLoading) return <View style={{ paddingVertical: 40 }}><ActivityIndicator color={bf.muted} /></View>;
 
-  const name = (x: { name: string; name_zh?: string | null }) => (lang === 'zh' && x.name_zh) || x.name;
-  const desc = (x: { description: string | null; description_zh?: string | null }) => (lang === 'zh' && x.description_zh) || x.description;
+  const name = (x: { name: string; name_zh?: string | null }) => nameT(x.name, x.name_zh);
+  const desc = (x: { description: string | null; description_zh?: string | null }) => descT(x.description, x.description_zh);
 
   const rows: Row[] = ((svcQ.data ?? []) as Svc[]).map(s => {
     const slots = s.service_time_slots ?? [];

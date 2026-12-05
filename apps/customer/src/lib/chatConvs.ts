@@ -22,7 +22,7 @@ export interface Conv { id: string; name: string; channel: 'web' | 'booking'; pr
 /** `every`: how often to ask for new messages (ms). The open chat's badge asks
  *  more often, since the web gets them live. */
 export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = { support: 10_000, chats: 15_000 }) {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const reads = useChatReads();
   const support = useQuery({ queryKey: ['support'], queryFn: () => supportList(token), refetchInterval: every.support });
   const bookings = useBookings();
@@ -87,7 +87,7 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
     const last = msgs[msgs.length - 1];
     convs.push({
       id: `b:${b.id}`,
-      name: b.service_name || t('Booking'),
+      name: sName(b.service_name) || t('Booking'),
       channel: 'booking',
       preview: last
         ? `${last.sender_type === 'customer' ? `${t('You')}: ` : last.sender_name ? `${String(last.sender_name).split(' ')[0]}: ` : ''}${msgText(last)}`

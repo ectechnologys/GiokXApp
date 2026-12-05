@@ -11,6 +11,7 @@ import { ZH_APP } from '@/i18n/zh-app';
 import { ZH_BOOKING } from '@/i18n/zh-booking';
 import { ZH_COMMON } from '@/i18n/zh-common';
 import { ZH_LOGIN } from '@/i18n/zh-login';
+import { ZH_POLICY } from '@/i18n/zh-policy';
 import { ZH_SITE } from '@/i18n/zh-site';
 
 export type Lang = 'en' | 'zh';
@@ -73,6 +74,72 @@ function tIn(lang: Lang, en: string, vars?: Record<string, string | number>): st
   return vars ? raw.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`)) : raw;
 }
 
+// ── Company-typed text: service / add-on names, descriptions, policies ──────
+// A Chinese version the company typed (name_zh, title_zh…) always wins. Without
+// one: "2 Maid 3 Hour"-style names are read as crew + hours, other text is
+// looked up line by line in the lists (zh-policy for the policies), and anything
+// unknown stays as typed, so nothing goes blank or half-guessed.
+
+/** English name → the company's Chinese name, from rows loaded with name_zh. */
+const zhNames: Record<string, string> = {};
+/** Bumped when the map changes, so screens already showing a name redraw. */
+let namesVer = 0;
+export function rememberZh(rows: { name?: string | null; name_zh?: string | null }[]) {
+  let changed = false;
+  for (const r of rows) {
+    if (!r?.name) continue;
+    const zh = r.name_zh?.trim();
+    if (zh && zhNames[r.name] !== zh) { zhNames[r.name] = zh; changed = true; }
+    else if (!zh && r.name in zhNames) { delete zhNames[r.name]; changed = true; }
+  }
+  if (changed) { namesVer++; emit(); }
+}
+
+const CREW_HOURS = /^\s*(\d+)\s*(?:maids?|cleaners?|pax|persons?|people)\s*[x×·,-]?\s*(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\s*$/i;
+
+type PolicyText = { title?: string; body?: string; title_zh?: string; body_zh?: string };
+
+function nameIn(lang: Lang, en: string | null | undefined, zh?: string | null): string {
+  const s = en ?? '';
+  if (lang !== 'zh' || !s) return s;
+  const typed = zh?.trim() || zhNames[s];
+  if (typed) return typed;
+  const m = s.match(CREW_HOURS);
+  if (m) return `${m[1]} 位清洁员 · ${m[2]} 小时`;
+  return ALL[s.trim()] ?? s;
+}
+
+const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+const POLICY: Record<string, string> = Object.fromEntries(Object.entries(ZH_POLICY).map(([k, v]) => [norm(k), v]));
+const lookup = (s: string) => POLICY[norm(s)] ?? ALL[s.trim()];
+/** One line: keep its bullet or number, translate the words (also when the
+ *  whole line is wrapped in quotes). Unknown lines stay as typed. */
+function lineZh(line: string): string {
+  const m = line.match(/^(\s*(?:[•\-*]\s*|\d+\.\s+)?)(.*)$/);
+  const rest = (m?.[2] ?? '').trim();
+  if (!rest) return line;
+  const zh = lookup(rest) ?? (/^["“].*["”]$/.test(rest) ? lookup(rest.slice(1, -1)) : undefined);
+  return zh ? `${m![1]}${zh}` : line;
+}
+/** Longer company text (descriptions, policy bodies), line by line. */
+const textZh = (en: string) => en.split('\n').map(lineZh).join('\n');
+
+function descIn(lang: Lang, en: string | null | undefined, zh?: string | null): string | null {
+  if (lang === 'zh' && zh?.trim()) return zh.trim();
+  if (!en?.trim()) return null;
+  return lang === 'zh' ? textZh(en) : en;
+}
+
+function policyIn(lang: Lang, p: PolicyText) {
+  const title = (p.title ?? '').trim();
+  const body = p.body ?? '';
+  if (lang !== 'zh') return { title, body };
+  return { title: p.title_zh?.trim() || lineZh(title), body: p.body_zh?.trim() || textZh(body) };
+}
+
+/** A service / add-on name in the current language (outside components). */
+export const nameOf = (en: string | null | undefined, zh?: string | null) => nameIn(current, en, zh);
+
 /** Re-render on a language change; returns t plus the switch. */
 export function useT() {
   const lang = useSyncExternalStore(subscribe, () => current);
@@ -82,7 +149,14 @@ export function useT() {
   // itself would keep its old wording after switching EN / 中文.
   // (It must use lang itself, or the compiler drops the dependency.)
   const tl = useMemo(() => (en: string, vars?: Record<string, string | number>) => tIn(lang, en, vars), [lang]);
-  return { t: tl, lang, setLang, allowed: ok };
+  // Same for company-typed text: service / add-on names, descriptions, policies.
+  const ver = useSyncExternalStore(subscribe, () => namesVer);
+  const co = useMemo(() => (void ver, {
+    name: (en: string | null | undefined, zh?: string | null) => nameIn(lang, en, zh),
+    desc: (en: string | null | undefined, zh?: string | null) => descIn(lang, en, zh),
+    policy: (p: PolicyText) => policyIn(lang, p),
+  }), [lang, ver]);
+  return { t: tl, lang, setLang, allowed: ok, ...co };
 }
 
 /** "Mon, Oct 05, 2026" / "2026年10月5日 周一" (web fmtBookingDate). */

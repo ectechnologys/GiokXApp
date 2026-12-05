@@ -4,7 +4,7 @@
 import { FN_BASE, SUPABASE_ANON_KEY, SUPABASE_URL } from '@/config/backend';
 import { tenant } from '@/config/tenant';
 import { ApiError, callFunction } from '@/lib/api';
-import { getLang } from '@/lib/i18n';
+import { getLang, rememberZh } from '@/lib/i18n';
 import type { PeakRule } from '@/shared/peakPricing';
 import type { SpecialDiscountConfig } from '@/shared/specialDiscount';
 import type { TaxMode } from '@/shared/tax';
@@ -84,7 +84,7 @@ export const getServices = () =>
   rest<ServiceRow[]>(
     `services?select=*,service_time_slots(available_time,price,member_price,duration_minutes)` +
       `&tenant_id=eq.${tenant.tenantId}&is_active=eq.true&visible=eq.true&order=name`,
-  );
+  ).then(rows => { rememberZh(rows as never); return rows; });
 
 /** Every add-on shown to customers, once each, with the services it can go
  *  on (the Price list's Add-ons section). */
@@ -93,6 +93,7 @@ export async function getAllAddons(): Promise<PriceAddon[]> {
   const rows = await rest<{ service_id: string; addon: (AddonRow & { is_visible?: boolean; name_zh?: string | null; description_zh?: string | null }) | null }[]>(
     `addon_service_assignments?select=service_id,addon:service_addons!inner(*)&addon.tenant_id=eq.${tenant.tenantId}`,
   );
+  rememberZh(rows.map(r => r.addon).filter(Boolean) as never);
   const byId = new Map<string, PriceAddon>();
   for (const r of rows) {
     const a = r.addon;
@@ -114,6 +115,7 @@ export async function getAddons(serviceId: string): Promise<AddonRow[]> {
   const rows = await rest<{ addon: (AddonRow & { is_visible?: boolean }) | null }[]>(
     `addon_service_assignments?select=service_id,addon:service_addons(*)&service_id=eq.${serviceId}`,
   );
+  rememberZh(rows.map(r => r.addon).filter(Boolean) as never);
   return rows
     .map(r => r.addon)
     .filter((a): a is AddonRow & { is_visible?: boolean } => !!a && a.is_visible !== false)
@@ -130,6 +132,11 @@ export const getHolidays = (from: string, to: string) =>
  *  decides which cleaners may be picked. */
 export const getSlots = (date: string, token?: string) =>
   callFunction<{ ok: true; slots: ServerSlot[] }>('get-available-slots', { date }, token);
+
+/** Many dates in one request (the month calendar): statuses only, no cleaner
+ *  names. One request instead of one per day (web 6507eca). */
+export const getSlotsMany = (dates: string[], token?: string) =>
+  callFunction<{ ok: true; days: Record<string, ServerSlot[]> }>('get-available-slots', { dates }, token);
 
 export interface CoinTxn {
   id: string;

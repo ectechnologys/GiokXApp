@@ -21,7 +21,7 @@ import { useDisplaySettings } from '@/lib/settings';
 import { tenant } from '@/config/tenant';
 
 export default function BookingChat() {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   useViewingChat(`/booking/${id}/chat`);
   const { session } = useSession();
@@ -101,7 +101,7 @@ export default function BookingChat() {
       <Stack.Screen options={{ headerShown: false }} />
       <ChatThread
         id={`b:${id}`}
-        name={b?.service_name || t('Booking')}
+        name={sName(b?.service_name) || t('Booking')}
         subtitle={b ? `${fmtBookingDate(b.booking_date)} · ${fmtBookingTime(b.start_time, timeFormat)}` : undefined}
         channel="booking"
         banner={crew}

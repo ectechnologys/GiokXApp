@@ -29,7 +29,7 @@ const cream = '#f5f2ea';
 const gold = '#e9cf9c';
 
 export default function Appointments() {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const token = session!.token;
@@ -106,7 +106,7 @@ export default function Appointments() {
           ) : (
             <Text style={styles.heroSub}>{t('Book a visit and it will show here.')}</Text>
           )}
-          {next && <Text style={styles.heroSub} numberOfLines={1}>{next.service_name}</Text>}
+          {next && <Text style={styles.heroSub} numberOfLines={1}>{sName(next.service_name)}</Text>}
           {!next && (
             <Pressable onPress={() => router.push('/book')} style={styles.heroBtn}>
               <Plus size={15} color={ink} strokeWidth={2.6} />

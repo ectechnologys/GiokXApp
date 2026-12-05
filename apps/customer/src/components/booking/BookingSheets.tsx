@@ -15,7 +15,7 @@ import { cardLabel } from '@/lib/cards';
 import { GOLD_TEXT } from '@/components/GoldFill';
 import type { CustomerBooking } from '@/lib/api';
 import { addonOptionPrices, getAddonOptions, startAddonPayment, startBookingPayment } from '@/lib/extras';
-import { fmtBookingDate, t } from '@/lib/i18n';
+import { fmtBookingDate, nameOf, t } from '@/lib/i18n';
 import { bf } from '@/lib/theme';
 
 const rm = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -88,7 +88,7 @@ export function BookingPaySheet({ b, token, onClose, onResult }: {
             <Text style={st.dueId}>{bkId(b.id)}</Text>
           </View>
           <Text style={st.dueAmt}>RM {rm(amount)}</Text>
-          <Text style={st.dueSub} numberOfLines={1}>{t(b.service_name)} · {fmtBookingDate(b.booking_date)}</Text>
+          <Text style={st.dueSub} numberOfLines={1}>{nameOf(b.service_name)} · {fmtBookingDate(b.booking_date)}</Text>
         </View>
         {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
         <PayChoice pay={pay} />
@@ -152,13 +152,13 @@ export function AddonPickerSheet({ b, token, onClose, onResult }: {
   return (
     <Sheet open onClose={close}>
       <SheetHead kicker={t('Add-ons')} title={t('Add to this booking')} onClose={close}
-        sub={`${t(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
+        sub={`${nameOf(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
       <ScrollView style={st.scroll} contentContainerStyle={st.body}>
         {q.isPending ? <Text style={st.empty}>{t('Loading add-ons…')}</Text>
           : q.isError ? <Text style={[st.empty, { color: '#ef4444' }]}>{t("Couldn't load add-ons.")}</Text>
           : options.length === 0 ? <Text style={st.empty}>{t('No more add-ons available for this booking.')}</Text>
           : options.map(a => (
-            <AddonTile key={a.id} on={picked.includes(a.id)} name={a.name} description={a.description}
+            <AddonTile key={a.id} on={picked.includes(a.id)} name={a.name} description={a.description} zh={a}
               price={rowPrice(a)} onPress={() => toggle(a.id)} />
           ))}
         {byCard ? (

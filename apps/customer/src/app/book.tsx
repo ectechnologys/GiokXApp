@@ -166,11 +166,10 @@ export default function Book() {
 
   // ── Availability for the picked date ──────────────────────────────────────
   const slotsQ = useQuery({
-    // Same key the calendar used for this day, so its answer shows at once.
     queryKey: ['slots', date, token ? 'me' : 'anon'],
     queryFn: () => getSlots(date!, token),
     enabled: !!date && step === 2,
-    refetchInterval: 10_000,
+    refetchInterval: 15_000, // web: 15 s (was 2 s there, 10 s here)
   });
   const keys = useMemo(() => (service ? serviceSlotKeys(service) : new Set<string>()), [service]);
   const byHour = useMemo(() => {

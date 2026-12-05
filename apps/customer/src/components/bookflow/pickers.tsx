@@ -27,7 +27,7 @@ export function ServiceStep({ cards, value, onChange, isMember, addonCount, pick
   pickedCount: number;
   onOpenAddons: () => void;
 }) {
-  const { t } = useT();
+  const { t, name: sName, desc: sDesc } = useT();
   return (
     <View>
       <StepHead title={t('Choose your service')} sub={t("Pick the one that fits — you'll pick a time next.")} />
@@ -46,7 +46,7 @@ export function ServiceStep({ cards, value, onChange, isMember, addonCount, pick
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={st.row}>
-                    <Text style={[st.name, active && { color: '#f5f2ea' }]} numberOfLines={1}>{svc.name}</Text>
+                    <Text style={[st.name, active && { color: '#f5f2ea' }]} numberOfLines={1}>{sName(svc.name, (svc as { name_zh?: string | null }).name_zh)}</Text>
                     {from !== null && (
                       <Text style={[st.priceVal, active && { color: GOLD_TEXT }]}>
                         <Text style={[st.priceSmall, active && st.onMuted]}>{t('From')} </Text>{rm(from)}
@@ -57,7 +57,7 @@ export function ServiceStep({ cards, value, onChange, isMember, addonCount, pick
                     <View style={st.meta}>
                       <Clock size={11} color={active ? '#b9b3a3' : bf.muted} style={{ marginTop: 3 }} />
                       <Text style={[st.metaText, active && st.onMuted]} numberOfLines={active ? undefined : 1}>
-                        {[durationLabel(svc), svc.description?.replace(/\s*\n\s*/g, ' · ')].filter(Boolean).join(' · ')}
+                        {[durationLabel(svc), sDesc(svc.description, (svc as { description_zh?: string | null }).description_zh)?.replace(/\s*\n\s*/g, ' · ')].filter(Boolean).join(' · ')}
                       </Text>
                     </View>
                     {from !== null && isMember && <Text style={[st.member, active && { color: GOLD_TEXT }]}>{t('Member')}</Text>}

@@ -36,7 +36,7 @@ export function ConfirmStep({ tenantName, serviceName, date, time, timeFormat, n
   /** The visits-and-price card, shown between the hero and the details. */
   middle?: ReactNode;
 }) {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const isMulti = !!visits?.length;
   return (
     <View>
@@ -45,7 +45,7 @@ export function ConfirmStep({ tenantName, serviceName, date, time, timeFormat, n
       <View style={st.hero}>
         <HeroBackground watermark={false} />
         <Kicker color="#b9b3a3">{isMulti ? t('Your {n} bookings', { n: visits!.length }) : t('Your booking')}</Kicker>
-        <Text style={st.heroT}>{isMulti ? [...new Set(visits!.map(v => v.serviceName))].join(' · ') : serviceName}</Text>
+        <Text style={st.heroT}>{isMulti ? [...new Set(visits!.map(v => sName(v.serviceName)))].join(' · ') : sName(serviceName)}</Text>
         <View style={st.heroWhen}>
           <CalendarDays size={14} color={GOLD_TEXT} strokeWidth={2.2} />
           <Text style={st.heroWhenT}>
@@ -73,7 +73,7 @@ export function SuccessStep({ tenantName, bookingRef, serviceName, date, time, t
   more?: { ref: string; serviceName: string; date: string; time: string }[];
   onBookAgain: () => void; onViewBookings: () => void;
 }) {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const n = more?.length ?? 0;
   const when = { date: fmtDayMid(date), time: fmtBookingTime(time, timeFormat) };
   return (
@@ -110,7 +110,7 @@ export function SuccessStep({ tenantName, bookingRef, serviceName, date, time, t
           <Text style={{ color: bf.muted }}>
             {n ? `${t('Visit {n}', { n: 1 })} · ${when.date} ${when.time} · ` : `${t('Service')} · `}
           </Text>
-          <Text style={st.detailsB}>{serviceName}</Text>
+          <Text style={st.detailsB}>{sName(serviceName)}</Text>
         </Text>
         {!!addons?.length && (
           <Text style={st.details}>
@@ -121,7 +121,7 @@ export function SuccessStep({ tenantName, bookingRef, serviceName, date, time, t
         {(more ?? []).map((m, i) => (
           <Text key={m.ref || i} style={st.details}>
             <Text style={{ color: bf.muted }}>{`${t('Visit {n}', { n: i + 2 })} · ${fmtDayMid(m.date)} ${fmtBookingTime(m.time, timeFormat)} · `}</Text>
-            <Text style={st.detailsB}>{m.serviceName}</Text>
+            <Text style={st.detailsB}>{sName(m.serviceName)}</Text>
             {!!m.ref && <Text style={st.detailsRef}>{`  ${m.ref}`}</Text>}
           </Text>
         ))}

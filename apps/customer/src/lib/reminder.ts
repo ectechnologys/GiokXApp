@@ -5,6 +5,7 @@ import { createEventInCalendarAsync } from 'expo-calendar/legacy';
 
 import type { CustomerBooking } from '@/lib/api';
 import { todayIso } from '@/lib/format';
+import { nameOf } from '@/lib/i18n';
 
 const at = (date: string, time: string) => {
   const [y, mo, d] = date.slice(0, 10).split('-').map(Number);
@@ -23,7 +24,7 @@ export async function addBookingReminder(b: CustomerBooking, ref: string) {
     [b.postcode, b.city].filter(Boolean).join(' '),
   ].filter(Boolean).join(', ');
   await createEventInCalendarAsync({
-    title: b.service_name,
+    title: nameOf(b.service_name),
     startDate: start,
     endDate: end > start ? end : new Date(start.getTime() + 2 * 3_600_000),
     location: location || undefined,

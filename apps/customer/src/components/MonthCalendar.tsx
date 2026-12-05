@@ -3,12 +3,12 @@
 // accent, the pick filled ink, a red dot on public holidays. With `multi`
 // (multi-date checkout) every picked date is filled, and a green dot marks the
 // dates whose visit is already complete (web is-multi-done / is-multi-working).
-import { useQueries } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { getSlots, type ServerSlot } from '@/lib/booking';
+import { getSlotsMany, type ServerSlot } from '@/lib/booking';
 import { fmtMonth, useT } from '@/lib/i18n';
 import { GOLD_TEXT } from '@/components/GoldFill';
 import { bf } from '@/lib/theme';
@@ -46,23 +46,25 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
 
   // Availability for every open day of the shown month (web: monthAvailability).
   const openKeys = days.filter((d): d is Date => !!d).map(key).filter(k => k >= minDate && k >= today && k <= maxDate);
-  const qs = useQueries({
-    queries: openKeys.map(k => ({ queryKey: ['slots', k, token ? 'me' : 'anon'], queryFn: () => getSlots(k, token), staleTime: 60_000 })),
+  // One request for the whole month (web 6507eca): ~30 separate ones queued
+  // the database for everyone while a customer browsed the calendar.
+  const q = useQuery({
+    queryKey: ['slots-month', openKeys[0] ?? '', openKeys.length, token ? 'me' : 'anon'],
+    queryFn: () => getSlotsMany(openKeys, token),
+    enabled: openKeys.length > 0,
+    staleTime: 60_000,
   });
   const unavailable = useMemo(() => {
     const s = new Set<string>();
-    // Each day greys out as its own answer arrives, instead of the whole
-    // month waiting for the slowest of ~30 calls.
     const nowHour = new Date().getHours();
-    qs.forEach((q, i) => {
-      const k = openKeys[i];
-      const m = (q.data?.slots ?? []).filter(slotMatches);
-      if (!q.data || !m.length) return;
+    for (const k of openKeys) {
+      const m = (q.data?.days?.[k] ?? []).filter(slotMatches);
+      if (!m.length) continue;
       const eff = m.map(x => (k === today && x.start_hour <= nowHour ? 'full' : x.status));
       if (eff.every(x => x !== 'available')) s.add(k);
-    });
+    }
     return s;
-  }, [qs, openKeys, slotMatches, today]);
+  }, [q.data, openKeys, slotMatches, today]);
 
   const move = (dm: number) => setCursor(c => { const d = new Date(c.y, c.m + dm, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
   const dow = lang === 'zh' ? ['日', '一', '二', '三', '四', '五', '六'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];

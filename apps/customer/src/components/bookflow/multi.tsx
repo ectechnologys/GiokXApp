@@ -76,7 +76,7 @@ export function MultiAddonPrompt({ open, onClose, onConfirm, visits, tenantName,
   memberMode: 'single' | 'all';
   timeFormat: '12h' | '24h';
 }) {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const [sel, setSel] = useState<Record<string, string[]>>({});
   // Every opening starts empty (web: reset on open).
   const [wasOpen, setWasOpen] = useState(open);
@@ -119,12 +119,12 @@ export function MultiAddonPrompt({ open, onClose, onConfirm, visits, tenantName,
                 <View style={st.idx}><Text style={st.idxText}>{i + 1}</Text></View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={st.when} numberOfLines={1}>{`${fmtDayMid(v.dateKey)} · ${fmtBookingTime(v.time, timeFormat)}`}</Text>
-                  <Text style={st.svc} numberOfLines={1}>{v.serviceName}</Text>
+                  <Text style={st.svc} numberOfLines={1}>{sName(v.serviceName)}</Text>
                 </View>
                 <Text style={[st.sub, n > 0 && st.subOn]}>{n > 0 ? `+ RM ${r2(visitExtras(v))}` : t('No extras')}</Text>
               </View>
               {v.serviceAddons.map(a => (
-                <AddonTile key={a.id} on={sel[v.dateKey]?.includes(a.id) ?? false} name={a.name} description={a.description}
+                <AddonTile key={a.id} on={sel[v.dateKey]?.includes(a.id) ?? false} name={a.name} description={a.description} zh={a}
                   price={optPrice(v, a)} onPress={() => toggle(v.dateKey, a.id)} />
               ))}
             </View>

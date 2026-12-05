@@ -67,7 +67,7 @@ function pickFeatured(all: CustomerBooking[], today: string, now: number) {
 }
 
 export default function Home() {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const bookings = useBookings();
@@ -175,7 +175,7 @@ export default function Home() {
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.rowTitle}>{t('Book again')}</Text>
               <Text style={styles.rowSub} numberOfLines={1}>
-                {`${last.service_name} · ${fmtTime(last.start_time, timeFormat)} · ${t('last on {date}', { date: fmtShortDate(last.booking_date) })}`}
+                {`${sName(last.service_name)} · ${fmtTime(last.start_time, timeFormat)} · ${t('last on {date}', { date: fmtShortDate(last.booking_date) })}`}
               </Text>
             </View>
             <ChevronRight size={18} color={bf.muted} />
@@ -342,7 +342,7 @@ const PILL = {
 };
 
 function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now: number; today: string; timeFormat: '12h' | '24h'; token: string }) {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const [crewOpen, setCrewOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [photoErr, setPhotoErr] = useState<string | null>(null);
@@ -393,7 +393,7 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
       </View>
       <View style={styles.titleRow}>
         <View style={{ gap: 2, flex: 1, minWidth: 0 }}>
-          <Text style={styles.cardTitle}>{b.service_name}</Text>
+          <Text style={styles.cardTitle}>{sName(b.service_name)}</Text>
           <Text style={styles.cardSub}>{when}</Text>
         </View>
         <View style={styles.side}>
@@ -428,7 +428,7 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
       </View>
       {photoErr && <Text style={styles.photoErr}>{photoErr}</Text>}
       <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)}
-        sub={`${t(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
+        sub={`${sName(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
     </View>
   );
 }

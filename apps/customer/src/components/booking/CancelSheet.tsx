@@ -33,7 +33,7 @@ export function CancelSheet({ b, fee, pointsName, timeFormat, busy, err, onKeep,
   onKeep: () => void;
   onCancel: () => void;
 }) {
-  const { t } = useT();
+  const { t, name: sName } = useT();
   const pts = pointsName || t('points');
   const B = (s: string) => <Text style={st.b}>{s}</Text>;
   const paid = b && (b.payment_status === 'paid' || b.payment_status === 'cash');
@@ -45,7 +45,7 @@ export function CancelSheet({ b, fee, pointsName, timeFormat, busy, err, onKeep,
       {b && (
         <>
           <SheetHead kicker={t('Cancel booking')} kickerColor="#c2410c" title={t('Cancel this booking?')} onClose={keep}
-            sub={`${t(b.service_name)} · ${fmtBookingDate(b.booking_date)} · ${fmtBookingTime(b.start_time, timeFormat)}`} />
+            sub={`${sName(b.service_name)} · ${fmtBookingDate(b.booking_date)} · ${fmtBookingTime(b.start_time, timeFormat)}`} />
           <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={st.body}>
             <View style={st.info}>
               <Coins size={16} color="#a8873f" strokeWidth={2.2} style={{ marginTop: 2 }} />

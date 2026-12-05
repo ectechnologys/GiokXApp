@@ -192,10 +192,15 @@ export function SheetHead({ kicker, title, sub, onClose, kickerColor }: { kicker
 }
 
 /** One extra as a card: tick box, name, note and price; dark with gold when picked. */
-export function AddonTile({ on, name, description, price, onPress }: {
+export function AddonTile({ on, name: en, description: descEn, zh, price, onPress }: {
   on: boolean; name: string; description?: string | null; price: number; onPress: () => void;
+  /** The add-on row's own Chinese (name_zh / description_zh), when it has them. */
+  zh?: object;
 }) {
-  const { t } = useT();
+  const { t, name: nameT, desc } = useT();
+  const own = (zh ?? {}) as { name_zh?: string | null; description_zh?: string | null };
+  const name = nameT(en, own.name_zh);
+  const description = desc(descEn, own.description_zh);
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.tile, pressed && !on && s.tilePressed, on && s.tileOn]}>
       <View style={[s.tileBox, on && s.tileBoxOn]}>

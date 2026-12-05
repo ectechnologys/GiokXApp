@@ -17,7 +17,7 @@ function Rows({ addons, selected, onToggle }: { addons: PricedAddon[]; selected:
   return (
     <>
       {addons.map(a => (
-        <AddonTile key={a.id} on={selected.includes(a.id)} name={a.name} description={a.description}
+        <AddonTile key={a.id} on={selected.includes(a.id)} name={a.name} description={a.description} zh={a}
           price={a.shownPrice} onPress={() => onToggle(a.id)} />
       ))}
     </>

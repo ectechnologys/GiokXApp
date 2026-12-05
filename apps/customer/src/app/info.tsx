@@ -111,7 +111,7 @@ function policyIcon(title: string) {
 }
 
 function Policy() {
-  const { t, lang } = useT();
+  const { t, policy } = useT();
   const q = useSiteSections();
   const fee = useDisplaySettings().data?.cancelFee;
   const [open, setOpen] = useState<number | null>(0);
@@ -159,8 +159,7 @@ function Policy() {
       )}
 
       {items.map((it, i) => {
-        const title = (lang === 'zh' && it.title_zh) || it.title;
-        const body = (lang === 'zh' && it.body_zh) || it.body;
+        const { title, body } = policy(it);
         const isOpen = open === i;
         const Icon = policyIcon(`${it.title ?? ''} ${it.title_zh ?? ''}`);
         return (
@@ -202,7 +201,7 @@ const initials = (name: string) =>
   name.trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() ?? '').join('') || '?';
 
 function Reviews() {
-  const { t } = useT();
+  const { t, name } = useT();
   const q = useReviews();
   if (q.isLoading) return <Loading />;
   const rs = q.data ?? [];
@@ -255,7 +254,7 @@ function Reviews() {
                   {r.verified && <BadgeCheck size={15} color={bf.good} strokeWidth={2.3} accessibilityLabel={t('Verified')} />}
                 </View>
                 <Text style={styles.rowSub} numberOfLines={1}>
-                  {[r.service_name, fmtShortDate(r.created_at)].filter(Boolean).join(' · ')}
+                  {[name(r.service_name), fmtShortDate(r.created_at)].filter(Boolean).join(' · ')}
                 </Text>
               </View>
             </View>
