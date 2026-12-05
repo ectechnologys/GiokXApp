@@ -88,6 +88,11 @@ const config: ExpoConfig = {
       monochromeImage: asset('adaptive-icon-monochrome.png', 'android-icon-monochrome.png'),
     },
     predictiveBackGestureEnabled: false,
+    // Push notifications (Firebase). Git-ignored, one per tenant: the app id
+    // inside it must match this tenant's package. Without it the app builds
+    // but can't receive pushes.
+    ...(fs.existsSync(path.join(dir, 'google-services.json'))
+      ? { googleServicesFile: `./tenants/${slug}/google-services.json` } : {}),
   },
   web: {
     favicon: './assets/images/favicon.png',
@@ -96,6 +101,23 @@ const config: ExpoConfig = {
     'expo-router',
     './plugins/withHttpConcurrency',
     'expo-secure-store',
+    // The notification sounds (lib/push): each plays through its own Android
+    // channel, so customers can mute or change one kind on its own.
+    [
+      'expo-notifications',
+      {
+        // Small status-bar icon: Android uses only its shape (alpha).
+        icon: asset('adaptive-icon-monochrome.png', 'android-icon-monochrome.png'),
+        color: tenant.accent ?? tenant.primaryColor,
+        sounds: [
+          './assets/sounds/msg_push.wav',
+          './assets/sounds/status_arrived.wav',
+          './assets/sounds/status_progress.wav',
+          './assets/sounds/booking_confirmed.wav',
+        ],
+      },
+    ],
+    'expo-audio',
     [
       'expo-image-picker',
       {

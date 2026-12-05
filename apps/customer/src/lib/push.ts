@@ -1,0 +1,119 @@
+// Phone notifications (Firebase Cloud Messaging) and the in-app message sound.
+//
+// The server (customer-push + _shared/fcm.ts on the web repo) sends to this
+// phone's FCM token. Each kind of notification plays through its own Android
+// channel, because on Android 8+ the sound belongs to the channel, not to the
+// message; customers can also mute or change each channel in Settings.
+//
+// While the app is open nothing pops up: the screens already update live, and
+// a new chat message plays the short in-app sound instead (playIncoming).
+// Tapping a notification opens what it's about (data.url).
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import * as Notifications from 'expo-notifications';
+import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notifications';
+import { router } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
+
+import { callFunction } from '@/lib/api';
+
+/** Channel ids are permanent on a phone once made (sound included): a new
+ *  sound needs a new id, so they carry a version. The server uses the same. */
+export const CHANNELS = [
+  { id: 'messages_v1', name: 'Messages', sound: 'msg_push.wav', description: 'Chat messages from the team and customer service' },
+  { id: 'arrived_v1', name: 'Team arrived', sound: 'status_arrived.wav', description: 'Your team has arrived' },
+  { id: 'progress_v1', name: 'Cleaning progress', sound: 'status_progress.wav', description: 'Cleaning started and finished' },
+  { id: 'booking_v1', name: 'Booking confirmed', sound: 'booking_confirmed.wav', description: 'Your booking is confirmed' },
+] as const;
+
+Notifications.setNotificationHandler({
+  // The app is open: its screens show the change already.
+  handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }),
+});
+
+async function makeChannels() {
+  if (Platform.OS !== 'android') return;
+  await Promise.all(CHANNELS.map(c => Notifications.setNotificationChannelAsync(c.id, {
+    name: c.name,
+    description: c.description,
+    importance: AndroidImportance.HIGH,
+    sound: c.sound,
+    vibrationPattern: [0, 180, 120, 180],
+    lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
+  })));
+}
+
+let lastToken: string | null = null;
+
+async function register(token: string) {
+  await makeChannels();
+  let { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
+  if (status !== 'granted') return;
+  const device = await Notifications.getDevicePushTokenAsync();
+  if (typeof device.data !== 'string' || !device.data) return;
+  lastToken = device.data;
+  await callFunction('customer-push', { action: 'register', token: device.data, platform: Platform.OS }, token);
+}
+
+/** Signing out: this phone stops getting the account's notifications. */
+export async function unregisterPush(token: string) {
+  if (!lastToken) return;
+  const t = lastToken;
+  lastToken = null;
+  await callFunction('customer-push', { action: 'unregister', token: t }, token).catch(() => {});
+}
+
+/** While signed in: ask once, register this phone, keep the token current,
+ *  and open whatever a tapped notification is about. */
+export function usePush(sessionToken: string | undefined) {
+  useEffect(() => {
+    if (!sessionToken) return;
+    register(sessionToken).catch(() => { /* no Firebase, no permission, offline: try next launch */ });
+    const sub = Notifications.addPushTokenListener(t => {
+      if (typeof t.data !== 'string' || t.data === lastToken) return;
+      lastToken = t.data;
+      void callFunction('customer-push', { action: 'register', token: t.data, platform: Platform.OS }, sessionToken).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [sessionToken]);
+
+  const response = Notifications.useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessionToken || !response) return;
+    const id = response.notification.request.identifier;
+    if (handled.current === id) return;
+    handled.current = id;
+    const url = response.notification.request.content.data?.url;
+    if (typeof url === 'string' && url.startsWith('/')) setTimeout(() => router.push(url as never), 0);
+  }, [response, sessionToken]);
+}
+
+// ── In-app sound ─────────────────────────────────────────────────────────────
+
+let player: AudioPlayer | null = null;
+const played = new Set<string>();
+
+/** A message from the team or customer service just arrived live while the
+ *  app is on screen: the short in-app sound, once per message. */
+export function playIncoming(messageId: string) {
+  if (played.has(messageId) || AppState.currentState !== 'active') return;
+  played.add(messageId);
+  try {
+    player ??= createAudioPlayer(require('../../assets/sounds/msg_inapp.wav'));
+    player.seekTo(0);
+    player.play();
+  } catch { /* sound is a nicety */ }
+}
+
+let confirmPlayer: AudioPlayer | null = null;
+
+/** The customer's own booking just went through (Book → success screen). */
+export function playBookingConfirmed() {
+  try {
+    confirmPlayer ??= createAudioPlayer(require('../../assets/sounds/booking_confirmed.wav'));
+    confirmPlayer.seekTo(0);
+    confirmPlayer.play();
+  } catch { /* sound is a nicety */ }
+}

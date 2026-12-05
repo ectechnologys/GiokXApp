@@ -12,6 +12,7 @@ import { LaunchLogo } from '@/components/LaunchLogo';
 import { queryClient, usePrefetch } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 import { setOutboxSession } from '@/lib/chatOutbox';
+import { usePush } from '@/lib/push';
 import { useLiveSync } from '@/lib/liveSync';
 import { SessionProvider, useSession } from '@/lib/session';
 
@@ -22,6 +23,8 @@ function Routes() {
   // Admin saves (membership, prices, services, add-ons, settings) land at once.
   useLiveSync(session?.customer.id);
   usePrefetch(session?.customer.id);
+  // Phone notifications: register this phone, open a tapped one.
+  usePush(session?.token);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();

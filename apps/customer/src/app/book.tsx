@@ -25,6 +25,7 @@ import { applyVisitAddons, MULTI_MAX, MultiAddonPrompt, type MultiPick } from '@
 import { ClosedStep, ServiceStep, SuspendedNote, TimesPanel, type ServiceCard, type TimeRow } from '@/components/bookflow/pickers';
 import { PayChoice, type PayPick } from '@/components/bookflow/PayChoice';
 import { ConfirmStep, PayingStep, PaymentFailedStep, SuccessStep } from '@/components/bookflow/ResultSteps';
+import { playBookingConfirmed } from '@/lib/push';
 import { CardChargeConfirm } from '@/components/cards/SavedCardPay';
 import { SummaryCard } from '@/components/bookflow/SummaryCard';
 import { GOLD_TEXT, goldGlass, goldGlassLight, GOLD_TEXT_LIGHT } from '@/components/GoldFill';
@@ -101,6 +102,9 @@ export default function Book() {
   const [paying, setPaying] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
   const [done, setDone] = useState<(BookingSuccess & { booking_ref?: string }) | null>(null);
+  // The booking went through: the "booking confirmed" sound, once.
+  const doneId = done?.booking_id ?? done?.booking_ref ?? null;
+  useEffect(() => { if (doneId) playBookingConfirmed(); }, [doneId]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // From Home (a service tile, "Book again"): start service-first with it picked.
   const { service: wantService } = useLocalSearchParams<{ service?: string }>();

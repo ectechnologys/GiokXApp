@@ -1,10 +1,11 @@
 // Signed-in customer session, kept in the phone's encrypted storage
 // (Android Keystore / iOS Keychain) so the customer stays signed in.
 import * as SecureStore from 'expo-secure-store';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { tenant } from '@/config/tenant';
 import { ApiError, getProfile, type CustomerProfile } from '@/lib/api';
+import { unregisterPush } from '@/lib/push';
 
 const KEY = `session_${tenant.slug}`;
 
@@ -27,7 +28,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const current = useRef<Session | null>(null);
+  useEffect(() => { current.current = session; }, [session]);
+
   const signOut = useCallback(async () => {
+    // This phone stops getting the account's notifications (best-effort).
+    if (current.current) void unregisterPush(current.current.token);
     setSession(null);
     await SecureStore.deleteItemAsync(KEY);
   }, []);

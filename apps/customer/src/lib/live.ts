@@ -13,6 +13,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/config/backend';
+import { playIncoming } from '@/lib/push';
 
 type Handler = (payload: any) => void;
 type Handlers = Record<string, Handler>;
@@ -195,6 +196,8 @@ const holdTimes = new Map<string, number>();
 
 /** Hold a live message for this chat (`b:<booking>` / `s:support`). */
 export function holdLive(chat: string, m: Held) {
+  // From the team or customer service (not this customer): the in-app sound.
+  if ((m as { sender_type?: string }).sender_type && (m as { sender_type?: string }).sender_type !== 'customer') playIncoming(`${chat}|${m.id}`);
   const list = held.get(chat) ?? [];
   held.set(chat, placeMessage(list, m));
   holdTimes.set(`${chat}|${m.id}`, Date.now());
