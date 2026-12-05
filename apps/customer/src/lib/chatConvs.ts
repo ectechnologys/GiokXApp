@@ -171,3 +171,11 @@ export function useOtherUnread(token: string, openId: string): number {
   }, []);
   return useChatConvs(token, '12h', FAST).convs.filter(c => c.id !== openId && c.unread).length;
 }
+
+/** One chat's unread state (Home's Message crew button): whether it has a
+ *  message the customer hasn't read, and when its last one came in (a new
+ *  value = a new message). Shares the Chat tab badge's checks. */
+export function useChatUnread(token: string, chatId: string): { unread: boolean; at: string } {
+  const c = useChatConvs(token, '12h', FAST).convs.find(x => x.id === chatId);
+  return { unread: !!c?.unread, at: c?.at ?? '' };
+}

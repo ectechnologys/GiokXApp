@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
-  Camera, ChevronRight, Coins, Crown, MapPin, MapPinned, MessageCircle, RotateCcw, ShieldCheck, Star, Tag, Truck, Users,
+  Camera, ChevronRight, Coins, Crown, MapPin, MapPinned, RotateCcw, ShieldCheck, Star, Tag, Truck, Users,
 } from 'lucide-react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
@@ -29,6 +29,7 @@ import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews } from '@/lib/siteInfo';
 import { useAppAds, type AppAd } from '@/lib/appAds';
 import { AdCards } from '@/components/home/AdCards';
+import { CrewChatButton } from '@/components/home/CrewChatButton';
 import { AdDetail } from '@/components/home/AdDetail';
 import * as WebBrowser from 'expo-web-browser';
 import { accent, accentDeep, bf } from '@/lib/theme';
@@ -415,9 +416,7 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
       </View>
       <View style={styles.btns}>
         {b.chat_open ? (
-          <Pressable onPress={() => router.push(`/booking/${b.id}/chat`)} style={({ pressed }) => [styles.btnGold, pressed && { opacity: 0.85 }]}>
-            <MessageCircle size={17} color={GOLD_TEXT} strokeWidth={2.4} /><Text style={styles.btnGoldText}>{t('Message crew')}</Text>
-          </Pressable>
+          <CrewChatButton bookingId={b.id} token={token} />
         ) : null}
         <Pressable onPress={addPhoto} disabled={uploading || full}
           style={({ pressed }) => [styles.btnGhost, (uploading || full) && { opacity: 0.6 }, pressed && { opacity: 0.8 }]}>
