@@ -3,13 +3,12 @@
 // the sound can't be skipped by the phone's notification cooldown. Slides in
 // at the top, goes after a few seconds; tap opens what it's about, a swipe up
 // puts it away.
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/components/BrandLogo';
-import { appRoute, onBanner, type Banner } from '@/lib/push';
+import { onBanner, openFromNotification, type Banner } from '@/lib/push';
 
 const SHOW_MS = 4500;
 /** One banner at a time, so one timer. */
@@ -50,7 +49,7 @@ export function InAppBanner() {
   if (!banner) return null;
   const open = () => {
     hide();
-    if (banner.url.startsWith('/')) router.navigate(appRoute(banner.url) as never);
+    openFromNotification(banner.url);
   };
 
   return (

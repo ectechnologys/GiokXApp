@@ -48,6 +48,19 @@ export function appRoute(url: string): string {
   return /^\/booking\/[^/]+\/?$/.test(url) ? '/' : url;
 }
 
+/** Open what a tapped notification (or the in-app banner) is about, from a
+ *  clean start: whatever was open is closed first, so Back from a chat goes
+ *  to the chat list (not to the chat tapped before), and from anything else
+ *  to Home. */
+export function openFromNotification(url: string) {
+  if (!url.startsWith('/')) return;
+  const to = appRoute(url);
+  if (router.canDismiss()) router.dismissAll();
+  if (to === '/') { router.navigate('/'); return; }
+  if (to.endsWith('/chat') || to === '/support') router.navigate('/chats');
+  router.push(to as never);
+}
+
 /** Something to show in the app's own banner (components/InAppBanner). */
 export type Banner = { id: string; title: string; body: string; url: string };
 let showBanner: ((b: Banner) => void) | null = null;
@@ -199,7 +212,7 @@ export function usePush(sessionToken: string | undefined) {
     handled.current = id;
     const data = response.notification.request.content.data ?? {};
     const url = data.url;
-    if (typeof url === 'string' && url.startsWith('/')) setTimeout(() => router.navigate(appRoute(url) as never), 0);
+    if (typeof url === 'string') setTimeout(() => openFromNotification(url), 0);
     // Tapped Team arrived: they've seen it, so no more rings.
     const booking = typeof url === 'string' ? /^\/booking\/([^/]+)/.exec(url)?.[1] : undefined;
     if (data.channel === 'arrived_ring_v2' && booking) {
