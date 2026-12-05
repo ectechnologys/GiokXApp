@@ -21,7 +21,10 @@ import { callFunction } from '@/lib/api';
  *  sound needs a new id, so they carry a version. The server uses the same. */
 export const CHANNELS = [
   { id: 'messages_v1', name: 'Messages', sound: 'msg_push.wav', description: 'Chat messages from the team and customer service' },
-  { id: 'arrived_v1', name: 'Team arrived', sound: 'status_arrived.wav', description: 'Your team has arrived' },
+  // Rings (L2 every 2 seconds) for a minute; the server repeats it after 5
+  // quiet minutes, 3 rounds, until the customer taps it or writes in the chat
+  // (team messages don't stop it).
+  { id: 'arrived_ring_v1', name: 'Team arrived', sound: 'arrived_ring.wav', description: 'Rings when your team has arrived' },
   { id: 'progress_v1', name: 'Cleaning progress', sound: 'status_progress.wav', description: 'Cleaning started and finished' },
   { id: 'booking_v1', name: 'Booking confirmed', sound: 'booking_confirmed.wav', description: 'Your booking is confirmed' },
 ] as const;
@@ -31,8 +34,12 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }),
 });
 
+/** Channels an earlier version made and nothing sends to any more. */
+const RETIRED = ['arrived_v1'];
+
 async function makeChannels() {
   if (Platform.OS !== 'android') return;
+  await Promise.all(RETIRED.map(id => Notifications.deleteNotificationChannelAsync(id).catch(() => {})));
   await Promise.all(CHANNELS.map(c => Notifications.setNotificationChannelAsync(c.id, {
     name: c.name,
     description: c.description,
@@ -85,9 +92,23 @@ export function usePush(sessionToken: string | undefined) {
     const id = response.notification.request.identifier;
     if (handled.current === id) return;
     handled.current = id;
-    const url = response.notification.request.content.data?.url;
+    const data = response.notification.request.content.data ?? {};
+    const url = data.url;
     if (typeof url === 'string' && url.startsWith('/')) setTimeout(() => router.push(url as never), 0);
+    // Tapped Team arrived: they've seen it, so no more rings.
+    const booking = typeof url === 'string' ? /^\/booking\/([^/]+)/.exec(url)?.[1] : undefined;
+    if (data.channel === 'arrived_ring_v1' && booking) {
+      void callFunction('customer-push', { action: 'ack', appointment_id: booking }, sessionToken).catch(() => {});
+    }
   }, [response, sessionToken]);
+}
+
+/** The customer wrote in a booking's chat: they know the team is there, so
+ *  Team arrived stops ringing now (the server stops the next rounds). Only
+ *  the customer stops it: a tap, or this. */
+export function stopRinging(bookingId: string) {
+  if (Platform.OS !== 'android') return;
+  void Notifications.dismissNotificationAsync(`arrived-${bookingId}`).catch(() => {});
 }
 
 // ── In-app sound ─────────────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ import { FN_BASE, SUPABASE_ANON_KEY } from '@/config/backend';
 import { tenant } from '@/config/tenant';
 import { ApiError, callFunction } from '@/lib/api';
 import { paymentStatus, type PaymentStatus } from '@/lib/booking';
+import { stopRinging } from '@/lib/push';
 import { paymentReturnOrigin } from '@/lib/payReturn';
 
 async function postJson<T>(fn: string, token: string, body: Record<string, unknown>): Promise<T> {
@@ -235,12 +236,15 @@ export async function chatList(token: string, bookingId: string): Promise<ChatSt
 
 /** Plain JSON reply (no `early` streaming: React Native can't read a stream
  *  body, and the full reply only adds the server's notification time). */
-export const chatSend = (token: string, bookingId: string, body: string, messageId: string, sentAt: string) =>
-  postEarly<{ message: ChatMessage }>('customer-chat', token, {
+export function chatSend(token: string, bookingId: string, body: string, messageId: string, sentAt: string) {
+  stopRinging(bookingId);
+  return postEarly<{ message: ChatMessage }>('customer-chat', token, {
     action: 'send', appointment_id: bookingId, body, message_id: messageId, sent_at: sentAt,
   });
+}
 
 export function chatSendImage(token: string, bookingId: string, f: { uri: string; name: string }, messageId: string, sentAt: string) {
+  stopRinging(bookingId);
   const form = new FormData();
   form.append('action', 'send-image');
   form.append('appointment_id', bookingId);
