@@ -138,6 +138,30 @@ export const getSlots = (date: string, token?: string) =>
 export const getSlotsMany = (dates: string[], token?: string) =>
   callFunction<{ ok: true; days: Record<string, ServerSlot[]> }>('get-available-slots', { dates }, token);
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** The bookable days of a month (y, m0 = 0-11), as YYYY-MM-DD. */
+export function openDatesOf(y: number, m0: number, from: string, to: string): string[] {
+  const n = new Date(y, m0 + 1, 0).getDate();
+  const out: string[] = [];
+  for (let d = 1; d <= n; d++) {
+    const k = `${y}-${pad2(m0 + 1)}-${pad2(d)}`;
+    if (k >= from && k <= to) out.push(k);
+  }
+  return out;
+}
+/** One month's availability as a query: the calendar reads it, and the
+ *  picked day's times start from it, so neither shows a guess first. */
+export const monthSlotsQuery = (y: number, m0: number, from: string, to: string, token?: string) => {
+  const dates = openDatesOf(y, m0, from, to);
+  return {
+    queryKey: ['slots-month', `${y}-${pad2(m0 + 1)}`, from, to, token ? 'me' : 'anon'] as const,
+    queryFn: () => getSlotsMany(dates, token),
+    enabled: dates.length > 0,
+    staleTime: 60_000,
+    dates,
+  };
+};
+
 export interface CoinTxn {
   id: string;
   amount: number;

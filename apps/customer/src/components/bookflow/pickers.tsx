@@ -2,7 +2,7 @@
 // DateTimeStep (.bf-time-panel: times, "Your team" pills), plus the closed /
 // suspended panels.
 import { Check, Clock, Plus } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { durationLabel, type ServiceRow } from '@/lib/booking';
 import { fmtBookingTime, useT } from '@/lib/i18n';
@@ -18,8 +18,11 @@ export interface ServiceCard {
   disabled: boolean;
 }
 
-export function ServiceStep({ cards, value, onChange, isMember, addonCount, pickedCount, onOpenAddons }: {
+export function ServiceStep({ cards, value, onChange, isMember, addonCount, pickedCount, onOpenAddons, checking }: {
   cards: ServiceCard[];
+  /** The picked date's availability isn't in yet: wait instead of showing
+   *  every service open and then greying the full ones. */
+  checking?: boolean;
   value: string | null;
   onChange: (svc: ServiceRow) => void;
   isMember: boolean;
@@ -31,7 +34,9 @@ export function ServiceStep({ cards, value, onChange, isMember, addonCount, pick
   return (
     <View>
       <StepHead title={t('Choose your service')} sub={t("Pick the one that fits — you'll pick a time next.")} />
-      {cards.length === 0 ? (
+      {checking ? (
+        <View style={st.checking}><ActivityIndicator color={bf.muted} /></View>
+      ) : cards.length === 0 ? (
         <Text style={st.empty}>{t('No services published yet. Check back soon.')}</Text>
       ) : (
         <View style={{ gap: 6 }}>
@@ -111,8 +116,10 @@ export interface TimesMulti {
   onSave?: () => void;
 }
 
-export function TimesPanel({ date, rows, timeFormat, time, onTime, maids, maidId, onMaid, emptyHint, multi }: {
+export function TimesPanel({ date, rows, timeFormat, time, onTime, maids, maidId, onMaid, emptyHint, multi, checking }: {
   date: string | null;
+  /** The day's availability isn't in yet (wait, don't flip). */
+  checking?: boolean;
   /** null = no service yet (date-first, nothing to list). */
   rows: TimeRow[] | null;
   timeFormat: '12h' | '24h';
@@ -145,6 +152,8 @@ export function TimesPanel({ date, rows, timeFormat, time, onTime, maids, maidId
         <View style={st.timeEmpty}><Text style={st.timeEmptyText}>{t('Every date has a time — review the list below, or tick another date.')}</Text></View>
       ) : !date ? (
         emptyHint ? <View style={st.timeEmpty}><Text style={st.timeEmptyText}>{t("Time slots appear once you've picked a date.")}</Text></View> : null
+      ) : checking && (rows ?? []).length > 0 ? (
+        <View style={st.checking}><ActivityIndicator color={bf.muted} /></View>
       ) : (
         <View style={st.timeGrid}>
           {(rows ?? []).map(r => {
@@ -215,6 +224,7 @@ export function SuspendedNote() {
 }
 
 const st = StyleSheet.create({
+  checking: { paddingVertical: 28, alignItems: 'center', justifyContent: 'center' },
   empty: { fontSize: 16, color: '#9ca3af', fontStyle: 'italic', marginTop: 32 },
   svc: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 14 },
   svcPressed: { borderColor: pressedLine, backgroundColor: bf.hover },

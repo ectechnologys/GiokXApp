@@ -3,12 +3,12 @@
 // accent, the pick filled ink, a red dot on public holidays. With `multi`
 // (multi-date checkout) every picked date is filled, and a green dot marks the
 // dates whose visit is already complete (web is-multi-done / is-multi-working).
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { getSlotsMany, type ServerSlot } from '@/lib/booking';
+import { monthSlotsQuery, type ServerSlot } from '@/lib/booking';
 import { fmtMonth, useT } from '@/lib/i18n';
 import { GOLD_TEXT } from '@/components/GoldFill';
 import { bf } from '@/lib/theme';
@@ -44,16 +44,20 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
     return out;
   }, [cursor]);
 
-  // Availability for every open day of the shown month (web: monthAvailability).
-  const openKeys = days.filter((d): d is Date => !!d).map(key).filter(k => k >= minDate && k >= today && k <= maxDate);
-  // One request for the whole month (web 6507eca): ~30 separate ones queued
-  // the database for everyone while a customer browsed the calendar.
-  const q = useQuery({
-    queryKey: ['slots-month', openKeys[0] ?? '', openKeys.length, token ? 'me' : 'anon'],
-    queryFn: () => getSlotsMany(openKeys, token),
-    enabled: openKeys.length > 0,
-    staleTime: 60_000,
-  });
+  // Availability for the shown month in one request (web 6507eca). Until it
+  // is in, the days stay covered: drawing them open first and then striking
+  // out the full ones made the calendar flip in front of the customer.
+  const from = minDate > today ? minDate : today;
+  const { dates: openKeys, ...mq } = monthSlotsQuery(cursor.y, cursor.m, from, maxDate, token);
+  const q = useQuery(mq);
+  const checking = openKeys.length > 0 && !q.data && !q.isError; // on an error the days stay pickable (the time step re-checks)
+  // The next month loads in the background, so moving on is instant too.
+  const qc = useQueryClient();
+  useEffect(() => {
+    const n = new Date(cursor.y, cursor.m + 1, 1);
+    const { dates, ...next } = monthSlotsQuery(n.getFullYear(), n.getMonth(), from, maxDate, token);
+    if (dates.length) void qc.prefetchQuery(next);
+  }, [qc, cursor, from, maxDate, token]);
   const unavailable = useMemo(() => {
     const s = new Set<string>();
     const nowHour = new Date().getHours();
@@ -88,7 +92,7 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
           const hol = holidays.get(k);
           const holBlocked = !past && !beyond && !!hol && !allowHoliday;
           const unavail = !past && !beyond && !holBlocked && unavailable.has(k);
-          const blocked = past || beyond || holBlocked || unavail || !!disabled;
+          const blocked = past || beyond || holBlocked || unavail || !!disabled || checking;
           const on = multi ? multi.dates.includes(k) : value === k;
           const multiDone = !!multi && multi.done.includes(k);
           const multiWorking = !!multi && multi.working === k;
@@ -109,6 +113,11 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
             </View>
           );
         })}
+        {checking ? (
+          <View style={styles.checking} pointerEvents="none">
+            <ActivityIndicator color={bf.muted} />
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -120,6 +129,7 @@ const styles = StyleSheet.create({
   nav: { width: 32, height: 32, borderWidth: 1, borderColor: bf.line, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   month: { fontSize: 16, fontWeight: '700', color: bf.ink },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  checking: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center' },
   dow: { width: `${100 / 7}%`, textAlign: 'center', fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: bf.muted2, paddingVertical: 4 },
   cell: { width: `${100 / 7}%`, aspectRatio: 1, padding: 3 },
   day: { flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },

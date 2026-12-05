@@ -34,7 +34,7 @@ import { Notice, PrimaryButton } from '@/components/ui';
 import { tenant } from '@/config/tenant';
 import { ApiError } from '@/lib/api';
 import {
-  createBooking, getAddons, getBookingConfig, getCoins, getHolidays, getPeakRules, getServices, getSlots,
+  type ServerSlot, createBooking, getAddons, getBookingConfig, getCoins, getHolidays, getPeakRules, getServices, getSlots,
   memberOn, paymentStatus, priceAddons, serviceSlotKeys, serviceTimes, slotKey, slotMinutes, startPayment,
   windowDays, type AddonRow, type BookingSuccess, type CreateBookingPayload, type MultiBookingItem, type ServiceRow,
 } from '@/lib/booking';
@@ -61,6 +61,16 @@ const addDays = (iso: string, n: number) => {
 const hourOf = (t: string) => parseInt(t.slice(0, 2), 10);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const EMPTY_ADDR: AddrDraft = { unit: '', address: '', postcode: '', city: '', lobby: '' };
+
+/** The picked day's slots from the month calendar's cached answer, if any. */
+function monthAnswerFor(date: string, token?: string): { ok: true; slots: ServerSlot[] } | undefined {
+  const who = token ? 'me' : 'anon';
+  for (const [key, data] of queryClient.getQueriesData<{ days?: Record<string, ServerSlot[]> }>({ queryKey: ['slots-month'] })) {
+    const slots = key[4] === who ? data?.days?.[date] : undefined;
+    if (slots) return { ok: true, slots };
+  }
+  return undefined;
+}
 
 export default function Book() {
   const { session } = useSession();
@@ -169,6 +179,10 @@ export default function Book() {
     queryKey: ['slots', date, token ? 'me' : 'anon'],
     queryFn: () => getSlots(date!, token),
     enabled: !!date && step === 2,
+    // Start from the calendar's answer for this day, so services and times
+    // show their real state at once instead of flipping when this loads.
+    initialData: () => (date ? monthAnswerFor(date, token) : undefined),
+    initialDataUpdatedAt: 0, // still re-checked straight away (cleaner names come with it)
     refetchInterval: 15_000, // web: 15 s (was 2 s there, 10 s here)
   });
   const keys = useMemo(() => (service ? serviceSlotKeys(service) : new Set<string>()), [service]);
@@ -652,6 +666,10 @@ export default function Book() {
   })();
   const needsPay = !!cfg?.paymentEnabled && !pointsCover && !payByCard;
 
+  // The picked day's availability isn't in yet (no calendar answer to start
+  // from): wait rather than show everything open and then grey it.
+  const dayChecking = !!date && !slotsQ.data && !slotsQ.isError;
+
   // Service cards — from-price follows the booking-date member gate + peak.
   const cards: ServiceCard[] = (svcQ.data ?? []).map(svc => {
     const dk = date ?? '';
@@ -680,7 +698,7 @@ export default function Book() {
     return [{ time: tm, price: price?.perHour[h] ?? null, blocked }];
   }) : [];
   const times = (
-    <TimesPanel date={date} rows={service ? timeRows : []} timeFormat={timeFormat} time={time} onTime={multiOn ? onTimeMulti : setTime}
+    <TimesPanel date={date} checking={dayChecking} rows={service ? timeRows : []} timeFormat={timeFormat} time={time} onTime={multiOn ? onTimeMulti : setTime}
       maids={service ? maids : []} maidId={maidId} onMaid={setMaidId} emptyHint
       multi={multiOn ? {
         count: multiDates.length,
@@ -748,13 +766,13 @@ export default function Book() {
       );
     }
     if (step === 1) {
-      return <ServiceStep cards={cards} value={service?.id ?? null} onChange={pickService} isMember={mem}
+      return <ServiceStep cards={cards} checking={order === 'date-first' && dayChecking} value={service?.id ?? null} onChange={pickService} isMember={mem}
         addonCount={addons.length} pickedCount={pickedAddons.length} onOpenAddons={() => setPaletteOpen(true)} />;
     }
     if (step === 2 && order === 'date-first') {
       return (
         <View style={{ gap: 20 }}>
-          <ServiceStep cards={cards} value={service?.id ?? null} onChange={pickService} isMember={mem}
+          <ServiceStep cards={cards} checking={order === 'date-first' && dayChecking} value={service?.id ?? null} onChange={pickService} isMember={mem}
             addonCount={addons.length} pickedCount={pickedAddons.length} onOpenAddons={() => setPaletteOpen(true)} />
           {times}
         </View>
