@@ -13,7 +13,7 @@ import { LaunchLogo } from '@/components/LaunchLogo';
 import { queryClient, usePrefetch } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 import { setOutboxSession } from '@/lib/chatOutbox';
-import { stopRingingOnTouch, usePush } from '@/lib/push';
+import { appRoute, stopRingingOnTouch, usePush } from '@/lib/push';
 import { useLiveSync } from '@/lib/liveSync';
 import { SessionProvider, useSession } from '@/lib/session';
 
@@ -39,7 +39,7 @@ function Routes() {
   useEffect(() => {
     if (!link) return;
     const { path } = Linking.parse(link);
-    if (path && path.startsWith('booking/')) pending.current = `/${path}`;
+    if (path && path.startsWith('booking/')) pending.current = appRoute(`/${path}`);
   }, [link]);
   useEffect(() => {
     if (loading || !session || !pending.current) return;
@@ -70,7 +70,6 @@ function Routes() {
         <Stack.Screen name="support" />
         <Stack.Screen name="info" />
         <Stack.Screen name="payment-methods" />
-        <Stack.Screen name="booking/[id]/index" options={{ headerShown: true, title: 'Booking' }} />
         <Stack.Screen name="booking/[id]/chat" options={{ headerShown: true, title: 'Chat' }} />
         <Stack.Screen name="booking/[id]/invoice" options={{ headerShown: true, title: 'Invoice' }} />
       </Stack.Protected>

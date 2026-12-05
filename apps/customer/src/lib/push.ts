@@ -40,6 +40,14 @@ let session: string | null = null;
 let mayRing = false;
 let confirmedAt = 0;
 
+/** Where a tapped notification goes. A booking's own page (Team arrived,
+ *  cleaning started / complete, booking confirmed) is Home: its card shows
+ *  the crew's progress and the Message crew button. Chats and invoices open
+ *  as they are. */
+export function appRoute(url: string): string {
+  return /^\/booking\/[^/]+\/?$/.test(url) ? '/' : url;
+}
+
 /** Something to show in the app's own banner (components/InAppBanner). */
 export type Banner = { id: string; title: string; body: string; url: string };
 let showBanner: ((b: Banner) => void) | null = null;
@@ -191,7 +199,7 @@ export function usePush(sessionToken: string | undefined) {
     handled.current = id;
     const data = response.notification.request.content.data ?? {};
     const url = data.url;
-    if (typeof url === 'string' && url.startsWith('/')) setTimeout(() => router.push(url as never), 0);
+    if (typeof url === 'string' && url.startsWith('/')) setTimeout(() => router.navigate(appRoute(url) as never), 0);
     // Tapped Team arrived: they've seen it, so no more rings.
     const booking = typeof url === 'string' ? /^\/booking\/([^/]+)/.exec(url)?.[1] : undefined;
     if (data.channel === 'arrived_ring_v2' && booking) {

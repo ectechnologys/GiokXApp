@@ -9,7 +9,7 @@ import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/components/BrandLogo';
-import { onBanner, type Banner } from '@/lib/push';
+import { appRoute, onBanner, type Banner } from '@/lib/push';
 
 const SHOW_MS = 4500;
 /** One banner at a time, so one timer. */
@@ -50,7 +50,7 @@ export function InAppBanner() {
   if (!banner) return null;
   const open = () => {
     hide();
-    if (banner.url.startsWith('/')) router.push(banner.url as never);
+    if (banner.url.startsWith('/')) router.navigate(appRoute(banner.url) as never);
   };
 
   return (
