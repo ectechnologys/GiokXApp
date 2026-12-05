@@ -25,6 +25,7 @@ import {
 } from '@/lib/extras';
 import { placeMessage } from '@/lib/live';
 import { queryClient } from '@/lib/queries';
+import { t as tr } from '@/lib/i18n';
 
 export interface OutboxEntry {
   /** The message id — the server stores it under this. */
@@ -255,7 +256,7 @@ async function attempt(t: string, e: OutboxEntry) {
       });
       return;
     }
-    const reason = (err as Error)?.message || 'Could not send — please try again.';
+    const reason = (err as Error)?.message || tr('Could not send — please try again.');
     entries = entries.map(x => (x.id === e.id ? { ...x, state: 'refused' as const, reason } : x));
     changed();
   } finally {

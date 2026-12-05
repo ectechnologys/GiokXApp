@@ -4,6 +4,7 @@
 import { FN_BASE, SUPABASE_ANON_KEY, SUPABASE_URL } from '@/config/backend';
 import { tenant } from '@/config/tenant';
 import { ApiError, callFunction } from '@/lib/api';
+import { getLang } from '@/lib/i18n';
 import type { PeakRule } from '@/shared/peakPricing';
 import type { SpecialDiscountConfig } from '@/shared/specialDiscount';
 import type { TaxMode } from '@/shared/tax';
@@ -167,6 +168,7 @@ export function slotMinutes(svc: ServiceRow, time?: string | null): number {
 
 export const fmtDuration = (min: number) => {
   const h = Math.floor(min / 60), m = min % 60;
+  if (getLang() === 'zh') return h && m ? `${h} 小时 ${m} 分钟` : h ? `${h} 小时` : `${m} 分钟`;
   return h && m ? `${h} hr ${m} min` : h ? `${h} hr${h > 1 ? 's' : ''}` : `${m} min`;
 };
 

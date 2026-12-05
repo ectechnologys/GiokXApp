@@ -16,7 +16,7 @@ import { CARD_MIN } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
 import { deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
-import { fmtBookingDate, fmtBookingTime, t, useT } from '@/lib/i18n';
+import { fmtBookingDate, fmtBookingTime, getLang, t, useT } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import { addBookingReminder, isUpcoming } from '@/lib/reminder';
 import { accent, accentDeep, bf, gray } from '@/lib/theme';
@@ -42,7 +42,9 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function fmtTeamStamp(iso: string, timeFormat: '12h' | '24h') {
   const d = new Date(iso);
-  const date = d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+  const date = getLang() === 'zh'
+    ? `${d.getMonth() + 1}月${d.getDate()}日 周${'日一二三四五六'[d.getDay()]}`
+    : d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
   return `${date} · ${fmtBookingTime(`${d.getHours()}:${d.getMinutes()}`, timeFormat)}`;
 }
 
@@ -154,7 +156,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
       await submitReview(token, b.id, revRating, revText.trim());
       await queryClient.invalidateQueries({ queryKey: ['my-reviews'] });
     } catch (e) {
-      setRevErr(e instanceof Error ? e.message : 'Could not submit review');
+      setRevErr(e instanceof Error ? e.message : t('Could not submit review'));
     } finally {
       setRevBusy(false);
     }

@@ -180,11 +180,11 @@ export default function Book() {
       m[s.start_hour] = {
         status: s.status,
         reason: s.reason ?? '',
-        maids: (s.eligible_maids ?? []).map(x => ({ id: x.id, label: service?.pax === 2 ? `${x.name || 'Team member'} + 1` : x.name || 'Team member' })),
+        maids: (s.eligible_maids ?? []).map(x => ({ id: x.id, label: service?.pax === 2 ? `${x.name || t('Team member')} + 1` : x.name || t('Team member') })),
       };
     }
     return m;
-  }, [slotsQ.data, keys, service]);
+  }, [slotsQ.data, keys, service, t]);
 
   // A picked time / cleaner that has since filled must not stay selected.
   const pickedStatus = pickedTime ? byHour[hourOf(pickedTime)]?.status : undefined;
@@ -634,7 +634,7 @@ export default function Book() {
     return (
       <Center>
         <Notice tone="error">{`Couldn’t load ${which}: ${((cfgQ.error ?? svcQ.error) as Error).message}`}</Notice>
-        <PrimaryButton label="Try again" color={bf.ink} onPress={() => { cfgQ.refetch(); svcQ.refetch(); }} />
+        <PrimaryButton label={t('Try again')} color={bf.ink} onPress={() => { cfgQ.refetch(); svcQ.refetch(); }} />
       </Center>
     );
   }
@@ -704,7 +704,7 @@ export default function Book() {
       ? t('Pick a date, then a time slot. Tap more dates to book several visits in one payment.')
       : t('Pick a date, then a time slot.');
   const noDates = dates.length === 0 && (
-    <Notice tone="warn">{cfg?.bookingFrom ? `Online booking opens for dates from ${fmtDate(cfg.bookingFrom)}.` : 'No dates are open for booking right now.'}</Notice>
+    <Notice tone="warn">{cfg?.bookingFrom ? `${t('Online booking opens for dates from {d}', { d: fmtDate(cfg.bookingFrom) })}.` : t('No dates are open for booking right now.')}</Notice>
   );
 
   // The summary shows the visits' totals once a date is ticked (steps 1–2) or at checkout.

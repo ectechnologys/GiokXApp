@@ -7,24 +7,34 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { tenant } from '@/config/tenant';
 import { callFunction } from '@/lib/api';
 import { ZH_ACCOUNT } from '@/i18n/zh-account';
+import { ZH_APP } from '@/i18n/zh-app';
 import { ZH_BOOKING } from '@/i18n/zh-booking';
 import { ZH_COMMON } from '@/i18n/zh-common';
 import { ZH_LOGIN } from '@/i18n/zh-login';
 import { ZH_SITE } from '@/i18n/zh-site';
 
 export type Lang = 'en' | 'zh';
-const ALL: Record<string, string> = { ...ZH_SITE, ...ZH_LOGIN, ...ZH_BOOKING, ...ZH_ACCOUNT, ...ZH_COMMON };
+// The web's wording wins where both have a line.
+const ALL: Record<string, string> = { ...ZH_APP, ...ZH_SITE, ...ZH_LOGIN, ...ZH_BOOKING, ...ZH_ACCOUNT, ...ZH_COMMON };
 
 const KEY = `lang_${tenant.slug}`;
 let chosen: Lang = 'en';
 let allowed = false; // until the company says 中文 is on (no flash of the switch)
 let current: Lang = 'en';
+let known = false; // the company's answer has come in
 const subs = new Set<() => void>();
 const emit = () => subs.forEach(f => f());
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
+// The saved choice applies from launch: 中文 was only choosable while the
+// company offered it. The company's setting is checked at startup too
+// (loadLangConfig) and switches back to EN if 中文 has been turned off since.
 SecureStore.getItemAsync(KEY).then(v => {
-  if (v === 'en' || v === 'zh') { chosen = v; current = allowed ? v : 'en'; emit(); }
+  if (v !== 'en' && v !== 'zh') return;
+  chosen = v;
+  if (v === 'zh' && !known) allowed = true;
+  current = allowed ? v : 'en';
+  emit();
 }).catch(() => {});
 
 let asked = false;
@@ -34,13 +44,15 @@ export function loadLangConfig() {
   asked = true;
   callFunction<{ chineseEnabled?: boolean }>('public-booking-config', {})
     .then(cfg => {
-      if (cfg?.chineseEnabled !== true || allowed) return;
-      allowed = true;
+      if (typeof cfg?.chineseEnabled !== 'boolean') return;
+      known = true;
+      allowed = cfg.chineseEnabled;
       current = allowed ? chosen : 'en';
       emit();
     })
-    .catch(() => {});
+    .catch(() => { asked = false; });
 }
+loadLangConfig();
 
 export const getLang = () => current;
 export function setLang(l: Lang) {

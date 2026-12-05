@@ -1,7 +1,7 @@
 // Labels and colours for the conversation screen, copied from the web
 // ChatPanel "workspace" look (src/components/ChatPanel.tsx).
 import type { ChatMessage } from '@/lib/extras';
-import { t } from '@/lib/i18n';
+import { getLang, t } from '@/lib/i18n';
 
 /** Fields the server may send that the app's ChatMessage type leaves out. */
 export type Msg = ChatMessage & {
@@ -20,6 +20,10 @@ export function fmtMsgTime(iso: string, timeFormat: '12h' | '24h'): string {
   if (isNaN(d.getTime())) return '';
   if (timeFormat === '24h') return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const h = d.getHours() % 12 || 12;
+  if (getLang() === 'zh') {
+    const hr = d.getHours();
+    return `${hr < 12 ? '上午' : hr === 12 ? '中午' : hr < 18 ? '下午' : '晚上'}${h}:${pad(d.getMinutes())}`;
+  }
   return `${h}:${pad(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
 }
 

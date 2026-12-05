@@ -55,7 +55,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
         : { tone: 'warn', text: t("The reload payment didn't complete — nothing was charged and no {points} were added.", { points: pointsName }) });
       onClose();
     } catch (e) {
-      setErr((e as Error)?.message ?? 'Could not start the reload — please try again.');
+      setErr((e as Error)?.message ?? t('Could not start the reload — please try again.'));
     } finally {
       setBusy(false);
     }

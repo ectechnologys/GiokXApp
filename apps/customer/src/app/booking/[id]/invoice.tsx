@@ -58,12 +58,12 @@ export default function Invoice() {
     return (
       <View style={{ padding: 20, backgroundColor: c.bg, flex: 1 }}>
         <Notice tone={none ? 'warn' : 'error'}>
-          {none ? (byNumber ? t('Invoice not available — please try again later.') : 'There’s no invoice for this booking yet.') : (q.error as Error).message}
+          {none ? (byNumber ? t('Invoice not available — please try again later.') : t('There’s no invoice for this booking yet.')) : (q.error as Error).message}
         </Notice>
       </View>
     );
   }
-  const title = `${v.label === 'CASH BILL' ? 'Cash bill' : 'Invoice'} ${v.number}`;
+  const title = `${t(v.label === 'CASH BILL' ? 'Cash bill' : 'Invoice')} ${v.number}`;
 
   const share = async () => {
     setBusy(true); setErr(null);

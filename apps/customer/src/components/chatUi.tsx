@@ -2,6 +2,8 @@
 import { CalendarDays, Globe } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { fmtTime } from '@/lib/format';
+import { getLang } from '@/lib/i18n';
 import { accent, accentDeep, rgba } from '@/lib/theme';
 
 export const cw = {
@@ -53,9 +55,9 @@ export function whenLabel(iso: string, timeFormat: '12h' | '24h' = '12h') {
   const d = new Date(iso);
   const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const ago = Math.round((start(new Date()) - start(d)) / 86_400_000);
-  if (ago <= 0) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: timeFormat !== '24h' });
+  if (ago <= 0) return fmtTime(`${d.getHours()}:${d.getMinutes()}`, timeFormat);
   if (ago === 1) return 'Yesterday';
-  if (ago < 7) return d.toLocaleDateString('en-US', { weekday: 'long' });
+  if (ago < 7) return getLang() === 'zh' ? '星期' + '日一二三四五六'[d.getDay()] : d.toLocaleDateString('en-US', { weekday: 'long' });
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'numeric', year: '2-digit' });
 }
 

@@ -68,7 +68,7 @@ export function MembershipSheet({ mode, cfg, currentStart, currentExpires, onClo
       }
       onClose();
     } catch (e) {
-      setErr((e as Error)?.message ?? 'Could not start — please try again.');
+      setErr((e as Error)?.message ?? t('Could not start — please try again.'));
     } finally {
       setBusy(false);
     }

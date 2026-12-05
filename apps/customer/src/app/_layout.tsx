@@ -15,12 +15,14 @@ import { accent } from '@/lib/theme';
 import { setOutboxSession } from '@/lib/chatOutbox';
 import { appRoute, stopRingingOnTouch, usePush } from '@/lib/push';
 import { useLiveSync } from '@/lib/liveSync';
+import { useT } from '@/lib/i18n';
 import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
 
 function Routes() {
   const { session, loading } = useSession();
+  const { t } = useT();
   // Admin saves (membership, prices, services, add-ons, settings) land at once.
   useLiveSync(session?.customer.id);
   usePrefetch(session?.customer.id);
@@ -70,8 +72,8 @@ function Routes() {
         <Stack.Screen name="support" />
         <Stack.Screen name="info" />
         <Stack.Screen name="payment-methods" />
-        <Stack.Screen name="booking/[id]/chat" options={{ headerShown: true, title: 'Chat' }} />
-        <Stack.Screen name="booking/[id]/invoice" options={{ headerShown: true, title: 'Invoice' }} />
+        <Stack.Screen name="booking/[id]/chat" options={{ headerShown: true, title: t('Chat') }} />
+        <Stack.Screen name="booking/[id]/invoice" options={{ headerShown: true, title: t('Invoice') }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" />

@@ -16,6 +16,7 @@ import {
 } from '@/lib/api';
 import { currentAddress } from '@/lib/location';
 import { formatPhone } from '@/lib/phone';
+import { useT } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
 
 /** "ahmad RAZIF" → "Ahmad Razif", "a-12-34" → "A-12-34" (web: same rule). */
@@ -29,6 +30,7 @@ export function ProfileForm({ ticket, phone, onDone }: {
   onDone: (token: string, customer: CustomerProfile) => void;
 }) {
   const c = useColors();
+  const { t } = useT();
   const [raceOn, setRaceOn] = useState(false);
   const [emailReq, setEmailReq] = useState<EmailRequirement>('optional');
   const [f, setF] = useState({ name: '', race: '', email: '', unit_number: '', address: '', postcode: '', city: '', lobby_note: '' });
@@ -65,13 +67,13 @@ export function ProfileForm({ ticket, phone, onDone }: {
 
   const save = async () => {
     setErr(null);
-    if (!f.name.trim()) return setErr('Enter your name');
-    if (raceOn && !f.race) return setErr('Select your race');
-    if (!f.unit_number.trim()) return setErr('Enter your unit / house number');
-    if (!f.address.trim()) return setErr('Enter your address');
+    if (!f.name.trim()) return setErr(t('Enter your name'));
+    if (raceOn && !f.race) return setErr(t('Select your race'));
+    if (!f.unit_number.trim()) return setErr(t('Enter your unit / house number'));
+    if (!f.address.trim()) return setErr(t('Enter your address'));
     if (!validEmail(f.email)) {
-      if (emailReq === 'required') return setErr(f.email.trim() ? 'Enter a valid email' : 'Enter your email');
-      if (f.email.trim()) return setErr('Enter a valid email, or leave it empty');
+      if (emailReq === 'required') return setErr(f.email.trim() ? t('Enter a valid email') : t('Enter your email'));
+      if (f.email.trim()) return setErr(t('Enter a valid email, or leave it empty'));
       if (emailReq === 'warn' && !emailWarned) return setEmailWarned(true);
     }
     setBusy(true);
@@ -91,7 +93,7 @@ export function ProfileForm({ ticket, phone, onDone }: {
       onDone(r.token ?? ticket, r.customer);
     } catch (e) {
       setErr(e instanceof ApiError && e.status === 401
-        ? 'Your sign-up session has expired. Go back and verify your phone number again.'
+        ? t('Your sign-up session has expired. Go back and verify your phone number again.')
         : (e as Error).message);
     } finally {
       setBusy(false);
@@ -102,25 +104,25 @@ export function ProfileForm({ ticket, phone, onDone }: {
 
   return (
     <View style={{ gap: 16 }}>
-      <Text style={styles.verified}>✓ PHONE VERIFIED · {formatPhone(phone)}</Text>
+      <Text style={styles.verified}>✓ {t('PHONE VERIFIED')} · {formatPhone(phone)}</Text>
       <View style={{ gap: 4 }}>
-        <Text style={[styles.title, { color: c.text }]}>Complete your profile</Text>
-        <Text style={{ color: c.muted, fontSize: 16.5 }}>A few details for your bookings with {tenant.name}.</Text>
+        <Text style={[styles.title, { color: c.text }]}>{t('Complete your profile')}</Text>
+        <Text style={{ color: c.muted, fontSize: 16.5 }}>{t('A few details for your bookings with {name}.', { name: tenant.name })}</Text>
       </View>
 
-      <Field label="Your name" required value={f.name} onChangeText={v => set('name', titleCase(v))}
-        placeholder="e.g. Ahmad Razif" autoComplete="name" textContentType="name" />
+      <Field label={t('Your name')} required value={f.name} onChangeText={v => set('name', titleCase(v))}
+        placeholder={t('e.g. Ahmad Razif')} autoComplete="name" textContentType="name" />
 
       {raceOn && (
         <View style={{ gap: 6 }}>
-          <Text style={[styles.label, { color: c.muted }]}>Race<Text style={{ color: c.danger }}> *</Text></Text>
+          <Text style={[styles.label, { color: c.muted }]}>{t('Race')}<Text style={{ color: c.danger }}> *</Text></Text>
           <View style={styles.chips}>
             {RACE_OPTIONS.map(r => {
               const on = f.race === r;
               return (
                 <Pressable key={r} onPress={() => set('race', r)}
                   style={[styles.chip, { borderColor: on ? tenant.primaryColor : c.border, backgroundColor: on ? tenant.primaryColor : c.field }]}>
-                  <Text style={{ color: on ? '#fff' : c.text, fontWeight: '600' }}>{r}</Text>
+                  <Text style={{ color: on ? '#fff' : c.text, fontWeight: '600' }}>{t(r)}</Text>
                 </Pressable>
               );
             })}
@@ -128,40 +130,40 @@ export function ProfileForm({ ticket, phone, onDone }: {
         </View>
       )}
 
-      <Field label="Email" required={emailReq === 'required'} value={f.email}
+      <Field label={t('Email')} required={emailReq === 'required'} value={f.email}
         onChangeText={v => { set('email', v.toLowerCase().replace(/\s/g, '')); setEmailWarned(false); }}
         placeholder="email@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email"
-        hint={noEmailWarning ? undefined : 'Used for booking reminders and receipts.'} />
+        hint={noEmailWarning ? undefined : t('Used for booking reminders and receipts.')} />
       {noEmailWarning && (
-        <Notice tone="warn">No email given. You won’t get booking reminders or receipts by email. Press “Finish without email” to continue.</Notice>
+        <Notice tone="warn">{t('No email given. You won’t get booking reminders or receipts by email. Press “Finish without email” to continue.')}</Notice>
       )}
 
       <Pressable onPress={useMyLocation} disabled={locating}
         style={({ pressed }) => [styles.locBtn, { borderColor: tenant.primaryColor, opacity: pressed ? 0.7 : 1 }]}>
         {locating ? <ActivityIndicator color={tenant.primaryColor} /> : (
-          <Text style={{ color: tenant.primaryColor, fontWeight: '700', fontSize: 18 }}>📍 Use my current location</Text>
+          <Text style={{ color: tenant.primaryColor, fontWeight: '700', fontSize: 18 }}>📍 {t('Use my current location')}</Text>
         )}
       </Pressable>
-      {coords && <Notice tone="ok">Location pinned. Check the address below and add your unit number.</Notice>}
+      {coords && <Notice tone="ok">{t('Location pinned. Check the address below and add your unit number.')}</Notice>}
 
-      <Field label="Unit / House No." required value={f.unit_number} onChangeText={v => set('unit_number', titleCase(v))}
-        placeholder="A-12-34 or 56" />
-      <Field label="Address" required value={f.address} onChangeText={v => set('address', v)}
-        placeholder="Street, area" multiline style={{ minHeight: 56 }} />
+      <Field label={t('Unit / House No.')} required value={f.unit_number} onChangeText={v => set('unit_number', titleCase(v))}
+        placeholder={t('A-12-34 or 56')} />
+      <Field label={t('Address')} required value={f.address} onChangeText={v => set('address', v)}
+        placeholder={t('Street, area')} multiline style={{ minHeight: 56 }} />
       <View style={styles.row}>
         <View style={{ flex: 1 }}>
-          <Field label="Postcode" value={f.postcode} onChangeText={v => set('postcode', v.replace(/\D/g, ''))}
+          <Field label={t('Postcode')} value={f.postcode} onChangeText={v => set('postcode', v.replace(/\D/g, ''))}
             keyboardType="number-pad" maxLength={6} placeholder="50450" />
         </View>
         <View style={{ flex: 1.4 }}>
-          <Field label="City" value={f.city} onChangeText={v => set('city', v)} placeholder="Kuala Lumpur" />
+          <Field label={t('City')} value={f.city} onChangeText={v => set('city', v)} placeholder="Kuala Lumpur" />
         </View>
       </View>
-      <Field label="Directions for our team (optional)" value={f.lobby_note} onChangeText={v => set('lobby_note', v)}
-        placeholder="e.g. Block B lobby, call on arrival" multiline />
+      <Field label={t('Directions for our team (optional)')} value={f.lobby_note} onChangeText={v => set('lobby_note', v)}
+        placeholder={t('e.g. Block B lobby, call on arrival')} multiline />
 
       {err && <Notice tone="error">{err}</Notice>}
-      <PrimaryButton label={noEmailWarning ? 'Finish without email' : 'Finish & go to booking'} color={tenant.primaryColor} busy={busy} onPress={save} />
+      <PrimaryButton label={noEmailWarning ? t('Finish without email') : t('Finish & go to booking')} color={tenant.primaryColor} busy={busy} onPress={save} />
     </View>
   );
 }
