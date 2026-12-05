@@ -21,10 +21,10 @@ import { callFunction } from '@/lib/api';
  *  sound needs a new id, so they carry a version. The server uses the same. */
 export const CHANNELS = [
   { id: 'messages_v1', name: 'Messages', sound: 'msg_push.wav', description: 'Chat messages from the team and customer service' },
-  // Rings (L2 every 2 seconds) for a minute; the server repeats it after 5
-  // quiet minutes, 3 rounds, until the customer taps it or writes in the chat
-  // (team messages don't stop it).
-  { id: 'arrived_ring_v1', name: 'Team arrived', sound: 'arrived_ring.wav', description: 'Rings when your team has arrived' },
+  // Rings (L2 every 2 seconds). The sound runs 75 s and the server sends it
+  // again every minute, so it rings without a gap for 3 rounds until the
+  // customer opens the app (or taps it, or writes in the chat).
+  { id: 'arrived_ring_v2', name: 'Team arrived', sound: 'arrived_loop.wav', description: 'Rings when your team has arrived' },
   { id: 'progress_v1', name: 'Cleaning progress', sound: 'status_progress.wav', description: 'Cleaning started and finished' },
   { id: 'booking_v1', name: 'Booking confirmed', sound: 'booking_confirmed.wav', description: 'Your booking is confirmed' },
   // No sound: messages that arrive while Team arrived is ringing, so they
@@ -45,7 +45,7 @@ Notifications.setNotificationHandler({
     const data = n.request.content.data ?? {};
     const channel = String(data.channel ?? '');
     const url = typeof data.url === 'string' ? data.url : '';
-    if (channel === 'arrived_ring_v1') mayRing = true;
+    if (channel === 'arrived_ring_v2') mayRing = true;
     const message = channel === 'messages_v1' || (channel === 'quiet_v1' && (url.endsWith('/chat') || url === '/support'));
     // Already reading that chat: the message is right there.
     if (message && url === viewing) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
@@ -66,7 +66,7 @@ async function showingRings(): Promise<{ id: string; booking: string }[]> {
     const id = n.request.identifier;
     const data = n.request.content.data ?? {};
     const fromTag = /arrived-([0-9a-f-]{36})/i.exec(id)?.[1];
-    const fromData = data.channel === 'arrived_ring_v1' && typeof data.url === 'string' ? /^\/booking\/([^/]+)/.exec(data.url)?.[1] : undefined;
+    const fromData = data.channel === 'arrived_ring_v2' && typeof data.url === 'string' ? /^\/booking\/([^/]+)/.exec(data.url)?.[1] : undefined;
     const booking = fromTag ?? fromData;
     if (booking) out.push({ id, booking });
   }
@@ -77,6 +77,11 @@ async function showingRings(): Promise<{ id: string; booking: string }[]> {
  *  and counts as seen, like tapping it (no more rounds). */
 export function stopRingingOnTouch() {
   if (!mayRing || AppState.currentState !== 'active') return;
+  stopShowingRings();
+}
+
+/** Stop whatever Team arrived is ringing and tell the server it was seen. */
+function stopShowingRings() {
   mayRing = false;
   void showingRings().then(rings => {
     const done = new Set<string>();
@@ -98,7 +103,7 @@ export function useViewingChat(url: string) {
 }
 
 /** Channels an earlier version made and nothing sends to any more. */
-const RETIRED = ['arrived_v1'];
+const RETIRED = ['arrived_v1', 'arrived_ring_v1'];
 
 async function makeChannels() {
   if (Platform.OS !== 'android') return;
@@ -141,10 +146,11 @@ export function usePush(sessionToken: string | undefined) {
     session = sessionToken ?? null;
     if (!sessionToken) return;
     register(sessionToken).catch(() => { /* no Firebase, no permission, offline: try next launch */ });
-    // Opened (or back in front) while Team arrived rings: the next touch stops it.
-    const check = () => { void showingRings().then(r => { if (r.length) mayRing = true; }); };
-    check();
-    const front = AppState.addEventListener('change', st => { if (st === 'active') check(); });
+    // Opening the app (or bringing it back to the front) stops Team arrived:
+    // the customer has seen it. One that comes in while it's open stops at
+    // the next touch (stopRingingOnTouch).
+    stopShowingRings();
+    const front = AppState.addEventListener('change', st => { if (st === 'active') stopShowingRings(); });
     const sub = Notifications.addPushTokenListener(t => {
       if (typeof t.data !== 'string' || t.data === lastToken) return;
       lastToken = t.data;
@@ -165,7 +171,7 @@ export function usePush(sessionToken: string | undefined) {
     if (typeof url === 'string' && url.startsWith('/')) setTimeout(() => router.push(url as never), 0);
     // Tapped Team arrived: they've seen it, so no more rings.
     const booking = typeof url === 'string' ? /^\/booking\/([^/]+)/.exec(url)?.[1] : undefined;
-    if (data.channel === 'arrived_ring_v1' && booking) {
+    if (data.channel === 'arrived_ring_v2' && booking) {
       void callFunction('customer-push', { action: 'ack', appointment_id: booking }, sessionToken).catch(() => {});
     }
   }, [response, sessionToken]);

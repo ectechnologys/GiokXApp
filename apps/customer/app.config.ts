@@ -111,7 +111,7 @@ const config: ExpoConfig = {
         color: tenant.accent ?? tenant.primaryColor,
         sounds: [
           './assets/sounds/msg_push.wav',
-          './assets/sounds/arrived_ring.wav',
+          './assets/sounds/arrived_loop.wav',
           './assets/sounds/status_progress.wav',
           './assets/sounds/booking_confirmed.wav',
         ],
