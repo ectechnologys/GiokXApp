@@ -14,6 +14,7 @@ import { markRead } from '@/lib/chatReads';
 import { chatList, uuid, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
 import { editHeld, editMessage, holdLive, useLive, useWithHeld } from '@/lib/live';
+import { useViewingChat } from '@/lib/push';
 import { useBookings } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
@@ -22,6 +23,7 @@ import { tenant } from '@/config/tenant';
 export default function BookingChat() {
   const { t } = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
+  useViewingChat(`/booking/${id}/chat`);
   const { session } = useSession();
   const token = session!.token;
   const timeFormat = useDisplaySettings().data?.timeFormat ?? '12h';

@@ -13,12 +13,14 @@ import { markRead } from '@/lib/chatReads';
 import { supportList, uuid, type ChatMessage } from '@/lib/extras';
 import { useT } from '@/lib/i18n';
 import { editHeld, editMessage, holdLive, useLive, useWithHeld } from '@/lib/live';
+import { useViewingChat } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
 import { tenant } from '@/config/tenant';
 
 export default function Support() {
   const { t } = useT();
+  useViewingChat('/support');
   const { session } = useSession();
   const token = session!.token;
   const timeFormat = useDisplaySettings().data?.timeFormat ?? '12h';
