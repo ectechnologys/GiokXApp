@@ -5,9 +5,9 @@
 // channel, because on Android 8+ the sound belongs to the channel, not to the
 // message; customers can also mute or change each channel in Settings.
 //
-// While the app is open they show too, with their sounds — except a message
-// for the chat that's on screen: that one plays the short in-app sound
-// instead (playIncoming). Tapping a notification opens what it's about.
+// While the app is open the app plays the sound itself and shows its own
+// banner — except a message for the chat that's on screen: that one plays the
+// short in-app sound instead. Tapping a notification opens what it's about.
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notifications';
@@ -40,19 +40,42 @@ let session: string | null = null;
 let mayRing = false;
 let confirmedAt = 0;
 
+/** Something to show in the app's own banner (components/InAppBanner). */
+export type Banner = { id: string; title: string; body: string; url: string };
+let showBanner: ((b: Banner) => void) | null = null;
+export function onBanner(f: ((b: Banner) => void) | null) { showBanner = f; }
+
+// While the app is open it plays every sound itself and shows its own banner;
+// the notification only goes into the list, without a sound. Android's
+// "Notification cooldown" (on by default on newer phones) lowers or skips the
+// sound of notifications that come in close together; the app's own sounds
+// aren't touched by it, so every message chimes. Team arrived still rings
+// through Android (its long ringing sound).
 Notifications.setNotificationHandler({
   handleNotification: async n => {
-    const data = n.request.content.data ?? {};
+    const content = n.request.content;
+    const data = content.data ?? {};
     const channel = String(data.channel ?? '');
     const url = typeof data.url === 'string' ? data.url : '';
-    if (channel === 'arrived_ring_v2') mayRing = true;
+    const quietly = { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+    if (channel === 'arrived_ring_v2') {
+      mayRing = true;
+      return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
+    }
     const message = channel === 'messages_v1' || (channel === 'quiet_v1' && (url.endsWith('/chat') || url === '/support'));
-    // Already reading that chat: the message is right there.
-    if (message && url === viewing) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
-    // Their own booking: the success screen just played this sound. (Android
-    // shows a soundless one in the list only, without the pop-up.)
-    const sound = channel !== 'booking_v1' || Date.now() - confirmedAt > 120_000;
-    return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: sound, shouldSetBadge: false };
+    // Already reading that chat: the message is right there, with the short
+    // in-app sound (also played here in case the live connection is late).
+    if (message && url === viewing) {
+      if (channel === 'messages_v1') playInChat();
+      return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+    }
+    showBanner?.({ id: n.request.identifier + ':' + n.date, title: content.title ?? '', body: content.body ?? '', url });
+    // quiet_v1: Team arrived is ringing, so no sound over it. Booking
+    // confirmed: the success screen has just played it.
+    if (channel === 'messages_v1') play('push');
+    else if (channel === 'progress_v1') play('progress');
+    else if (channel === 'booking_v1' && Date.now() - confirmedAt > 120_000) play('booking');
+    return quietly;
   },
 });
 
@@ -185,36 +208,50 @@ export function stopRinging(bookingId: string) {
   void Notifications.dismissNotificationAsync(`arrived-${bookingId}`).catch(() => {});
 }
 
-// ── In-app sound ─────────────────────────────────────────────────────────────
+// ── In-app sounds ────────────────────────────────────────────────────────────
 
-let player: AudioPlayer | null = null;
+const SOUNDS = {
+  chat: require('../../assets/sounds/msg_inapp.wav'),
+  push: require('../../assets/sounds/msg_push.wav'),
+  progress: require('../../assets/sounds/status_progress.wav'),
+  booking: require('../../assets/sounds/booking_confirmed.wav'),
+};
+const players: Partial<Record<keyof typeof SOUNDS, AudioPlayer>> = {};
+
+function play(sound: keyof typeof SOUNDS) {
+  try {
+    const p = players[sound] ??= createAudioPlayer(SOUNDS[sound]);
+    p.seekTo(0);
+    p.play();
+  } catch { /* sound is a nicety */ }
+}
+
 const played = new Set<string>();
+let chatChimeAt = 0;
+
+/** The open chat's sound, once per message: the live message and its
+ *  notification both ask for it, whichever comes first plays. */
+function playInChat() {
+  if (Date.now() - chatChimeAt < 2500) return;
+  chatChimeAt = Date.now();
+  play('chat');
+}
 
 /** Live chat key (`b:<booking>` / `s:support`) → that chat's route. */
 const chatRoute = (key: string) => key === 's:support' ? '/support' : key.startsWith('b:') ? `/booking/${key.slice(2)}/chat` : '';
 
 /** A message from the team or customer service just arrived live while its
  *  chat is on screen: the short in-app sound, once per message. Anywhere else
- *  in the app its notification pops up with the message sound instead. */
+ *  in the app its notification brings the banner and the message sound. */
 export function playIncoming(messageId: string) {
   if (played.has(messageId) || AppState.currentState !== 'active') return;
   if (!viewing || chatRoute(messageId.split('|')[0]) !== viewing) return;
   played.add(messageId);
-  try {
-    player ??= createAudioPlayer(require('../../assets/sounds/msg_inapp.wav'));
-    player.seekTo(0);
-    player.play();
-  } catch { /* sound is a nicety */ }
+  playInChat();
 }
-
-let confirmPlayer: AudioPlayer | null = null;
 
 /** The customer's own booking just went through (Book → success screen). */
 export function playBookingConfirmed() {
   confirmedAt = Date.now();
-  try {
-    confirmPlayer ??= createAudioPlayer(require('../../assets/sounds/booking_confirmed.wav'));
-    confirmPlayer.seekTo(0);
-    confirmPlayer.play();
-  } catch { /* sound is a nicety */ }
+  play('booking');
 }

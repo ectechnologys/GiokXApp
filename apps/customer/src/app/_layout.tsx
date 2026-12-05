@@ -8,6 +8,7 @@ import { useColorScheme, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
+import { InAppBanner } from '@/components/InAppBanner';
 import { LaunchLogo } from '@/components/LaunchLogo';
 import { queryClient, usePrefetch } from '@/lib/queries';
 import { accent } from '@/lib/theme';
@@ -77,6 +78,7 @@ function Routes() {
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
     </Stack>
+    {session && <InAppBanner />}
     <LaunchLogo active={!!session} />
     </>
   );
