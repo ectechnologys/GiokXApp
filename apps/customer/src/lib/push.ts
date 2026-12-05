@@ -34,6 +34,10 @@ export const CHANNELS = [
 
 /** The chat on screen right now (its route), if any. */
 let viewing: string | null = null;
+/** Signed-in token, for telling the server a ring was seen. */
+let session: string | null = null;
+/** A Team arrived ring may be showing (cheap check before each touch). */
+let mayRing = false;
 let confirmedAt = 0;
 
 Notifications.setNotificationHandler({
@@ -41,6 +45,7 @@ Notifications.setNotificationHandler({
     const data = n.request.content.data ?? {};
     const channel = String(data.channel ?? '');
     const url = typeof data.url === 'string' ? data.url : '';
+    if (channel === 'arrived_ring_v1') mayRing = true;
     const message = channel === 'messages_v1' || (channel === 'quiet_v1' && (url.endsWith('/chat') || url === '/support'));
     // Already reading that chat: the message is right there.
     if (message && url === viewing) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
@@ -50,6 +55,39 @@ Notifications.setNotificationHandler({
     return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: sound, shouldSetBadge: false };
   },
 });
+
+/** Team arrived notifications showing now: their ids and bookings. Android
+ *  posts the closed-app ones under an id that carries the tag; the app posts
+ *  its own with the data attached. */
+async function showingRings(): Promise<{ id: string; booking: string }[]> {
+  const list = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+  const out: { id: string; booking: string }[] = [];
+  for (const n of list) {
+    const id = n.request.identifier;
+    const data = n.request.content.data ?? {};
+    const fromTag = /arrived-([0-9a-f-]{36})/i.exec(id)?.[1];
+    const fromData = data.channel === 'arrived_ring_v1' && typeof data.url === 'string' ? /^\/booking\/([^/]+)/.exec(data.url)?.[1] : undefined;
+    const booking = fromTag ?? fromData;
+    if (booking) out.push({ id, booking });
+  }
+  return out;
+}
+
+/** With the app open, any touch on the screen stops Team arrived ringing —
+ *  and counts as seen, like tapping it (no more rounds). */
+export function stopRingingOnTouch() {
+  if (!mayRing || AppState.currentState !== 'active') return;
+  mayRing = false;
+  void showingRings().then(rings => {
+    const done = new Set<string>();
+    for (const r of rings) {
+      void Notifications.dismissNotificationAsync(r.id).catch(() => {});
+      if (done.has(r.booking) || !session) continue;
+      done.add(r.booking);
+      void callFunction('customer-push', { action: 'ack', appointment_id: r.booking }, session).catch(() => {});
+    }
+  });
+}
 
 /** A chat screen is open: its messages don't also pop up as notifications. */
 export function useViewingChat(url: string) {
@@ -100,14 +138,19 @@ export async function unregisterPush(token: string) {
  *  and open whatever a tapped notification is about. */
 export function usePush(sessionToken: string | undefined) {
   useEffect(() => {
+    session = sessionToken ?? null;
     if (!sessionToken) return;
     register(sessionToken).catch(() => { /* no Firebase, no permission, offline: try next launch */ });
+    // Opened (or back in front) while Team arrived rings: the next touch stops it.
+    const check = () => { void showingRings().then(r => { if (r.length) mayRing = true; }); };
+    check();
+    const front = AppState.addEventListener('change', st => { if (st === 'active') check(); });
     const sub = Notifications.addPushTokenListener(t => {
       if (typeof t.data !== 'string' || t.data === lastToken) return;
       lastToken = t.data;
       void callFunction('customer-push', { action: 'register', token: t.data, platform: Platform.OS }, sessionToken).catch(() => {});
     });
-    return () => sub.remove();
+    return () => { sub.remove(); front.remove(); };
   }, [sessionToken]);
 
   const response = Notifications.useLastNotificationResponse();

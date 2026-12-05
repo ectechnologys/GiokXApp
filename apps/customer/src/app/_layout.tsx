@@ -4,7 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-rout
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
@@ -12,7 +12,7 @@ import { LaunchLogo } from '@/components/LaunchLogo';
 import { queryClient, usePrefetch } from '@/lib/queries';
 import { accent } from '@/lib/theme';
 import { setOutboxSession } from '@/lib/chatOutbox';
-import { usePush } from '@/lib/push';
+import { stopRingingOnTouch, usePush } from '@/lib/push';
 import { useLiveSync } from '@/lib/liveSync';
 import { SessionProvider, useSession } from '@/lib/session';
 
@@ -94,7 +94,10 @@ export default function RootLayout() {
         <SessionProvider>
           <StatusBar style="auto" />
           <DismissKeyboard style={{ flex: 1 }}>
-            <Routes />
+            {/* Any touch while Team arrived rings stops it (lib/push). */}
+            <View style={{ flex: 1 }} onTouchStart={stopRingingOnTouch}>
+              <Routes />
+            </View>
           </DismissKeyboard>
         </SessionProvider>
       </ThemeProvider>
