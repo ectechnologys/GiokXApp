@@ -8,6 +8,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
+import { UnreadRipple } from '@/components/UnreadRipple';
 import { HeroBackground } from '@/components/HeroBackground';
 import { ChatAvatar, whenLabel } from '@/components/chatUi';
 import { useChatConvs, type Conv } from '@/lib/chatConvs';
@@ -112,11 +113,13 @@ export default function Chats() {
             <View style={styles.heroMsg}>
               {preview(c, true)}
             </View>
-            <View style={styles.heroCta}>
-              <MessageCircle size={15} color={GOLD_TEXT} strokeWidth={2.4} />
-              <Text style={styles.heroCtaText}>{t('Message us')}</Text>
-              <ChevronRight size={15} color={GOLD_TEXT} strokeWidth={2.6} />
-            </View>
+            <UnreadRipple unread={c.unread} at={c.at} radius={999} style={{ alignSelf: 'flex-start' }}>
+              <View style={styles.heroCta}>
+                <MessageCircle size={15} color={GOLD_TEXT} strokeWidth={2.4} />
+                <Text style={styles.heroCtaText}>{c.unread ? t('New message') : t('Message us')}</Text>
+                <ChevronRight size={15} color={GOLD_TEXT} strokeWidth={2.6} />
+              </View>
+            </UnreadRipple>
           </Pressable>
         ))}
 
