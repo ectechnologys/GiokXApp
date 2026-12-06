@@ -4,14 +4,13 @@
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import * as WebBrowser from 'expo-web-browser';
 
 import { FN_BASE, SUPABASE_ANON_KEY } from '@/config/backend';
 import { tenant } from '@/config/tenant';
 import { ApiError, callFunction } from '@/lib/api';
 import { paymentStatus, type PaymentStatus } from '@/lib/booking';
 import { stopRinging } from '@/lib/push';
-import { paymentReturnOrigin } from '@/lib/payReturn';
+import { openCheckout, paymentReturnOrigin } from '@/lib/payReturn';
 
 async function postJson<T>(fn: string, token: string, body: Record<string, unknown>): Promise<T> {
   const res = await fetch(`${FN_BASE}/${fn}`, {
@@ -93,7 +92,7 @@ const returnOrigin = paymentReturnOrigin;
  *  with HitPay first, so a payment that did go through still comes back
  *  'confirmed'. */
 export async function payWithHitPay(token: string, checkoutUrl: string, hold: string, isCancelled: () => boolean): Promise<PaymentStatus> {
-  void WebBrowser.openBrowserAsync(checkoutUrl);
+  void openCheckout(checkoutUrl);
   const started = Date.now();
   while (Date.now() - started < 20 * 60_000) {
     await new Promise(r => setTimeout(r, 3000));
@@ -154,6 +153,13 @@ export function addonOptionPrices(o: AddonOptions, picked: string[]) {
     prices.get(a.id) ?? (a.is_member_special && o.is_member && slotFree ? Number(a.member_price ?? 0) : Number(a.price ?? 0));
   return { prices, rowPrice };
 }
+
+/** Cancel inside the fee window with too little credit: pay the full
+ *  cancellation fee by card / HitPay; once paid the server cancels the booking. */
+export const startCancelFeePayment = (token: string, bookingId: string, useSavedCard = false) =>
+  postJson<{ ok: true; checkout_url: string; hold_token: string; amount: number; paid_by_card?: boolean }>('payments-start', token, {
+    return_origin: returnOrigin, cancel_fee_booking_id: bookingId, ...(useSavedCard ? { use_saved_card: true } : {}),
+  });
 
 /** Buys add-ons for an existing booking. `free` = nothing to pay (attached). */
 export const startAddonPayment = (token: string, bookingId: string, addonIds: string[], useSavedCard = false) =>

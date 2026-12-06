@@ -69,7 +69,7 @@ export function CancelSheet({ b, fee, pointsName, timeFormat, busy, err, onKeep,
                     : fill(t('A {fee} cancellation fee applies for cancelling this booking.'), { fee: B(rm(fee.fee)) })}
                   {' '}
                   {fee.fromCredit
-                    ? t("It's deducted from your account credit — if your balance is short, you'll be asked to top up first.")
+                    ? t("It's taken from your account credit. If your credit is short, you can pay it by card instead.")
                     : t("It's deducted from your {points} wallet.", { points: pts })}
                 </Text>
               </View>

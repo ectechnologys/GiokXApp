@@ -1,6 +1,14 @@
 // Simplified Chinese for text only the mobile app has (the zh-*.ts beside it
 // are copied unchanged from the web). Key = the exact English passed to t().
 export const ZH_APP: Record<string, string> = {
+  "Pay the fee to cancel": "支付取消费以取消预约",
+  "Pay and cancel": "付款并取消",
+  "Your {points} (RM {bal}) don't cover the RM {fee} fee. Pay it now and the booking is cancelled straight away.": "您的{points}（RM {bal}）不足以支付 RM {fee} 的取消费。现在付款，预约将立即取消。",
+  "Booking cancelled. Cancellation fee RM {fee} paid by {card}.": "预约已取消。已用 {card} 支付取消费 RM {fee}。",
+  "Booking cancelled. Cancellation fee RM {fee} paid.": "预约已取消。已支付取消费 RM {fee}。",
+  "The payment didn't complete — nothing was charged and your booking is still on.": "付款未完成——未扣任何费用，您的预约仍然有效。",
+  "Card payment isn't available. Please reload your {points} to cover the fee, then cancel again.": "暂不支持刷卡付款。请先充值{points}以支付取消费，然后再取消。",
+  "It's taken from your account credit. If your credit is short, you can pay it by card instead.": "取消费将从您的账户余额中扣除。如余额不足，可改用银行卡支付。",
   "1 cleaner": "1 位清洁员",
   "A chat with your crew opens here on the day of your booking.": "预约当天，与团队的聊天会在这里开启。",
   "A few details for your bookings with {name}.": "填写一些资料，方便您在 {name} 预约。",

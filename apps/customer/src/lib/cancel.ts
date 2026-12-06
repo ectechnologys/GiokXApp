@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { cancelBooking, type CustomerBooking } from '@/lib/api';
-import { money, todayIso, wallClockToUtcMs } from '@/lib/format';
+import { todayIso, wallClockToUtcMs } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import type { DisplaySettings } from '@/lib/settings';
@@ -42,6 +42,8 @@ export function useCancelBooking(token: string, settings: DisplaySettings | unde
   const [msg, setMsg] = useState<Msg | null>(null);
   const [target, setTarget] = useState<CustomerBooking | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** Credit too low for the fee: the "pay the fee to cancel" sheet. */
+  const [feePay, setFeePay] = useState<null | { b: CustomerBooking; fee: number; balance: number }>(null);
 
   const run = async (b: CustomerBooking) => {
     setBusyId(b.id);
@@ -49,10 +51,9 @@ export function useCancelBooking(token: string, settings: DisplaySettings | unde
     try {
       const r = await cancelBooking(token, b.id);
       if (r.ok === false) {
+        // Pay the fee by card / another way instead (2026-12-06).
         setTarget(null);
-        setMsg({ tone: 'warn', text: t('A {fee} cancellation fee applies, but your {points} balance is {bal}. Please reload at least {short} first, then cancel again.', {
-          fee: money(r.cancellation_fee), points: pointsName || t('points'), bal: money(r.points_balance), short: money(r.shortfall),
-        }) });
+        setFeePay({ b, fee: r.cancellation_fee, balance: r.points_balance });
         return;
       }
       await Promise.all([
@@ -81,5 +82,11 @@ export function useCancelBooking(token: string, settings: DisplaySettings | unde
     onCancel: () => { if (target) run(target); },
   };
 
-  return { confirm, busyId, msg, sheet, clear: () => setMsg(null) };
+  const feeSheet = feePay && {
+    ...feePay, pointsName,
+    onClose: () => setFeePay(null),
+    onResult: (text: string) => setMsg({ tone: text.startsWith(t('Booking cancelled.')) ? 'ok' : 'warn', text }),
+  };
+
+  return { confirm, busyId, msg, sheet, feeSheet, clear: () => setMsg(null) };
 }

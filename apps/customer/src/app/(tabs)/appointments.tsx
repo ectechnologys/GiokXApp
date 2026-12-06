@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeroBackground } from '@/components/HeroBackground';
 import { BookingRow } from '@/components/BookingRow';
+import { CancelFeePaySheet } from '@/components/booking/BookingSheets';
 import { CancelSheet } from '@/components/booking/CancelSheet';
 import { Notice } from '@/components/ui';
 import { canCancel, useCancelBooking } from '@/lib/cancel';
@@ -178,6 +179,7 @@ export default function Appointments() {
         </View>
       </KeyboardAwareScrollView>
       <CancelSheet {...cancel.sheet} />
+      {cancel.feeSheet && <CancelFeePaySheet {...cancel.feeSheet} token={token} />}
     </View>
   );
 }

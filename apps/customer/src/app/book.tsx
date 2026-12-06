@@ -11,7 +11,6 @@
 // src/components/bookflow/.
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { ArrowLeftRight, ArrowRight, Check, ChevronLeft, CreditCard } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -41,6 +40,7 @@ import {
 import { CARD_MIN, cardLabel, useCards } from '@/lib/cards';
 import { fmtDate, todayIso } from '@/lib/format';
 import { fmtBookingTime, useT } from '@/lib/i18n';
+import { openCheckout } from '@/lib/payReturn';
 import { queryClient, useProfile } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { judgeCoverage, useDisplaySettings } from '@/lib/settings';
@@ -485,7 +485,7 @@ export default function Book() {
     if (!r.checkout_url) throw new Error('Payment could not be started. Please try again.');
     setHold(r.hold_token);
     setPaying(true);
-    await WebBrowser.openBrowserAsync(r.checkout_url);
+    await openCheckout(r.checkout_url);
   };
 
   const submit = async () => {

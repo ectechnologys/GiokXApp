@@ -14,7 +14,8 @@ import { usePayment } from '@/components/booking/Extras';
 import { cardLabel } from '@/lib/cards';
 import { GOLD_TEXT } from '@/components/GoldFill';
 import type { CustomerBooking } from '@/lib/api';
-import { addonOptionPrices, getAddonOptions, startAddonPayment, startBookingPayment } from '@/lib/extras';
+import { addonOptionPrices, getAddonOptions, startAddonPayment, startBookingPayment, startCancelFeePayment } from '@/lib/extras';
+import { ApiError } from '@/lib/api';
 import { fmtBookingDate, nameOf, t } from '@/lib/i18n';
 import { bf } from '@/lib/theme';
 
@@ -101,6 +102,67 @@ export function BookingPaySheet({ b, token, onClose, onResult }: {
         <GoldButton onPress={go} disabled={pay.waiting} busy={busy && !pay.dialog && !pay.waiting}
           icon={<Zap size={15} color={GOLD_TEXT} strokeWidth={2.5} />}
           label={busy && !pay.dialog ? (pay.useCard ? t('Charging…') : t('Redirecting…')) : t('Pay now')} />
+      </DarkFoot>
+    </Sheet>
+  );
+}
+
+/** Cancel inside the fee window when the credit can't cover the fee: pay the
+ *  full fee (credit stays as it is) and the server cancels the booking. */
+export function CancelFeePaySheet({ b, fee, balance, pointsName, token, onClose, onResult }: {
+  b: CustomerBooking; fee: number; balance: number; pointsName: string; token: string;
+  onClose: () => void; onResult: (msg: string) => void;
+}) {
+  const pay = usePayment(token, { choiceShown: true });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const pts = pointsName || t('points');
+
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const out = await pay.run(byCard => startCancelFeePayment(token, b.id, byCard), fee);
+      if (out === 'cancelled') return;
+      onResult(out === 'done'
+        ? (pay.useCard && pay.card
+          ? t('Booking cancelled. Cancellation fee RM {fee} paid by {card}.', { fee: rm(fee), card: cardLabel(pay.card) })
+          : t('Booking cancelled. Cancellation fee RM {fee} paid.', { fee: rm(fee) }))
+        : t("The payment didn't complete — nothing was charged and your booking is still on."));
+      onClose();
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : '';
+      setErr(code === 'payment_disabled'
+        ? t('Card payment isn\'t available. Please reload your {points} to cover the fee, then cancel again.', { points: pts })
+        : (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet open onClose={() => { if (!busy) onClose(); }}>
+      <SheetHead kicker={t('Cancellation fee')} title={t('Pay the fee to cancel')} onClose={() => { if (!busy) onClose(); }}
+        sub={t("Your {points} (RM {bal}) don't cover the RM {fee} fee. Pay it now and the booking is cancelled straight away.", { points: pts, bal: rm(balance), fee: rm(fee) })} />
+      <ScrollView style={st.scroll} contentContainerStyle={st.body}>
+        <View style={st.due}>
+          <View style={st.dueTop}>
+            <Text style={st.dueK}>{t('Amount due')}</Text>
+            <Text style={st.dueId}>{bkId(b.id)}</Text>
+          </View>
+          <Text style={st.dueAmt}>RM {rm(fee)}</Text>
+          <Text style={st.dueSub} numberOfLines={1}>{t('Cancellation fee')} · {nameOf(b.service_name)} · {fmtBookingDate(b.booking_date)}</Text>
+        </View>
+        {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
+        <PayChoice pay={pay} />
+        {pay.waiting && <Waiting onCancel={pay.cancel} />}
+        {!pay.useCard && <Text style={st.note}>{t("You'll be redirected to our secure payment page.")}</Text>}
+      </ScrollView>
+      {pay.dialog}
+      <DarkFoot>
+        <FootText small={t('To pay')} big={`RM ${rm(fee)}`} />
+        <GoldButton onPress={go} disabled={pay.waiting} busy={busy && !pay.dialog && !pay.waiting}
+          icon={<Zap size={15} color={GOLD_TEXT} strokeWidth={2.5} />}
+          label={busy && !pay.dialog ? (pay.useCard ? t('Charging…') : t('Redirecting…')) : t('Pay and cancel')} />
       </DarkFoot>
     </Sheet>
   );

@@ -8,7 +8,6 @@
 // Remove rules are the server's (customer-cards): the default card goes only
 // when it is the only card and no booking is unpaid.
 import * as Linking from 'expo-linking';
-import * as WebBrowser from 'expo-web-browser';
 import { Check, Clock, CreditCard, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -21,6 +20,7 @@ import {
   addCard, cardLabel, cardRefOf, cardsKey, confirmCard, removeCard, setDefaultCard, useCards, type SavedCard,
 } from '@/lib/cards';
 import { useT } from '@/lib/i18n';
+import { openCheckout } from '@/lib/payReturn';
 import { queryClient } from '@/lib/queries';
 import { accentDeep, bf } from '@/lib/theme';
 
@@ -82,7 +82,9 @@ export function PaymentMethods({ token }: { token: string }) {
       // /app-return/… to <app link>/account?card_ref=…, caught by the link
       // listener above. Closed without saving → the button frees up.
       setBusy(null);
-      await WebBrowser.openBrowserAsync(url);
+      const back = await openCheckout(url); // iPhone hands the link back here
+      const ref = back ? cardRefOf(back) : null;
+      if (ref) void confirmRef(ref);
     } catch (e) {
       setErr((e as Error).message);
       setBusy(null);
