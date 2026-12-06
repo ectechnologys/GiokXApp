@@ -5,13 +5,16 @@
 // outline (ZoneMap).
 import { Maximize2, Minus, Plus } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import MapView, { Marker, Polygon, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 
 import { ZoneMap } from '@/components/ZoneMap';
-import { GMAPS_KEY } from '@/lib/places';
+import { HAS_MAP } from '@/lib/places';
 import { zoneColor, zoneFill, type CoverageZone, type LatLng } from '@/lib/settings';
 import { bf, rgba } from '@/lib/theme';
+
+// Google Maps on Android; Apple Maps on iPhone (no Google Maps SDK in the iOS build).
+const MAP_PROVIDER = Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined;
 
 export type PinTone = 'good' | 'soon' | 'out';
 const EDGE = { top: 36, right: 36, bottom: 36, left: 36 };
@@ -51,7 +54,7 @@ export function CoverageMap({ zones, pin, highlight, height = 260, onPick, onTou
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin?.lat, pin?.lng]);
 
-  if (!GMAPS_KEY) return <ZoneMap zones={zones} pin={pin} highlight={highlight} height={height} />;
+  if (!HAS_MAP) return <ZoneMap zones={zones} pin={pin} highlight={highlight} height={height} />;
 
   const zoom = (k: number) => {
     const r = region.current;
@@ -63,7 +66,7 @@ export function CoverageMap({ zones, pin, highlight, height = 260, onPick, onTou
       onTouchStart={() => onTouching?.(true)} onTouchEnd={() => onTouching?.(false)} onTouchCancel={() => onTouching?.(false)}>
       <MapView
         ref={map}
-        provider={PROVIDER_GOOGLE}
+        provider={MAP_PROVIDER}
         style={StyleSheet.absoluteFill}
         initialRegion={{ latitude: 3.1, longitude: 101.65, latitudeDelta: 0.5, longitudeDelta: 0.5 }}
         onMapReady={() => (pin ? null : fitZones(false))}

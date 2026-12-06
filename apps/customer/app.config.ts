@@ -30,6 +30,8 @@ export interface TenantConfig {
   iconBackground?: string;
   /** Google Maps key restricted to this Android app (map, address search, geocoding). */
   googleMapsKey?: string;
+  /** Same, restricted to this iOS app's bundle id (address search on iPhone). */
+  googleMapsKeyIos?: string;
   /** SHA-1 of the key the APK is signed with, sent with Google web-service
    *  calls so the Android-app restriction on the key accepts them. */
   androidCertSha1?: string;

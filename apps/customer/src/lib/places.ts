@@ -1,14 +1,26 @@
 // Google address search (Places API New) and geocoding, with the company's
-// Android-restricted key. The X-Android-* headers let that restriction
-// accept the calls (same rule the Google SDKs use).
+// app-restricted key: the Android-restricted one on Android, the iOS one
+// (googleMapsKeyIos, restricted to the bundle id) on iPhone. The X-Android-* /
+// X-Ios-* headers let that restriction accept the calls (same rule the
+// Google SDKs use).
+import { Platform } from 'react-native';
+
 import { tenant } from '@/config/tenant';
 
-export const GMAPS_KEY = tenant.googleMapsKey ?? '';
+const ios = Platform.OS === 'ios';
+export const GMAPS_KEY = (ios ? tenant.googleMapsKeyIos : tenant.googleMapsKey) ?? '';
+/** A real map can be drawn: Apple Maps on iPhone needs no key; Google Maps on
+ *  Android needs the company's key. */
+export const HAS_MAP = ios || !!tenant.googleMapsKey;
 
 const headers = (): Record<string, string> => ({
   'X-Goog-Api-Key': GMAPS_KEY,
-  'X-Android-Package': tenant.androidPackage,
-  ...(tenant.androidCertSha1 ? { 'X-Android-Cert': tenant.androidCertSha1 } : {}),
+  ...(ios
+    ? { 'X-Ios-Bundle-Identifier': tenant.iosBundleId }
+    : {
+        'X-Android-Package': tenant.androidPackage,
+        ...(tenant.androidCertSha1 ? { 'X-Android-Cert': tenant.androidCertSha1 } : {}),
+      }),
 });
 
 export interface PlaceSuggestion { placeId: string; main: string; secondary: string }

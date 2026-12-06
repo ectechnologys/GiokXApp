@@ -4,7 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-rout
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { Platform, useColorScheme, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
@@ -76,7 +76,9 @@ function Routes() {
         <Stack.Screen name="booking/[id]/invoice" options={{ headerShown: true, title: t('Invoice') }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
-        <Stack.Screen name="sign-in" />
+        {/* iPhone: light clock and battery on the charcoal sign-in ground
+            (the app is light-only, so iOS would draw them dark). */}
+        <Stack.Screen name="sign-in" options={Platform.OS === 'ios' ? { statusBarStyle: 'light' } : undefined} />
       </Stack.Protected>
     </Stack>
     {session && <InAppBanner />}

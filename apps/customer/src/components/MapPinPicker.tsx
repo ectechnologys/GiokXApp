@@ -7,13 +7,16 @@
 // and zoom the map while the page holds still (patches/react-native-maps).
 import { MapPin, Minus, Move, Plus } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import MapView, { PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { useT } from '@/lib/i18n';
-import { GMAPS_KEY } from '@/lib/places';
+import { HAS_MAP } from '@/lib/places';
 import { gray } from '@/lib/theme';
+
+// Google Maps on Android; Apple Maps on iPhone (no Google Maps SDK in the iOS build).
+const MAP_PROVIDER = Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined;
 
 interface Coords { lat: number; lng: number }
 
@@ -76,7 +79,7 @@ export function MapPinPicker({ coords, onCoordsChange, height = 200, locked = fa
     map.current?.animateToRegion(r, 350);
   }, [coords]);
 
-  if (!GMAPS_KEY || !coords) return null;
+  if (!HAS_MAP || !coords) return null;
 
   const zoom = (k: number) => {
     const r = region.current;
@@ -96,7 +99,7 @@ export function MapPinPicker({ coords, onCoordsChange, height = 200, locked = fa
         >
         <MapView
           ref={map}
-          provider={PROVIDER_GOOGLE}
+          provider={MAP_PROVIDER}
           style={StyleSheet.absoluteFill}
           initialRegion={{ latitude: coords.lat, longitude: coords.lng, latitudeDelta: DELTA, longitudeDelta: DELTA }}
           scrollEnabled={false}
