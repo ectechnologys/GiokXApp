@@ -1,7 +1,12 @@
-// Phone notifications (Firebase Cloud Messaging) and the in-app message sound.
+// Phone notifications and the in-app message sound.
 //
-// The server (customer-push + _shared/fcm.ts on the web repo) sends to this
-// phone's FCM token. Each kind of notification plays through its own Android
+// The server (customer-push on the web repo) sends to this phone's token:
+// Android through Firebase (_shared/fcm.ts), iPhone straight through Apple
+// (_shared/apns.ts). On iPhone the sound comes with each message (Team
+// arrived uses arrived_ios.wav, its ring cut to under 30 s) and the server
+// puts the data (channel, url) under "body", where the app reads it.
+//
+// On Android each kind of notification plays through its own
 // channel, because on Android 8+ the sound belongs to the channel, not to the
 // message; customers can also mute or change each channel in Settings.
 //
@@ -9,6 +14,7 @@
 // banner — except a message for the chat that's on screen: that one plays the
 // short in-app sound instead. Tapping a notification opens what it's about.
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notifications';
 import { router, useFocusEffect } from 'expo-router';
@@ -164,15 +170,22 @@ async function makeChannels() {
 
 let lastToken: string | null = null;
 
+/** What the server needs to reach this phone. iPhone: Apple addresses the
+ *  app by its bundle id, and each tenant's app has its own. */
+const device = (t: string) => ({
+  action: 'register', token: t, platform: Platform.OS,
+  ...(Platform.OS === 'ios' ? { app_id: Constants.expoConfig?.ios?.bundleIdentifier } : {}),
+});
+
 async function register(token: string) {
   await makeChannels();
   let { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
   if (status !== 'granted') return;
-  const device = await Notifications.getDevicePushTokenAsync();
-  if (typeof device.data !== 'string' || !device.data) return;
-  lastToken = device.data;
-  await callFunction('customer-push', { action: 'register', token: device.data, platform: Platform.OS }, token);
+  const t = await Notifications.getDevicePushTokenAsync();
+  if (typeof t.data !== 'string' || !t.data) return;
+  lastToken = t.data;
+  await callFunction('customer-push', device(t.data), token);
 }
 
 /** Signing out: this phone stops getting the account's notifications. */
@@ -198,7 +211,7 @@ export function usePush(sessionToken: string | undefined) {
     const sub = Notifications.addPushTokenListener(t => {
       if (typeof t.data !== 'string' || t.data === lastToken) return;
       lastToken = t.data;
-      void callFunction('customer-push', { action: 'register', token: t.data, platform: Platform.OS }, sessionToken).catch(() => {});
+      void callFunction('customer-push', device(t.data), sessionToken).catch(() => {});
     });
     return () => { sub.remove(); front.remove(); };
   }, [sessionToken]);
@@ -223,10 +236,14 @@ export function usePush(sessionToken: string | undefined) {
 
 /** The customer wrote in a booking's chat: they know the team is there, so
  *  Team arrived stops ringing now (the server stops the next rounds). Only
- *  the customer stops it: a tap, or this. */
+ *  the customer stops it: a tap, or this. Android posts it under the tag;
+ *  iPhone under the collapse id the server gives it (the same text), and
+ *  the ones the app posted itself carry the booking in their data. */
 export function stopRinging(bookingId: string) {
-  if (Platform.OS !== 'android') return;
   void Notifications.dismissNotificationAsync(`arrived-${bookingId}`).catch(() => {});
+  void showingRings().then(rings => {
+    for (const r of rings) if (r.booking === bookingId) void Notifications.dismissNotificationAsync(r.id).catch(() => {});
+  });
 }
 
 // ── In-app sounds ────────────────────────────────────────────────────────────

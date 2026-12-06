@@ -36,6 +36,8 @@ export interface TenantConfig {
    *  calls so the Android-app restriction on the key accepts them. */
   androidCertSha1?: string;
   version: string;
+  /** iPhone build number: raise it for every App Store Connect upload of the same version. */
+  iosBuildNumber?: number;
 }
 
 // Default is the TEST company, so development never touches live customers.
@@ -81,6 +83,17 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'light',
   ios: {
     bundleIdentifier: tenant.iosBundleId,
+    // Each upload to App Store Connect needs a higher build number than the
+    // last for the same version: raise iosBuildNumber in tenant.json.
+    buildNumber: String(tenant.iosBuildNumber ?? 1),
+    // HTTPS only, no own encryption: skips the export-compliance question
+    // on every TestFlight upload.
+    config: { usesNonExemptEncryption: false },
+    entitlements: {
+      // Team arrived gets through Focus / Do Not Disturb (server sends it as
+      // time-sensitive). Needs the capability on the App ID.
+      'com.apple.developer.usernotifications.time-sensitive': true,
+    },
   },
   android: {
     package: tenant.androidPackage,
@@ -102,7 +115,7 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     './plugins/withHttpConcurrency',
-    'expo-secure-store',
+    ['expo-secure-store', { faceIDPermission: false }],
     // The notification sounds (lib/push): each plays through its own Android
     // channel, so customers can mute or change one kind on its own.
     [
@@ -114,23 +127,31 @@ const config: ExpoConfig = {
         sounds: [
           './assets/sounds/msg_push.wav',
           './assets/sounds/arrived_loop.wav',
+          // iPhone: the same ring cut to 28.8 s (iOS plays the default sound
+          // for anything over 30 s, and can't loop it).
+          './assets/sounds/arrived_ios.wav',
           './assets/sounds/status_progress.wav',
           './assets/sounds/booking_confirmed.wav',
         ],
       },
     ],
-    'expo-audio',
+    // Only short sounds while the app is open: no microphone, no background audio.
+    ['expo-audio', { microphonePermission: false, enableBackgroundPlayback: false }],
     [
       'expo-image-picker',
       {
         photosPermission: `${tenant.name} uses your photos so you can share pictures of the areas to clean.`,
         cameraPermission: `${tenant.name} uses the camera so you can share pictures of the areas to clean.`,
+        microphonePermission: false,
       },
     ],
     [
       'expo-location',
       {
         locationWhenInUsePermission: `${tenant.name} uses your location to fill in your address so our team can find you.`,
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        motionUsagePermission: false,
       },
     ],
     ['react-native-maps', { androidGoogleMapsApiKey: tenant.googleMapsKey }],
@@ -162,6 +183,7 @@ const config: ExpoConfig = {
         imageWidth: 1,
       },
     ],
+    ['./plugins/withIosPermissions', { appName: tenant.name }],
   ],
   experiments: {
     typedRoutes: true,
