@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { CardLogo } from '@/components/account/CardLogo';
+import { DeleteAccountSheet } from '@/components/account/DeleteAccountSheet';
 import { AddressSearchField } from '@/components/AddressSearchField';
 import { LangSwitch } from '@/components/AppHeader';
 import { MapPinPicker } from '@/components/MapPinPicker';
@@ -148,6 +149,7 @@ export default function Account() {
   const defaultCard = cards?.enabled ? (cards.cards.find(c => c.is_default) ?? cards.cards[0] ?? null) : null;
   const [membership, setMembership] = useState<'signup' | 'extend' | null>(null);
   const [msg, setMsg] = useState<ReloadResult | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const initial = useMemo(() => ({ name: p?.name ?? '', email: p?.email ?? '', addresses: q.data?.addresses ?? [] }), [p, q.data?.addresses]);
   const [form, setForm] = useState(initial);
@@ -293,6 +295,11 @@ export default function Account() {
                   <Text style={[styles.setText, { color: bf.danger }]}>{t('Sign out')}</Text>
                   <ChevronRight size={18} color={bf.muted2} strokeWidth={2.2} />
                 </Pressable>
+                <Pressable onPress={() => setDeleting(true)} style={({ pressed }) => [styles.setRow, styles.setLine, pressed && { backgroundColor: bf.hover }]} accessibilityRole="button">
+                  <View style={[styles.setIcon, { backgroundColor: 'rgba(164,56,31,0.08)' }]}><Trash2 size={16} color={bf.danger} strokeWidth={2.3} /></View>
+                  <Text style={[styles.setText, { color: bf.danger }]}>{t('Delete account')}</Text>
+                  <ChevronRight size={18} color={bf.muted2} strokeWidth={2.2} />
+                </Pressable>
               </View>
             </>
           )}
@@ -309,6 +316,11 @@ export default function Account() {
           </View>
         )}
       </View>
+      {session && (
+        <DeleteAccountSheet open={deleting} token={session.token} pointsName={coins?.points_name ?? ''}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => { setDeleting(false); queryClient.clear(); void signOut(); }} />
+      )}
       {membership && coins?.membership && (
         <MembershipSheet mode={membership} cfg={coins.membership}
           currentStart={p?.member_start ?? null} currentExpires={p?.member_expires ?? null}

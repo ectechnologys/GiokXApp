@@ -1,6 +1,21 @@
 // Simplified Chinese for text only the mobile app has (the zh-*.ts beside it
 // are copied unchanged from the web). Key = the exact English passed to t().
 export const ZH_APP: Record<string, string> = {
+  "Delete account": "删除账户",
+  "Delete your account?": "删除您的账户？",
+  "Your account can't be deleted yet": "您的账户暂时无法删除",
+  "Please clear these first, then delete your account:": "请先处理以下事项，然后再删除账户：",
+  "You have 1 upcoming booking. Cancel it or wait until it is done.": "您有 1 个即将到来的预约。请取消它或等它完成。",
+  "You have {n} upcoming bookings. Cancel them or wait until they are done.": "您有 {n} 个即将到来的预约。请取消它们或等它们完成。",
+  "You still owe {amount} on your bookings. Pay it first.": "您的预约仍有 {amount} 未付。请先付清。",
+  "You have {amount} {points} left. Use it up first, or ask us for help.": "您还剩 {amount} {points}。请先用完，或联系我们协助。",
+  "This can't be undone.": "此操作无法撤销。",
+  "Erased now": "立即删除",
+  "Your name, phone number, email, addresses, profile photo, saved cards and sign-in. You are signed out on every phone.": "您的姓名、电话号码、电邮、地址、头像、已保存的银行卡和登录信息。所有手机上的登录都会退出。",
+  "Kept by the business": "商家保留",
+  "Your past bookings and invoices, for their accounts.": "您过去的预约和发票，供商家记账使用。",
+  "Keep account": "保留账户",
+  "Deleting…": "正在删除…",
   "Pay the fee to cancel": "支付取消费以取消预约",
   "Pay and cancel": "付款并取消",
   "Your {points} (RM {bal}) don't cover the RM {fee} fee. Pay it now and the booking is cancelled straight away.": "您的{points}（RM {bal}）不足以支付 RM {fee} 的取消费。现在付款，预约将立即取消。",
