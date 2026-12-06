@@ -2,8 +2,7 @@
 // the app). The server (customer-delete-account) first says whether anything
 // is still open: an upcoming booking, an amount owed, or any credit left
 // (even 0.01). Any of those and the account can't go yet; the sheet lists
-// them. Otherwise it warns what is erased and what the business keeps, and
-// deleting signs this phone out.
+// them. Otherwise it warns what is erased, and deleting signs this phone out.
 import { CalendarClock, Coins, ReceiptText, TriangleAlert } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -96,8 +95,6 @@ export function DeleteAccountSheet({ open, token, pointsName, onClose, onDeleted
             <View style={st.info}>
               <Text style={st.infoHead}>{t('Erased now')}</Text>
               <Text style={st.infoText}>{t('Your name, phone number, email, addresses, profile photo, saved cards and sign-in. You are signed out on every phone.')}</Text>
-              <Text style={[st.infoHead, { marginTop: 8 }]}>{t('Kept by the business')}</Text>
-              <Text style={st.infoText}>{t('Your past bookings and invoices, for their accounts.')}</Text>
             </View>
           </>
         )}

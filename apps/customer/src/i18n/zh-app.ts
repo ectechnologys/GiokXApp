@@ -12,8 +12,6 @@ export const ZH_APP: Record<string, string> = {
   "This can't be undone.": "此操作无法撤销。",
   "Erased now": "立即删除",
   "Your name, phone number, email, addresses, profile photo, saved cards and sign-in. You are signed out on every phone.": "您的姓名、电话号码、电邮、地址、头像、已保存的银行卡和登录信息。所有手机上的登录都会退出。",
-  "Kept by the business": "商家保留",
-  "Your past bookings and invoices, for their accounts.": "您过去的预约和发票，供商家记账使用。",
   "Keep account": "保留账户",
   "Deleting…": "正在删除…",
   "Pay the fee to cancel": "支付取消费以取消预约",
