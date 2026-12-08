@@ -32,8 +32,8 @@ import { useAppAds, type AppAd } from '@/lib/appAds';
 import { AdCards } from '@/components/home/AdCards';
 import { CrewChatButton } from '@/components/home/CrewChatButton';
 import { AdDetail } from '@/components/home/AdDetail';
-import * as WebBrowser from 'expo-web-browser';
 import { accent, accentDeep, bf } from '@/lib/theme';
+import { openLight } from '@/lib/payReturn';
 
 const ink = '#29292f';
 const cream = '#f5f2ea';
@@ -136,7 +136,7 @@ export default function Home() {
       return;
     }
     if (ad.action === 'book') router.push(ad.service_id ? { pathname: '/book', params: { service: ad.service_id } } : '/book');
-    else if (ad.action === 'link' && ad.url) void WebBrowser.openBrowserAsync(/^https?:\/\//i.test(ad.url) ? ad.url : `https://${ad.url}`);
+    else if (ad.action === 'link' && ad.url) void openLight(/^https?:\/\//i.test(ad.url) ? ad.url : `https://${ad.url}`);
   };
 
   return (

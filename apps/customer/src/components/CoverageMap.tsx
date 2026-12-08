@@ -67,6 +67,8 @@ export function CoverageMap({ zones, pin, highlight, height = 260, onPick, onTou
       <MapView
         ref={map}
         provider={MAP_PROVIDER}
+        // Light even when the phone is in dark mode (the app is light-only).
+        userInterfaceStyle="light"
         style={StyleSheet.absoluteFill}
         initialRegion={{ latitude: 3.1, longitude: 101.65, latitudeDelta: 0.5, longitudeDelta: 0.5 }}
         onMapReady={() => (pin ? null : fitZones(false))}

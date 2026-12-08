@@ -100,6 +100,8 @@ export function MapPinPicker({ coords, onCoordsChange, height = 200, locked = fa
         <MapView
           ref={map}
           provider={MAP_PROVIDER}
+          // Light even when the phone is in dark mode (the app is light-only).
+          userInterfaceStyle="light"
           style={StyleSheet.absoluteFill}
           initialRegion={{ latitude: coords.lat, longitude: coords.lng, latitudeDelta: DELTA, longitudeDelta: DELTA }}
           scrollEnabled={false}

@@ -2,7 +2,6 @@
 // .cw-bubble): white for the team, the tenant accent for the customer, a tail
 // on the first bubble of a run, time + ticks at the bottom right.
 import { Image } from 'expo-image';
-import * as WebBrowser from 'expo-web-browser';
 import { Check, CheckCheck, CircleAlert, Clock, ExternalLink, FileText, Mic, Paperclip, Play } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -13,6 +12,7 @@ import { isAudio, isAudioLabel, isImageName, isPdf, isVideo, nameColour, quoteSn
 import { shownPhoto } from '@/components/chat/preview';
 import { useT } from '@/lib/i18n';
 import { accent } from '@/lib/theme';
+import { openLight } from '@/lib/payReturn';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const MINE_META = 'rgba(245,242,234,0.6)';
@@ -30,7 +30,7 @@ function MineFill({ first }: { first: boolean }) {
   );
 }
 
-export const openUrl = (url: string) => { void WebBrowser.openBrowserAsync(url).catch(() => {}); };
+export const openUrl = (url: string) => { void openLight(url).catch(() => {}); };
 
 export function DayPill({ label }: { label: string }) {
   return (

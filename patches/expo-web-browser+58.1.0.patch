@@ -1,0 +1,52 @@
+diff --git a/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/CustomTabsActivitiesHelper.kt b/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/CustomTabsActivitiesHelper.kt
+index c1169b2..65250ed 100644
+--- a/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/CustomTabsActivitiesHelper.kt
++++ b/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/CustomTabsActivitiesHelper.kt
+@@ -62,6 +62,13 @@ internal class CustomTabsActivitiesHelper(
+   fun startCustomTabs(tabsIntent: CustomTabsIntent, options: OpenBrowserOptions) {
+     val url = tabsIntent.intent.data ?: throw NoUrlProvidedException()
+ 
++    // GiokX: a sheet sits on top of the app, so it must start in the app's
++    // own task and "for result" (what Chrome needs to show it as a sheet).
++    if (options.sheet) {
++      currentActivity.startActivityForResult(tabsIntent.intent, 7712, tabsIntent.startAnimationBundle)
++      return
++    }
++
+     if (!options.shouldCreateTask) {
+       tabsIntent.launchUrl(currentActivity, url)
+       return
+diff --git a/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/WebBrowserModule.kt b/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/WebBrowserModule.kt
+index 11ac6b0..cac2a19 100644
+--- a/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/WebBrowserModule.kt
++++ b/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/WebBrowserModule.kt
+@@ -151,6 +151,15 @@ class WebBrowserModule : Module() {
+ 
+     builder.setShowTitle(options.showTitle)
+ 
++    // GiokX: the apps are light-only, so the page (payment, links) stays light
++    // even when the phone is in dark mode.
++    builder.setColorScheme(CustomTabsIntent.COLOR_SCHEME_LIGHT)
++    if (options.sheet) {
++      val height = (android.content.res.Resources.getSystem().displayMetrics.heightPixels * 0.92).toInt()
++      builder.setInitialActivityHeightPx(height, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
++      builder.setToolbarCornerRadiusDp(16)
++    }
++
+     if (options.enableDefaultShareMenuItem) {
+       builder.setShareState(CustomTabsIntent.SHARE_STATE_ON)
+     }
+diff --git a/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/WebBrowserOptions.kt b/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/WebBrowserOptions.kt
+index 4d344a1..ebc5963 100644
+--- a/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/WebBrowserOptions.kt
++++ b/node_modules/expo-web-browser/android/src/main/java/expo/modules/webbrowser/WebBrowserOptions.kt
+@@ -15,5 +15,8 @@ internal data class OpenBrowserOptions(
+   @Field val enableBarCollapsing: Boolean = false,
+   @Field val showInRecents: Boolean = false,
+   @Field(key = "createTask") val shouldCreateTask: Boolean = true,
+-  @Field val useProxyActivity: Boolean = true
++  @Field val useProxyActivity: Boolean = true,
++  // GiokX: open as a sheet from the bottom (Chrome's partial custom tab),
++  // like the in-app browser on iPhone. Browsers without it open full screen.
++  @Field val sheet: Boolean = false
+ ) : Record

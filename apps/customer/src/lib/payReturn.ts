@@ -29,6 +29,26 @@ export async function openCheckout(url: string): Promise<string | null> {
     const r = await WebBrowser.openAuthSessionAsync(url, appReturnLink, { preferEphemeralSession: true });
     return r.type === 'success' ? r.url : null;
   }
-  await WebBrowser.openBrowserAsync(url);
+  await openLight(url);
   return null;
+}
+
+const CHROME = 'com.android.chrome';
+let chrome: Promise<boolean> | null = null;
+
+/** Android: open a page in an in-app tab that stays light. Chrome follows
+ *  the app's light setting; Samsung Internet (the default browser on
+ *  Samsung phones) forces its own dark mode onto pages, which turned the
+ *  payment page odd colours. So Chrome when the phone has it, as a sheet
+ *  from the bottom like on iPhone (patches/expo-web-browser), else the
+ *  phone's default browser, full screen. */
+export async function openLight(url: string) {
+  if (Platform.OS !== 'android') { await WebBrowser.openBrowserAsync(url); return; }
+  chrome ??= WebBrowser.getCustomTabsSupportingBrowsersAsync()
+    .then(r => r.servicePackages.includes(CHROME) || r.browserPackages.includes(CHROME))
+    .catch(() => false);
+  if (await chrome) {
+    try { await WebBrowser.openBrowserAsync(url, { browserPackage: CHROME, sheet: true } as WebBrowser.WebBrowserOpenOptions); return; } catch { /* Chrome turned off: default */ }
+  }
+  await WebBrowser.openBrowserAsync(url);
 }

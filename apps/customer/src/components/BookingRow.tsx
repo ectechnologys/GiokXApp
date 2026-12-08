@@ -3,7 +3,6 @@
 // inside the row, with no separate detail page.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { CalendarPlus, Camera, CheckCircle2, Clock, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
 import { memo, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -20,6 +19,7 @@ import { fmtBookingDate, fmtBookingTime, getLang, t, useT } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import { addBookingReminder, isUpcoming } from '@/lib/reminder';
 import { accent, accentDeep, bf, gray } from '@/lib/theme';
+import { openLight } from '@/lib/payReturn';
 
 const ink = '#29292f';
 const cream = '#f5f2ea';
@@ -330,7 +330,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
               </View>
               <Text style={[styles.small, { color: bf.muted }]}>{t('Thanks for your feedback!')}</Text>
               {!!googleUrl && review.rating >= (googleThreshold ?? 4) && (
-                <Pressable onPress={() => WebBrowser.openBrowserAsync(googleUrl)} style={styles.google}>
+                <Pressable onPress={() => openLight(googleUrl)} style={styles.google}>
                   <Star size={14} color={gold} fill={gold} strokeWidth={0} />
                   <Text style={styles.googleText}>{t('Loved it? Share on Google')}</Text>
                   <ExternalLink size={12} color={cream} strokeWidth={2.5} />

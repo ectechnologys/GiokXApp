@@ -1,10 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { Platform, useColorScheme, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
@@ -87,17 +87,24 @@ function Routes() {
   );
 }
 
+/** Dark clock and battery on the app's light screens, light ones on the
+ *  charcoal sign-in, whatever the phone's own dark mode is. */
+function StatusBarStyle() {
+  const { session } = useSession();
+  return <StatusBar style={session ? 'dark' : 'light'} />;
+}
+
 export default function RootLayout() {
-  const scheme = useColorScheme();
-  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
-  const theme = { ...base, colors: { ...base.colors, primary: accent } };
+  // Light-only, like the website: a phone in dark mode doesn't turn the
+  // headers, maps or payment page dark (app.config userInterfaceStyle).
+  const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, primary: accent } };
 
   return (
     <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={theme}>
         <SessionProvider>
-          <StatusBar style="auto" />
+          <StatusBarStyle />
           <DismissKeyboard style={{ flex: 1 }}>
             {/* Any touch while Team arrived rings stops it (lib/push). */}
             <View style={{ flex: 1 }} onTouchStart={stopRingingOnTouch}>
