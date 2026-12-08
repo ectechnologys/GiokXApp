@@ -2,7 +2,7 @@
 // .cw-bubble): white for the team, the tenant accent for the customer, a tail
 // on the first bubble of a run, time + ticks at the bottom right.
 import { Image } from 'expo-image';
-import { Check, CheckCheck, CircleAlert, Clock, ExternalLink, FileText, Mic, Paperclip, Play } from 'lucide-react-native';
+import { Check, CheckCheck, CircleAlert, Clock, ExternalLink, FileText, Paperclip, Play } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -10,6 +10,7 @@ import { cw } from '@/components/chatUi';
 import { LinkText } from '@/components/chat/LinkText';
 import { isAudio, isAudioLabel, isImageName, isPdf, isVideo, nameColour, quoteSnippet, roleLabel, senderName, type Msg } from '@/components/chat/format';
 import { shownPhoto } from '@/components/chat/preview';
+import { VoicePlayer } from '@/components/chat/Voice';
 import { useT } from '@/lib/i18n';
 import { accent } from '@/lib/theme';
 import { openLight } from '@/lib/payReturn';
@@ -133,20 +134,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
             <ChatImage src={m.image_url!} width={240} height={240} />
           </Pressable>
         ) : null}
-        {audio ? (
-          <Pressable onPress={() => openUrl(m.file_url!)} style={styles.voice} accessibilityLabel={t('Play voice message')}>
-            <View style={[styles.voiceBtn, { backgroundColor: mine ? 'rgba(245,242,234,0.16)' : accent }]}>
-              <Play size={16} color="#fff" fill="#fff" strokeWidth={0} style={{ marginLeft: 2 }} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={[styles.voiceBar, { backgroundColor: mine ? 'rgba(255,255,255,0.35)' : cw.line }]}>
-                <View style={[styles.voiceKnob, { backgroundColor: mine ? '#fff' : accent }]} />
-              </View>
-              <Text style={[styles.voiceLabel, { color: mine ? MINE_META : cw.muted }]}>{t('Voice message')}</Text>
-            </View>
-            <Mic size={16} color={mine ? MINE_META : accent} strokeWidth={2.2} />
-          </Pressable>
-        ) : null}
+        {audio ? <VoicePlayer src={m.file_url!} mine={mine} meta={mine ? MINE_META : cw.muted} /> : null}
         {hasFile && !audio ? (
           <Pressable onPress={() => openUrl(m.file_url!)} style={[styles.file, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field }]}>
             {video ? <Play size={16} color={fg} strokeWidth={2.2} /> : isPdf(m) ? <FileText size={16} color={fg} strokeWidth={2.2} /> : <Paperclip size={16} color={fg} strokeWidth={2.2} />}
@@ -251,11 +239,6 @@ const styles = StyleSheet.create({
   quote: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 4, borderLeftWidth: 3 },
   quoteName: { fontSize: 14, fontWeight: '600' },
   quoteText: { fontSize: 14, opacity: 0.85 },
-  voice: { flexDirection: 'row', alignItems: 'center', gap: 10, width: 240, maxWidth: '100%', paddingTop: 4, paddingBottom: 2 },
-  voiceBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  voiceBar: { height: 3, borderRadius: 2, marginVertical: 8.5, justifyContent: 'center' },
-  voiceKnob: { position: 'absolute', left: -6, width: 12, height: 12, borderRadius: 6 },
-  voiceLabel: { fontSize: 12.5, lineHeight: 14, marginTop: 2 },
   file: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4, paddingLeft: 10, paddingRight: 6, paddingVertical: 6, borderRadius: 8 },
   fileName: { fontSize: 14.5, fontWeight: '600', maxWidth: 180, flexShrink: 1 },
   fileOpen: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.05)', alignItems: 'center', justifyContent: 'center' },

@@ -187,10 +187,13 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<{ uri: st
   return { uri: img.uri, name: `photo-${Date.now()}.jpg` };
 }
 
-// Expo's fetch (SDK 52+) rejects React Native's `{ uri }` parts ("Unsupported
-// FormDataPart implementation"); it takes any part with name/type and bytes().
+// Expo's fetch (SDK 52+) rejects React Native's `{ uri }`-only parts
+// ("Unsupported FormDataPart implementation"); it reads bytes(). The chat
+// sends go through XMLHttpRequest (postEarly), whose native side reads only
+// `uri` ("Unrecognized FormData part" otherwise, seen as no connection, so the
+// message waited for ever). Each part carries both.
 const filePart = (f: { uri: string; name: string }) =>
-  ({ name: f.name, type: 'image/jpeg', bytes: () => new File(f.uri).bytes() }) as unknown as Blob;
+  ({ uri: f.uri, name: f.name, type: /\.m4a$/i.test(f.name) ? 'audio/mp4' : 'image/jpeg', bytes: () => new File(f.uri).bytes() }) as unknown as Blob;
 
 export function uploadBookingPhoto(token: string, bookingId: string, f: { uri: string; name: string }) {
   const form = new FormData();
@@ -261,6 +264,7 @@ export interface ChatMessage {
   image_url?: string | null;
   file_url?: string | null;
   file_name?: string | null;
+  file_mime?: string | null;
   created_at: string;
   reply_to_id?: string | null;
   /** This phone only: still sending / failed. */

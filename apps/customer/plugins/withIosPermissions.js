@@ -2,12 +2,12 @@
 // texts and asks about any permission the app doesn't use. Libraries add
 // their defaults (and a reused ios folder keeps old ones), so this sets the
 // texts the app needs and removes the rest.
-//   Kept: camera, photos, location while using (set by their plugins), and
-//   calendars (Add to calendar opens the system's event sheet).
+//   Kept: camera, photos, location while using, microphone (voice messages in
+//   chats) (set by their plugins), and calendars (Add to calendar opens the
+//   system's event sheet).
 const { withInfoPlist } = require('expo/config-plugins');
 
 const UNUSED = [
-  'NSMicrophoneUsageDescription',
   'NSFaceIDUsageDescription',
   'NSMotionUsageDescription',
   'NSLocationAlwaysUsageDescription',

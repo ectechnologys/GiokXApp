@@ -61,7 +61,7 @@ export default function Support() {
 
   // Through the app-wide outbox (lib/chatOutbox): it keeps going after this
   // screen closes, and waits for the connection when there is none.
-  const queue = (m: ChatMessage, photo?: PickedPhoto) => {
+  const queue = (m: ChatMessage, photo?: { uri: string; name: string }) => {
     setErr(null);
     queueMessage({ id: m.id, key: 's:support', who: session!.customer.id, threadId: thread?.id ?? null, body: m.body, photo, msg: m });
   };
@@ -97,7 +97,8 @@ export default function Support() {
         const now = Date.now();
         files.forEach((f, i) => sendPhoto({ ...base(new Date(now + i)), image_url: f.uri }, f));
       } : undefined}
-      onRetry={m => { setErr(null); if (m.image_url || m.body) retryMessage(m.id); else dropMessage(m.id); }}
+      onSendVoice={thread ? r => queue({ ...base(), file_url: r.uri, file_name: r.name, file_mime: 'audio/mp4' }, r) : undefined}
+      onRetry={m => { setErr(null); if (m.image_url || m.file_url || m.body) retryMessage(m.id); else dropMessage(m.id); }}
       onError={setErr}
     />
   );

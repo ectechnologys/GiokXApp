@@ -1,20 +1,26 @@
 // The web workspace composer: "+" (attach), emoji, a rounded "Type a message"
-// field and a round accent send button. Voice notes need an audio package the
-// app doesn't ship, so the right button stays a (disabled) send arrow.
-import { Camera, Image as ImageIcon, Plus, Send, Smile } from 'lucide-react-native';
-import { useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+// field and a round accent send button. While the field is empty that button
+// is a mic (WhatsApp, web 2026-12-08): tap to record, then the bar's bin
+// throws the recording away and its arrow sends it.
+import { Camera, Image as ImageIcon, Loader2, Mic, Plus, Send, Smile, Trash2 } from 'lucide-react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Animated, Keyboard, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cw } from '@/components/chatUi';
+import { KeepKeyboard } from '@/components/DismissKeyboard';
 import { EmojiPanel } from '@/components/chat/EmojiPanel';
+import { fmtDur, useVoiceRecorder, type Recording } from '@/components/chat/Voice';
 import { useT } from '@/lib/i18n';
 import { accent } from '@/lib/theme';
 
-export function Composer({ placeholder, onSendText, onAttach, onFocus }: {
+export function Composer({ placeholder, onSendText, onSendVoice, onError, onAttach, onFocus }: {
   placeholder?: string;
   onSendText: (body: string) => void;
+  /** Omit to hide the mic. */
+  onSendVoice?: (rec: Recording) => void;
+  onError?: (message: string) => void;
   /** Omit to hide the "+" button. */
   onAttach?: (source: 'library' | 'camera') => void;
   onFocus?: () => void;
@@ -45,6 +51,25 @@ export function Composer({ placeholder, onSendText, onAttach, onFocus }: {
     sel.current = { start: a + e.length, end: a + e.length };
   };
 
+  const finishVoice = async () => {
+    const r = await voice.finish();
+    if (!r) return;
+    if (r.seconds < 0.8) { onError?.(t('Too short — tap the mic and talk, then tap send.')); return; }
+    onSendVoice?.(r);
+  };
+  const finishRef = useRef(finishVoice);
+  finishRef.current = finishVoice;
+  const voice = useVoiceRecorder(() => { void finishRef.current(); });
+  const startVoice = async () => {
+    Keyboard.dismiss();
+    setEmoji(false);
+    try { await voice.start(); } catch (e) {
+      onError?.((e as Error).message === 'mic'
+        ? t('Microphone not allowed — turn it on for this app in the phone’s Settings, then try again.')
+        : t('Couldn’t start recording. Please try again.'));
+    }
+  };
+
   const toggleEmoji = () => {
     if (emoji) { setEmoji(false); input.current?.focus(); return; }
     Keyboard.dismiss();
@@ -52,9 +77,34 @@ export function Composer({ placeholder, onSendText, onAttach, onFocus }: {
   };
 
   const has = !!text.trim();
+  const mic = !has && !!onSendVoice;
+  const recording = voice.phase !== 'off';
   return (
     <View style={styles.wrap}>
       <View style={[styles.bar, { paddingBottom: emoji || kbOpen ? 8 : Math.max(insets.bottom, 8) }]} onLayout={e => setBarH(e.nativeEvent.layout.height)}>
+        {recording ? (
+          <View style={styles.rec}>
+            <Pressable onPress={voice.cancel} style={styles.icon} accessibilityLabel={t('Delete recording')}>
+              <Trash2 size={21} color={cw.danger} strokeWidth={2} />
+            </Pressable>
+            <View style={styles.timer}>
+              <RecDot />
+              <Text style={styles.timerText}>{fmtDur(voice.seconds)}</Text>
+            </View>
+            <View style={styles.levels}>
+              {voice.phase === 'starting'
+                ? <Text style={styles.starting}>{t('Starting microphone…')}</Text>
+                : voice.levels.map((l, i) => <View key={i} style={[styles.lv, { height: Math.max(3, Math.round(l * 24)) }]} />)}
+            </View>
+            <KeepKeyboard>
+              <Pressable onPress={() => { void finishVoice(); }} disabled={voice.phase !== 'on'} style={[styles.send, { opacity: voice.phase === 'on' ? 1 : 0.4 }]} accessibilityLabel={t('Send voice message')}>
+                {voice.phase === 'starting'
+                  ? <Loader2 size={18} color={cw.gold} strokeWidth={2.4} />
+                  : <Send size={18} color={cw.gold} strokeWidth={2.2} style={{ marginLeft: -2 }} />}
+              </Pressable>
+            </KeepKeyboard>
+          </View>
+        ) : (<>
         {onAttach ? (
           <Pressable onPress={() => { Keyboard.dismiss(); setMenu(true); }} style={styles.icon} accessibilityLabel={t('Attach a photo or file')}>
             <Plus size={22} color={cw.sub} strokeWidth={2} />
@@ -74,9 +124,15 @@ export function Composer({ placeholder, onSendText, onAttach, onFocus }: {
           multiline
           style={styles.input}
         />
-        <Pressable onPress={send} disabled={!has} style={[styles.send, { opacity: has ? 1 : 0.4 }]} accessibilityLabel={t('Send')}>
-          <Send size={18} color={cw.gold} strokeWidth={2.2} style={{ marginLeft: -2 }} />
-        </Pressable>
+        <KeepKeyboard>
+          <Pressable onPress={mic ? () => { void startVoice(); } : send} disabled={!has && !mic}
+            style={[styles.send, { opacity: has || mic ? 1 : 0.4 }]} accessibilityLabel={mic ? t('Record voice message') : t('Send')}>
+            {mic
+              ? <Mic size={19} color={cw.gold} strokeWidth={2.2} />
+              : <Send size={18} color={cw.gold} strokeWidth={2.2} style={{ marginLeft: -2 }} />}
+          </Pressable>
+        </KeepKeyboard>
+        </>)}
       </View>
       {emoji ? <View style={{ paddingBottom: insets.bottom, backgroundColor: '#fff' }}><EmojiPanel onPick={insertEmoji} /></View> : null}
       <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
@@ -95,6 +151,20 @@ export function Composer({ placeholder, onSendText, onAttach, onFocus }: {
   );
 }
 
+/** The pulsing red dot beside the recording time. */
+function RecDot() {
+  const o = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const a = Animated.loop(Animated.sequence([
+      Animated.timing(o, { toValue: 0.25, duration: 500, useNativeDriver: true }),
+      Animated.timing(o, { toValue: 1, duration: 500, useNativeDriver: true }),
+    ]));
+    a.start();
+    return () => a.stop();
+  }, [o]);
+  return <Animated.View style={[styles.dot, { opacity: o }]} />;
+}
+
 const styles = StyleSheet.create({
   wrap: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: cw.line },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 8, paddingTop: 8 },
@@ -104,6 +174,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, fontSize: 16, lineHeight: 21.6, minHeight: 40, maxHeight: 96,
   },
   send: { width: 40, height: 40, borderRadius: 20, marginLeft: 4, marginBottom: 1, backgroundColor: cw.mine, alignItems: 'center', justifyContent: 'center' },
+  rec: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, height: 42 },
+  timer: { width: 62, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  timerText: { fontSize: 15, color: cw.text, fontVariant: ['tabular-nums'] },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: cw.danger },
+  levels: {
+    flex: 1, minWidth: 0, height: 34, borderRadius: 17, backgroundColor: cw.field, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'flex-end', gap: 2, paddingHorizontal: 12, overflow: 'hidden',
+  },
+  lv: { width: 3, borderRadius: 2, backgroundColor: cw.sub },
+  starting: { fontSize: 13, color: cw.sub, marginRight: 'auto' },
   pop: {
     position: 'absolute', left: 8, minWidth: 200, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: cw.line,
     paddingVertical: 4, boxShadow: '0 8px 28px rgba(15,23,42,0.14)',

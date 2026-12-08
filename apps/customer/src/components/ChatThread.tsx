@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlbumBubble, DayPill, MessageBubble } from '@/components/chat/Bubble';
 import { Composer } from '@/components/chat/Composer';
+import type { Recording } from '@/components/chat/Voice';
 import { buildRows, fmtMsgTime, nameSlots, type Msg, type Row } from '@/components/chat/format';
 import { Lightbox } from '@/components/chat/Lightbox';
 import { pickPhotos, type PickedPhoto } from '@/components/chat/pickPhotos';
@@ -21,7 +22,7 @@ import { useOtherUnread } from '@/lib/chatConvs';
 import { useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
-export function ChatThread({ id, name, subtitle, channel, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onRetry, onError, timeFormat }: {
+export function ChatThread({ id, name, subtitle, channel, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat }: {
   id: string;
   name: string;
   subtitle?: string;
@@ -40,6 +41,8 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
   onSendText: (body: string) => void;
   /** Photos picked with "+", in order. Omit to hide "+". */
   onSendPhotos?: (files: PickedPhoto[]) => void;
+  /** A finished voice recording. Omit to hide the mic. */
+  onSendVoice?: (rec: Recording) => void;
   /** "Tap to retry" on a message that did not get through. */
   onRetry?: (m: ChatMessage) => void;
   /** A picker problem (no permission). */
@@ -140,6 +143,8 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
             onFocus={() => { setTimeout(() => toEnd(true), 300); }}
             onSendText={body => { onSendText(body); setTimeout(() => toEnd(true), 50); }}
             onAttach={onSendPhotos ? src => { void handleAttach(src); } : undefined}
+            onSendVoice={onSendVoice ? r => { onSendVoice(r); setTimeout(() => toEnd(true), 50); } : undefined}
+            onError={onError}
           />
         ) : closedNote ? (
           <Text style={[styles.closed, { paddingBottom: 12 + insets.bottom }]}>{closedNote}</Text>

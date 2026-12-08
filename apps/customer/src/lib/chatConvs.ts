@@ -6,6 +6,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { isAudio } from '@/components/chat/format';
 import { tenant } from '@/config/tenant';
 import { inOutbox, useOutboxEntries } from '@/lib/chatOutbox';
 import { useChatReads } from '@/lib/chatReads';
@@ -65,7 +66,7 @@ export function useChatConvs(token: string, timeFormat: '12h' | '24h', every = {
   );
   const heldAll = useHeldAll();
 
-  const msgText = (m: ChatMessage) => (m.image_url ? `📷 ${t('Photo')}` : String(m.body ?? ''));
+  const msgText = (m: ChatMessage) => (m.image_url ? `📷 ${t('Photo')}` : isAudio(m) ? `🎤 ${t('Voice message')}` : String(m.body ?? ''));
   const unreadSince = (id: string, at: string) => !reads[id] || reads[id] < at;
 
   const thread = support.data?.thread ?? null;

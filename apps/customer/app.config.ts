@@ -135,14 +135,16 @@ const config: ExpoConfig = {
         ],
       },
     ],
-    // Only short sounds while the app is open: no microphone, no background audio.
-    ['expo-audio', { microphonePermission: false, enableBackgroundPlayback: false }],
+    // Short sounds while the app is open, and voice messages in chats: the
+    // microphone only while recording one, no background audio.
+    ['expo-audio', { microphonePermission: `${tenant.name} uses the microphone so you can send voice messages in chats.`, enableBackgroundPlayback: false }],
     [
       'expo-image-picker',
       {
         photosPermission: `${tenant.name} uses your photos so you can share pictures of the areas to clean.`,
         cameraPermission: `${tenant.name} uses the camera so you can share pictures of the areas to clean.`,
-        microphonePermission: false,
+        // Not false: that would block RECORD_AUDIO, which voice messages need.
+        microphonePermission: `${tenant.name} uses the microphone so you can send voice messages in chats.`,
       },
     ],
     [

@@ -270,4 +270,14 @@ export const ZH_APP: Record<string, string> = {
   "{n}m ago": "{n} 分钟前",
   "{n}s ago": "{n} 秒前",
   "{plate} on the way": "{plate} 正在路上",
+  // Voice messages (phone app, 2026-12-08)
+  "Pause": "暂停",
+  "Playback position": "播放进度",
+  "Record voice message": "录制语音消息",
+  "Send voice message": "发送语音消息",
+  "Delete recording": "删除录音",
+  "Starting microphone…": "正在启动麦克风…",
+  "Too short — tap the mic and talk, then tap send.": "太短了——点麦克风说话，然后点发送。",
+  "Microphone not allowed — turn it on for this app in the phone’s Settings, then try again.": "未允许使用麦克风——请在手机设置中为此应用开启，然后再试。",
+  "Couldn’t start recording. Please try again.": "无法开始录音，请重试。",
 };

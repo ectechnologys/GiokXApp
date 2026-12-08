@@ -128,7 +128,7 @@ export function queueMessage(e: Omit<OutboxEntry, 'at' | 'state' | 'photo'> & { 
     // The picked photo sits in the cache, which the phone may clear: keep a copy.
     try {
       if (!dir.exists) dir.create({ idempotent: true, intermediates: true });
-      const copy = new File(dir, `${e.id}.jpg`);
+      const copy = new File(dir, `${e.id}${/\.m4a$/i.test(photo.name) ? '.m4a' : '.jpg'}`);
       if (copy.exists) copy.delete();
       new File(photo.uri).copy(copy);
       photo = { uri: copy.uri, name: photo.name };
@@ -229,11 +229,22 @@ function kick() {
   }
 }
 
+/** The kept copy of a photo or voice message (queueMessage) is still being
+ *  written for a moment after the copy call returns: sent then, it goes as 0
+ *  bytes, fails, and waits the 5 s retry. Wait (at most 2 s) for its size. */
+async function written(uri: string) {
+  for (let i = 0; i < 40; i++) {
+    try { if (new File(uri).size > 0) return; } catch { /* not there yet */ }
+    await new Promise(r => setTimeout(r, 50));
+  }
+}
+
 async function attempt(t: string, e: OutboxEntry) {
   inflight.add(e.id);
   try {
+    if (e.photo) await written(e.photo.uri);
     const r = await withTimeout(go(t, e));
-    if (e.photo) rememberPreview((r as { message?: ChatMessage } | undefined)?.message?.image_url, e.photo.uri);
+    if (e.photo && e.msg.image_url) rememberPreview((r as { message?: ChatMessage } | undefined)?.message?.image_url, e.photo.uri);
     const stored = (r as { message?: ChatMessage } | undefined)?.message;
     // Sent: the tick shows now (as the web), not after a second round trip.
     // The stored copy goes straight into the chat before the waiting bubble
