@@ -28,11 +28,14 @@ export const queryClient = new QueryClient({
 // Each launch used to start empty and wait ~1 s per server call before any
 // screen had something to show. The last answers are saved to the app's own
 // storage and loaded back before the first screen draws; they show straight
-// away and refresh in the background (they load as stale). Live-moving data
-// (slots, chat, van ETA) and anything keyed by the sign-in token are left out.
+// away and refresh in the background (they load as stale). Booking chats and
+// Customer Service are kept too, so a chat opens with its messages already
+// there (2026-12-09). Live-moving data (slots, van ETA) and anything keyed by
+// the sign-in token are left out.
 const KEEP = new Set([
   'bookings', 'profile', 'coins', 'services', 'booking-config', 'peak-rules', 'addons', 'price-addons',
   'holidays', 'addon-options', 'app-ads', 'display-settings', 'site-sections', 'public-reviews', 'my-reviews', 'support',
+  'chat', 'avatar',
 ]);
 const CACHE_VERSION = 1;
 const MAX_AGE = 7 * DAY;
@@ -59,8 +62,16 @@ function saveSoon() {
     } catch { /* next change tries again */ }
   }, 2000);
 }
+// The chats check every few seconds; an answer that changed nothing keeps the
+// same data object (React Query's structural sharing), so it isn't saved again.
+const savedData = new WeakMap<object, unknown>();
 queryClient.getQueryCache().subscribe(e => {
-  if (e.type === 'added' || e.type === 'removed' || (e.type === 'updated' && e.action.type === 'success')) saveSoon();
+  if (e.type === 'added' || e.type === 'removed') { saveSoon(); return; }
+  if (e.type !== 'updated' || e.action.type !== 'success' || !KEEP.has(String(e.query.queryKey[0]))) return;
+  const data = e.query.state.data;
+  if (savedData.has(e.query) && savedData.get(e.query) === data) return;
+  savedData.set(e.query, data);
+  saveSoon();
 });
 
 // ── Warm-up ──────────────────────────────────────────────────────────────────
