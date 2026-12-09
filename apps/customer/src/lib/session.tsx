@@ -22,6 +22,14 @@ interface SessionState {
   signOut: () => Promise<void>;
 }
 
+/** The saved sign-in, read outside the app's screens (lib/backgroundSync). */
+export async function readSavedSession(): Promise<Session | null> {
+  try {
+    const raw = await SecureStore.getItemAsync(KEY);
+    return raw ? (JSON.parse(raw) as Session) : null;
+  } catch { return null; }
+}
+
 const Ctx = createContext<SessionState | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {

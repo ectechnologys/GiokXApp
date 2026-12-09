@@ -49,18 +49,20 @@ try {
 } catch { /* a bad copy just means a cold start */ }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** Writes the copy now (a background update may be stopped any moment). */
+export function saveNow() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  try {
+    const state = dehydrate(queryClient, {
+      shouldDehydrateQuery: q => q.state.status === 'success' && KEEP.has(String(q.queryKey[0])),
+    });
+    if (!state.queries.length) { if (disk.exists) disk.delete(); return; }
+    disk.write(JSON.stringify({ v: CACHE_VERSION, at: Date.now(), state }));
+  } catch { /* next change tries again */ }
+}
 function saveSoon() {
   if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    try {
-      const state = dehydrate(queryClient, {
-        shouldDehydrateQuery: q => q.state.status === 'success' && KEEP.has(String(q.queryKey[0])),
-      });
-      if (!state.queries.length) { if (disk.exists) disk.delete(); return; }
-      disk.write(JSON.stringify({ v: CACHE_VERSION, at: Date.now(), state }));
-    } catch { /* next change tries again */ }
-  }, 2000);
+  saveTimer = setTimeout(saveNow, 2000);
 }
 // The chats check every few seconds; an answer that changed nothing keeps the
 // same data object (React Query's structural sharing), so it isn't saved again.

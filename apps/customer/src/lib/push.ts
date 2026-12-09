@@ -85,6 +85,9 @@ Notifications.setNotificationHandler({
     const channel = String(data.channel ?? '');
     const url = typeof data.url === 'string' ? data.url : '';
     const quietly = { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+    // The hidden update sent with each notification (lib/backgroundSync):
+    // nothing to show.
+    if (data.sync === '1') return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
     if (channel === 'arrived_ring_v2') {
       mayRing = true;
       return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
@@ -171,10 +174,13 @@ async function makeChannels() {
 let lastToken: string | null = null;
 
 /** What the server needs to reach this phone. iPhone: Apple addresses the
- *  app by its bundle id, and each tenant's app has its own. */
+ *  app by its bundle id, and each tenant's app has its own. Android sends its
+ *  package name: from this version on it takes the hidden update sent with
+ *  each notification (lib/backgroundSync), and the server sends that only to
+ *  phones that sent one. */
 const device = (t: string) => ({
   action: 'register', token: t, platform: Platform.OS,
-  ...(Platform.OS === 'ios' ? { app_id: Constants.expoConfig?.ios?.bundleIdentifier } : {}),
+  app_id: Platform.OS === 'ios' ? Constants.expoConfig?.ios?.bundleIdentifier : Constants.expoConfig?.android?.package,
 });
 
 async function register(token: string) {
