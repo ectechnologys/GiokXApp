@@ -46,7 +46,6 @@ export function CountryPicker({ open, value, onPick, onClose }: {
   return (
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={close}>
       <DismissKeyboard style={styles.backdrop}>
-      <KeyboardBacking color={bf.ground} />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('Close')} />
         <View style={[styles.sheet, { marginTop: insets.top + 60, paddingBottom: insets.bottom }]}>
@@ -79,6 +78,7 @@ export function CountryPicker({ open, value, onPick, onClose }: {
           />
         </View>
       </KeyboardAvoidingView>
+      <KeyboardBacking color={bf.ground} />
       </DismissKeyboard>
     </Modal>
   );

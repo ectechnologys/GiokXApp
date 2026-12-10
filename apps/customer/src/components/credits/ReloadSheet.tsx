@@ -5,6 +5,7 @@ import { Check, X, Zap } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { DismissKeyboard } from '@/components/DismissKeyboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -183,6 +184,7 @@ export function ReloadSheet({ cfg, pointsName, balance, onClose, onResult }: {
           </View>
         )}
       </DismissKeyboard>
+      <KeyboardBacking color={bf.ground} />
     </Modal>
   );
 }

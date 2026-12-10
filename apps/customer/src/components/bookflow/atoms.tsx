@@ -163,7 +163,6 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <DismissKeyboard style={{ flex: 1 }}>
-        <KeyboardBacking color={s.sheet.backgroundColor as string} />
         <KeyboardAvoidingView behavior="padding" style={s.scrim}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
           <View style={s.sheet}>
@@ -171,6 +170,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             {children}
           </View>
         </KeyboardAvoidingView>
+        <KeyboardBacking color={s.sheet.backgroundColor as string} />
       </DismissKeyboard>
     </Modal>
   );

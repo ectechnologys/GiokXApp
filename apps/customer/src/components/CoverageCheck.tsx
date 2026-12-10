@@ -229,7 +229,6 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
   return (
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <DismissKeyboard style={styles.backdrop}>
-      <KeyboardBacking color={bf.ground} />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Close')} />
         <View style={[styles.sheet, { marginTop: insets.top + 6 }]}>
@@ -250,6 +249,7 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
           </View>
         </View>
       </KeyboardAvoidingView>
+      <KeyboardBacking color={bf.ground} />
       </DismissKeyboard>
     </Modal>
   );

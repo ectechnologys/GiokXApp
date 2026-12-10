@@ -8,6 +8,7 @@ import { Animated, Keyboard, Modal, Pressable, StyleSheet, Text, TextInput, View
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useKeyboardBackingColor } from '@/components/KeyboardBacking';
 import { cw } from '@/components/chatUi';
 import { KeepKeyboard } from '@/components/DismissKeyboard';
 import { EmojiPanel } from '@/components/chat/EmojiPanel';
@@ -29,6 +30,8 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   const insets = useSafeAreaInsets();
   // The keyboard covers the phone's nav bar, so no gap is kept for it then.
   const kbOpen = useKeyboardState(st => st.isVisible);
+  // The keyboard's rounded corners show this white bar, not the chat behind.
+  useKeyboardBackingColor(styles.wrap.backgroundColor as string);
   const [text, setText] = useState('');
   const [emoji, setEmoji] = useState(false);
   const [menu, setMenu] = useState(false);

@@ -9,6 +9,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
 import { InAppBanner } from '@/components/InAppBanner';
+import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { LaunchLogo } from '@/components/LaunchLogo';
 import { queryClient, usePrefetch } from '@/lib/queries';
 import { accent } from '@/lib/theme';
@@ -111,6 +112,7 @@ export default function RootLayout() {
               <Routes />
             </View>
           </DismissKeyboard>
+          <KeyboardBacking />
         </SessionProvider>
       </ThemeProvider>
     </QueryClientProvider>

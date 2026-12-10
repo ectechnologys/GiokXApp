@@ -19,7 +19,6 @@ import { LangSwitch } from '@/components/AppHeader';
 import { CountryPicker, countryName } from '@/components/CountryPicker';
 import { CoverageButton } from '@/components/CoverageButton';
 import { CoverageCheck } from '@/components/CoverageCheck';
-import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { ProfileForm } from '@/components/ProfileForm';
 import { tenant } from '@/config/tenant';
 import { requestOtp, verifyOtp } from '@/lib/api';
@@ -217,7 +216,6 @@ export default function SignIn() {
   return (
     <View style={{ flex: 1, backgroundColor: night }}>
       <Glow />
-      <KeyboardBacking color={bf.ground} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={step !== 'phone'}>
         <ScrollView ref={scroller} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
 
@@ -270,7 +268,9 @@ export default function SignIn() {
                     keyboardType="phone-pad"
                     autoComplete="tel"
                     textContentType="telephoneNumber"
-                    returnKeyType="send"
+                    // iPhone: a number pad has no Send key, so iOS floats one above
+                    // it, doubling the "Get my code" button. Android keeps its key.
+                    returnKeyType={Platform.OS === 'ios' ? undefined : 'send'}
                     onSubmitEditing={() => sendCode()}
                     editable={!busy}
                     style={styles.phoneInput}
