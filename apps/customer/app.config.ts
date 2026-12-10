@@ -99,6 +99,9 @@ const config: ExpoConfig = {
     package: tenant.androidPackage,
     adaptiveIcon: {
       backgroundColor: tenant.iconBackground ?? tenant.primaryColor,
+      // A tenant's own background layer (e.g. a soft glow), drawn over the colour.
+      ...(fs.existsSync(path.join(dir, 'adaptive-icon-background.png'))
+        ? { backgroundImage: `./tenants/${slug}/adaptive-icon-background.png` } : {}),
       foregroundImage: asset('adaptive-icon.png', 'android-icon-foreground.png'),
       monochromeImage: asset('adaptive-icon-monochrome.png', 'android-icon-monochrome.png'),
     },
