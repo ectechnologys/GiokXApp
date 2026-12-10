@@ -12,6 +12,7 @@ import { DismissKeyboard } from '@/components/DismissKeyboard';
 import { COUNTRY_NAMES } from '@/lib/countryNames';
 import { useT } from '@/lib/i18n';
 import { flagOf } from '@/lib/phone';
+import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { accentDeep, bf } from '@/lib/theme';
 
 const nameEn = (cc: CountryCode) => COUNTRY_NAMES[cc]?.[0] ?? cc;
@@ -45,6 +46,7 @@ export function CountryPicker({ open, value, onPick, onClose }: {
   return (
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={close}>
       <DismissKeyboard style={styles.backdrop}>
+      <KeyboardBacking color={bf.ground} />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('Close')} />
         <View style={[styles.sheet, { marginTop: insets.top + 60, paddingBottom: insets.bottom }]}>

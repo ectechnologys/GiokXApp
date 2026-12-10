@@ -16,6 +16,7 @@ import { currentAddress } from '@/lib/location';
 import { autocomplete, newSessionToken, placeDetails, type PlaceSuggestion } from '@/lib/places';
 import { getServices } from '@/lib/booking';
 import { judgeCoverage, useDisplaySettings, zoneColor, type CoverageVerdict, type LatLng } from '@/lib/settings';
+import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { accent, accentDeep, bf } from '@/lib/theme';
 
 const ink = '#29292f';
@@ -228,6 +229,7 @@ export function CoverageCheck({ open, onClose, onSignIn }: { open: boolean; onCl
   return (
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <DismissKeyboard style={styles.backdrop}>
+      <KeyboardBacking color={bf.ground} />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Close')} />
         <View style={[styles.sheet, { marginTop: insets.top + 6 }]}>

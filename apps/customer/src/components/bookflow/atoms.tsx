@@ -11,6 +11,7 @@ import { DismissKeyboard } from '@/components/DismissKeyboard';
 import { GOLD_TEXT, GOLD_TEXT_LIGHT, goldGlass, goldGlassLight } from '@/components/GoldFill';
 
 import { getLang, useT } from '@/lib/i18n';
+import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { accent, bf } from '@/lib/theme';
 
 export const mono = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -162,6 +163,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <DismissKeyboard style={{ flex: 1 }}>
+        <KeyboardBacking color={s.sheet.backgroundColor as string} />
         <KeyboardAvoidingView behavior="padding" style={s.scrim}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
           <View style={s.sheet}>
