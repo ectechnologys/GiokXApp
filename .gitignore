@@ -16,3 +16,4 @@ expo-env.d.ts
 apps/customer/assets/tenant/
 design/
 apps/customer/tenants/*/keys.json
+apps/customer/tenants/*/signing.json

@@ -88,6 +88,15 @@ Notifications.setNotificationHandler({
     // The hidden update sent with each notification (lib/backgroundSync):
     // nothing to show.
     if (data.sync === '1') return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+    // Not on screen (in the background, or woken by the hidden update after
+    // being closed): the app can't play its own sounds or show its banner,
+    // so let the phone show it like any notification, with the channel's
+    // sound. Without this, a closed app that had been woken once posted
+    // every later message silently.
+    if (AppState.currentState !== 'active') {
+      if (channel === 'arrived_ring_v2') mayRing = true;
+      return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
+    }
     if (channel === 'arrived_ring_v2') {
       mayRing = true;
       return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };

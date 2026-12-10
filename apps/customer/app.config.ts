@@ -38,6 +38,8 @@ export interface TenantConfig {
   version: string;
   /** iPhone build number: raise it for every App Store Connect upload of the same version. */
   iosBuildNumber?: number;
+  /** Android version code: raise it for every Play Store upload. */
+  androidVersionCode?: number;
 }
 
 // Default is the TEST company, so development never touches live customers.
@@ -97,6 +99,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: tenant.androidPackage,
+    versionCode: tenant.androidVersionCode ?? 1,
     adaptiveIcon: {
       backgroundColor: tenant.iconBackground ?? tenant.primaryColor,
       // A tenant's own background layer (e.g. a soft glow), drawn over the colour.
@@ -118,6 +121,8 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     './plugins/withHttpConcurrency',
+    // Upload key from tenants/<slug>/signing.json (git-ignored), if present.
+    ['./plugins/withReleaseSigning', { tenantDir: dir }],
     ['expo-secure-store', { faceIDPermission: false }],
     // The notification sounds (lib/push): each plays through its own Android
     // channel, so customers can mute or change one kind on its own.

@@ -8,6 +8,7 @@
   "scheme": "chiams",
   "primaryColor": "#1f80ff",
   "version": "1.0.0",
+  "androidVersionCode": 2,
   "iconBackground": "#f1e6d6",
   "accent": "#a98545"
 }
