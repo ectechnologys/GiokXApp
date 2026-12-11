@@ -9,7 +9,9 @@
     "customer": "npm --workspace @giokx/customer run start",
     "customer:android": "npm --workspace @giokx/customer run android",
     "typecheck": "npm --workspace @giokx/customer run typecheck",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "business": "npm --workspace @giokx/business run start",
+    "business:android": "npm --workspace @giokx/business run android"
   },
   "devDependencies": {
     "patch-package": "^8.0.1"

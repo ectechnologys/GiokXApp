@@ -1,0 +1,43 @@
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardBacking } from '@/components/KeyboardBacking';
+import { LangProvider } from '@/lib/i18n';
+import { usePush } from '@/lib/push';
+import { SessionProvider, useSession } from '@/lib/session';
+import { c } from '@/lib/theme';
+
+// The launch screen stays until we know who is signed in, so the app opens
+// straight onto the saved jobs instead of a blank page first.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+export default function RootLayout() {
+  return (
+    <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+    <SafeAreaProvider>
+      <LangProvider>
+      <SessionProvider>
+        <PushSetup />
+        <StatusBar style="dark" />
+        {/* A plain slide in from the right: Android's default opening drew a
+            grey band down the right edge of the chat as it came in. iPhone keeps its own. */}
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground }, ...(Platform.OS === 'android' ? { animation: 'slide_from_right' as const } : {}) }} />
+      </SessionProvider>
+      </LangProvider>
+      <KeyboardBacking />
+    </SafeAreaProvider>
+    </KeyboardProvider>
+  );
+}
+
+/** Message notifications for whoever is signed in (lib/push). */
+function PushSetup() {
+  const { session, ready } = useSession();
+  useEffect(() => { if (ready) requestAnimationFrame(() => { SplashScreen.hideAsync().catch(() => {}); }); }, [ready]);
+  usePush(session?.token);
+  return null;
+}

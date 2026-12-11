@@ -24,7 +24,8 @@ function remember(e: string) {
   return recentlyUsed;
 }
 
-export function EmojiPanel({ onPick }: { onPick: (e: string) => void }) {
+/** `height`: the panel matches the keyboard it takes the place of. */
+export function EmojiPanel({ onPick, height = 280 }: { onPick: (e: string) => void; height?: number }) {
   const [cat, setCat] = useState('recent');
   const [recent, setRecent] = useState(() => recentlyUsed);
   const list = useMemo(() => (cat === 'recent' ? recent : CATS.find(c => c.key === cat)?.list ?? []), [cat, recent]);
@@ -34,7 +35,7 @@ export function EmojiPanel({ onPick }: { onPick: (e: string) => void }) {
     onPick(e);
   };
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { height }]}>
       <View style={styles.tabs}>
         {CATS.map(c => (
           <Pressable key={c.key} onPress={() => setCat(c.key)} style={[styles.tab, cat === c.key && styles.tabOn]}>
@@ -60,7 +61,7 @@ export function EmojiPanel({ onPick }: { onPick: (e: string) => void }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { height: 280, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: cw.line },
+  wrap: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: cw.line },
   tabs: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 6, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: cw.line },
   tab: { width: 38, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: cw.chip },

@@ -10,7 +10,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlbumBubble, DayPill, MessageBubble } from '@/components/chat/Bubble';
-import { Composer } from '@/components/chat/Composer';
+import { chatNavGap, Composer } from '@/components/chat/Composer';
 import type { Recording } from '@/components/chat/Voice';
 import { buildRows, fmtMsgTime, nameSlots, type Msg, type Row } from '@/components/chat/format';
 import { Lightbox } from '@/components/chat/Lightbox';
@@ -93,7 +93,9 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
         </View>
       </View>
       {banner}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      {/* Lifts by the keyboard less the gap the bar keeps for the nav bar
+          (Composer chatNavGap): one smooth movement, nothing else animates. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={-chatNavGap(insets.bottom)}>
         <View style={{ flex: 1 }}>
           <Wallpaper />
           {loading ? (
@@ -107,6 +109,13 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
               data={shownRows}
               inverted
               keyExtractor={r => r.key}
+              // No scroll bar (WhatsApp has none): it flashed down the right edge.
+              showsVerticalScrollIndicator={false}
+              // About a screen and a half first, then a little more at a time
+              // (the default built many screens of bubbles as the chat opened).
+              initialNumToRender={14}
+              maxToRenderPerBatch={8}
+              windowSize={9}
               // Flipped: this top padding is the gap above the composer.
               contentContainerStyle={{ paddingTop: 12, flexGrow: 1 }}
               keyboardShouldPersistTaps="handled"

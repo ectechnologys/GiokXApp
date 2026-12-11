@@ -66,7 +66,9 @@ function Routes() {
 
   return (
     <>
-    <Stack screenOptions={{ headerShown: false, headerTintColor: accent, headerTitleStyle: { color: '#111827', fontWeight: '700' }, headerShadowVisible: false }}>
+    {/* Android: a plain slide in from the right (its default opening drew a
+        grey band down the right edge as a screen came in). iPhone keeps its own. */}
+    <Stack screenOptions={{ headerShown: false, headerTintColor: accent, headerTitleStyle: { color: '#111827', fontWeight: '700' }, headerShadowVisible: false, ...(Platform.OS === 'android' ? { animation: 'slide_from_right' as const } : {}) }}>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="book" />

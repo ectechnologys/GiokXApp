@@ -109,7 +109,19 @@ export function useVoiceRecorder(onFull: () => void) {
 /** WhatsApp-style voice bubble: play/pause, a bar you tap to jump, the time. */
 export function VoicePlayer({ src, mine, meta }: { src: string; mine: boolean; meta: string }) {
   const { t } = useT();
-  const player = useAudioPlayer(src, { updateInterval: 200 });
+  // The audio loads a moment after the bubble appears, not while a chat is
+  // sliding open (loading every voice message then dropped frames).
+  const [loadSrc, setLoadSrc] = useState<string | null>(null);
+  useEffect(() => { const id = setTimeout(() => setLoadSrc(src), 600); return () => clearTimeout(id); }, [src]);
+  const player = useAudioPlayer(loadSrc, { updateInterval: 200 });
+  // Play tapped before the audio was loaded: play once it is.
+  const playWhenLoaded = useRef(false);
+  useEffect(() => {
+    if (!loadSrc || !playWhenLoaded.current) return;
+    playWhenLoaded.current = false;
+    stopCurrent?.();
+    player.play();
+  }, [player, loadSrc]);
   const s = useAudioPlayerStatus(player);
   const [w, setW] = useState(0);
   const playing = s.playing;
@@ -128,6 +140,7 @@ export function VoicePlayer({ src, mine, meta }: { src: string; mine: boolean; m
 
   const toggle = () => {
     if (playing) { player.pause(); return; }
+    if (!loadSrc) { playWhenLoaded.current = true; setLoadSrc(src); return; }
     stopCurrent?.();
     if (s.duration && s.currentTime >= s.duration - 0.05) void player.seekTo(0);
     player.play();

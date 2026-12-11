@@ -1,0 +1,140 @@
+// Message notifications for staff (the customer app's lib/push.ts, messages
+// only): booking chats and team chats. The server (staff-push on the web
+// repo) sends to this phone's Firebase token through _shared/fcm.ts.
+//
+// Closed or in the background: Android shows the notification with the
+// message sound (msg_push.wav, channel messages_v1; on Android 8+ the sound
+// belongs to the channel). Open: the app plays the sound itself (lib/sounds)
+// — the short chime when it's for the chat on screen, which then shows no
+// notification at all. Tapping a notification opens that chat.
+import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
+import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notifications';
+import { router } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
+
+import { call } from '@/lib/api';
+import { isViewing, playIncoming } from '@/lib/sounds';
+
+/** Channel ids are permanent on a phone once made (sound included): a new
+ *  sound needs a new id. The server uses the same. */
+const CHANNEL = { id: 'messages_v1', name: 'Messages', sound: 'msg_push.wav', description: 'Chat messages from customers, the office and your team' };
+
+/** The home screen's Chats tab (set by (tabs)/index): a tapped
+ *  notification opens on top of the chat list, so Back goes there. */
+let showChats: (() => void) | null = null;
+/** Tapped before Home was up (opened from closed): switch when it is. */
+let chatsPending = false;
+export function onShowChats(f: (() => void) | null) {
+  showChats = f;
+  if (f && chatsPending) { chatsPending = false; f(); }
+}
+
+/** Open a tapped notification's chat from a clean start: whatever was open
+ *  (another chat included) is closed, Home switches to Chats, then the chat
+ *  opens on top — Back goes to the chat list, not to the previous chat. */
+function openFresh(go: () => void) {
+  if (router.canDismiss()) router.dismissAll();
+  if (showChats) showChats(); else chatsPending = true;
+  go();
+}
+
+/** A notification's url → its conversation key (lib/sounds) and route. */
+function target(url: string): { chat: string; open: () => void } | null {
+  const team = /^\/chat\/team\?key=(.+)$/.exec(url);
+  if (team) {
+    const key = decodeURIComponent(team[1]);
+    return { chat: `t:${key}`, open: () => openFresh(() => router.push({ pathname: '/chat/team', params: { key } })) };
+  }
+  const booking = /^\/chat\/([0-9a-f-]{36})$/i.exec(url);
+  if (booking) {
+    const id = booking[1];
+    return { chat: `b:${id}`, open: () => openFresh(() => router.push({ pathname: '/chat/[id]', params: { id } })) };
+  }
+  return null;
+}
+
+Notifications.setNotificationHandler({
+  handleNotification: async (n) => {
+    const data = n.request.content.data ?? {};
+    const url = typeof data.url === 'string' ? data.url : '';
+    // Not on screen: the phone shows it with the channel's sound.
+    if (AppState.currentState !== 'active') {
+      return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
+    }
+    const to = target(url);
+    // Open: the app plays the sound (once per message, with the live copy).
+    if (to) playIncoming(to.chat, `n:${n.request.identifier}`);
+    // Already reading that chat: the message is right there.
+    if (to && isViewing(to.chat)) {
+      return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+    }
+    return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+  },
+});
+
+async function makeChannel() {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(CHANNEL.id, {
+    name: CHANNEL.name,
+    description: CHANNEL.description,
+    importance: AndroidImportance.HIGH,
+    sound: CHANNEL.sound,
+    vibrationPattern: [0, 180, 120, 180],
+    lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
+  });
+}
+
+let lastToken: string | null = null;
+
+const device = (t: string) => ({
+  action: 'register', token: t, platform: Platform.OS,
+  app_id: Platform.OS === 'ios' ? Constants.expoConfig?.ios?.bundleIdentifier : Constants.expoConfig?.android?.package,
+});
+
+async function register(session: string) {
+  await makeChannel();
+  let { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
+  if (status !== 'granted') return;
+  const t = await Notifications.getDevicePushTokenAsync();
+  if (typeof t.data !== 'string' || !t.data) return;
+  lastToken = t.data;
+  await call('staff-push', device(t.data), session);
+}
+
+/** Logging out: this phone stops getting that person's messages. */
+export async function unregisterPush(session: string) {
+  if (!lastToken) return;
+  const t = lastToken;
+  lastToken = null;
+  await call('staff-push', { action: 'unregister', token: t }, session).catch(() => {});
+}
+
+/** While signed in: ask once, register this phone, keep the token current,
+ *  and open the chat a tapped notification is about. */
+export function usePush(session: string | undefined) {
+  useEffect(() => {
+    if (!session) return;
+    register(session).catch(() => { /* no Firebase, no permission, offline: next launch */ });
+    const sub = Notifications.addPushTokenListener((t) => {
+      if (typeof t.data !== 'string' || t.data === lastToken) return;
+      lastToken = t.data;
+      void call('staff-push', device(t.data), session).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [session]);
+
+  const response = Notifications.useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!session || !response) return;
+    const id = response.notification.request.identifier;
+    if (handled.current === id) return;
+    handled.current = id;
+    const url = response.notification.request.content.data?.url;
+    const to = typeof url === 'string' ? target(url) : null;
+    if (to) setTimeout(to.open, 0);
+  }, [response, session]);
+}

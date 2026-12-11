@@ -137,7 +137,7 @@ function AddressCard({ a, primary, verdict, onChange, onDelete }: {
 }
 
 export default function Account() {
-  const { t } = useT();
+  const { t, allowed: langOffered } = useT();
   const { session, signIn, signOut } = useSession();
   const insets = useSafeAreaInsets();
   const q = useProfile();
@@ -285,12 +285,16 @@ export default function Account() {
 
               {/* Settings: language and sign out (the top bar used to hold these) */}
               <View style={styles.settings}>
-                <View style={styles.setRow}>
-                  <View style={styles.setIcon}><Globe size={16} color={accentDeep} strokeWidth={2.3} /></View>
-                  <Text style={styles.setText}>{t('Language')}</Text>
-                  <LangSwitch />
-                </View>
-                <Pressable onPress={signOut} style={({ pressed }) => [styles.setRow, styles.setLine, pressed && { backgroundColor: bf.hover }]} accessibilityRole="button">
+                {/* Only when the company offers 中文 (Settings → General); otherwise
+                    the switch hides itself and the row would be a dead label. */}
+                {langOffered && (
+                  <View style={styles.setRow}>
+                    <View style={styles.setIcon}><Globe size={16} color={accentDeep} strokeWidth={2.3} /></View>
+                    <Text style={styles.setText}>{t('Language')}</Text>
+                    <LangSwitch />
+                  </View>
+                )}
+                <Pressable onPress={signOut} style={({ pressed }) => [styles.setRow, langOffered && styles.setLine, pressed && { backgroundColor: bf.hover }]} accessibilityRole="button">
                   <View style={[styles.setIcon, { backgroundColor: 'rgba(164,56,31,0.08)' }]}><LogOut size={16} color={bf.danger} strokeWidth={2.3} /></View>
                   <Text style={[styles.setText, { color: bf.danger }]}>{t('Sign out')}</Text>
                   <ChevronRight size={18} color={bf.muted2} strokeWidth={2.2} />

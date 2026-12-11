@@ -1,0 +1,88 @@
+// Who is signed in, to which company. Kept in the phone's secure storage.
+// The staff token lasts 12 hours, so the PIN is kept too (encrypted, this
+// phone only) and used to sign in again quietly when the token runs out.
+import { clearCache } from '@/lib/cache';
+import { unregisterPush } from '@/lib/push';
+import * as SecureStore from 'expo-secure-store';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ApiError, staffLogin, type StaffProfile } from './api';
+
+export interface Session {
+  host: string;
+  company: string;
+  logoUrl: string | null;
+  pin: string;
+  token: string;
+  staff: StaffProfile;
+}
+
+const KEY = 'giokx.business.session';
+
+interface Ctx {
+  session: Session | null;
+  ready: boolean;
+  signIn: (s: Omit<Session, 'token' | 'staff'>) => Promise<void>;
+  signOut: () => Promise<void>;
+  /** Run a call with the token; on an expired token, sign in again once and retry. */
+  authed: <T>(fn: (token: string) => Promise<T>) => Promise<T>;
+}
+
+const SessionContext = createContext<Ctx | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    SecureStore.getItemAsync(KEY)
+      .then((raw) => { if (raw) setSession(JSON.parse(raw)); })
+      .catch(() => {})
+      .finally(() => setReady(true));
+  }, []);
+
+  const save = useCallback(async (s: Session | null) => {
+    setSession(s);
+    if (s) await SecureStore.setItemAsync(KEY, JSON.stringify(s));
+    else { clearCache(); await SecureStore.deleteItemAsync(KEY); }
+  }, []);
+
+  const signIn = useCallback(async (s: Omit<Session, 'token' | 'staff'>) => {
+    const { token, staff } = await staffLogin(s.host, s.pin);
+    await save({ ...s, token, staff });
+  }, [save]);
+
+  // Logging out: this phone stops getting that person's message notifications.
+  const signOut = useCallback(async () => {
+    if (session) await unregisterPush(session.token);
+    await save(null);
+  }, [save, session]);
+
+  const authed = useCallback(async <T,>(fn: (token: string) => Promise<T>): Promise<T> => {
+    if (!session) throw new ApiError('Not signed in', 'signin_required', 401);
+    try {
+      return await fn(session.token);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 401) throw e;
+      // Token ran out: sign in again with the saved PIN. A changed or removed
+      // PIN fails here too, and then the staff member is signed out.
+      try {
+        const { token, staff } = await staffLogin(session.host, session.pin);
+        const next = { ...session, token, staff };
+        await save(next);
+        return await fn(token);
+      } catch (again) {
+        if (again instanceof ApiError && again.status === 401) await save(null);
+        throw again;
+      }
+    }
+  }, [session, save]);
+
+  const value = useMemo(() => ({ session, ready, signIn, signOut, authed }), [session, ready, signIn, signOut, authed]);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession() {
+  const c = useContext(SessionContext);
+  if (!c) throw new Error('useSession outside SessionProvider');
+  return c;
+}
