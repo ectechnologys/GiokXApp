@@ -11,7 +11,7 @@ import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import { isNoConnection } from '@/lib/api';
 import { dropMessage, inOutbox, queueMessage, retryMessage, useOutbox } from '@/lib/chatOutbox';
 import { markRead } from '@/lib/chatReads';
-import { chatList, uuid, type ChatMessage } from '@/lib/extras';
+import { chatList, changeChatMessage, uuid, type ChatMessage } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
 import { editHeld, editMessage, holdLive, useLive, useWithHeld } from '@/lib/live';
 import { useViewingChat } from '@/lib/push';
@@ -51,6 +51,13 @@ export default function BookingChat() {
     joined: () => { void qc.invalidateQueries({ queryKey: ['chat', id] }); },
   });
   const [err, setErr] = useState<string | null>(null);
+  // Edit / delete my own message, pin / unpin any: the changed row shows at
+  // once (everyone else gets it live from the server).
+  const change = async (action: 'edit' | 'delete' | 'pin' | 'unpin', mid: string, text?: string, days?: 1 | 7 | 30) => {
+    const msg = await changeChatMessage(token, action, mid, text, days);
+    qc.setQueryData(['chat', id], (old: any) => (old ? { ...old, messages: editMessage(old.messages, msg) } : old));
+    editHeld(`b:${id}`, msg);
+  };
   const outbox = useOutbox(`b:${id}`, session!.customer.id);
 
   const server = q.data?.messages ?? [];
@@ -114,13 +121,16 @@ export default function BookingChat() {
           : server.length ? t('This chat closed when the job was completed.')
           : t('Chat opens when the team is on the job.')}
         timeFormat={timeFormat}
-        onSendText={body => sendText({ ...base(), body })}
-        onSendPhotos={files => {
+        onSendText={(body, replyTo) => sendText({ ...base(), body, reply_to_id: replyTo })}
+        onSendPhotos={(files, replyTo) => {
           const now = Date.now();
-          files.forEach((f, i) => sendPhoto({ ...base(new Date(now + i)), image_url: f.uri }, f));
+          files.forEach((f, i) => sendPhoto({ ...base(new Date(now + i)), image_url: f.uri, reply_to_id: i === 0 ? replyTo : null }, f));
         }}
-        onSendVoice={r => queue({ ...base(), file_url: r.uri, file_name: r.name, file_mime: 'audio/mp4' }, r) }
+        onSendVoice={(r, replyTo) => queue({ ...base(), file_url: r.uri, file_name: r.name, file_mime: 'audio/mp4', reply_to_id: replyTo }, r) }
         onRetry={m => { setErr(null); if (m.image_url || m.file_url || m.body) retryMessage(m.id); else dropMessage(m.id); }}
+        onEdit={(m, text) => change('edit', String(m.id), text)}
+        onDelete={m => change('delete', String(m.id))}
+        onPin={(m, days) => change(days ? 'pin' : 'unpin', String(m.id), undefined, days ?? undefined)}
         onError={setErr}
       />
     </>

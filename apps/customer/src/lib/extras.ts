@@ -267,6 +267,10 @@ export interface ChatMessage {
   file_mime?: string | null;
   created_at: string;
   reply_to_id?: string | null;
+  edited_at?: string | null;
+  deleted_at?: string | null;
+  pinned_at?: string | null;
+  pinned_until?: string | null;
   /** This phone only: still sending / failed. */
   pending?: boolean;
   failed?: string | null;
@@ -287,18 +291,30 @@ export async function chatList(token: string, bookingId: string): Promise<ChatSt
 
 /** Plain JSON reply (no `early` streaming: React Native can't read a stream
  *  body, and the full reply only adds the server's notification time). */
-export function chatSend(token: string, bookingId: string, body: string, messageId: string, sentAt: string) {
+export function chatSend(token: string, bookingId: string, body: string, messageId: string, sentAt: string, replyToId?: string | null) {
   stopRinging(bookingId);
   return postEarly<{ message: ChatMessage }>('customer-chat', token, {
     action: 'send', appointment_id: bookingId, body, message_id: messageId, sent_at: sentAt,
+    ...(replyToId ? { reply_to_id: replyToId } : {}),
   });
 }
 
-export function chatSendImage(token: string, bookingId: string, f: { uri: string; name: string }, messageId: string, sentAt: string) {
+/** Edit / delete my own message, or pin / unpin any message in the chat
+ *  (chat-message-edit, as the web). Resolves with the changed row. */
+export async function changeChatMessage(token: string, action: 'edit' | 'delete' | 'pin' | 'unpin', messageId: string, body?: string, days?: 1 | 7 | 30): Promise<ChatMessage> {
+  const d = await postJson<{ message?: ChatMessage }>('chat-message-edit', token, {
+    action, message_id: messageId, ...(body != null ? { body } : {}), ...(days ? { days } : {}),
+  });
+  if (!d?.message) throw new Error(`Could not ${action} the message.`);
+  return d.message;
+}
+
+export function chatSendImage(token: string, bookingId: string, f: { uri: string; name: string }, messageId: string, sentAt: string, replyToId?: string | null) {
   stopRinging(bookingId);
   const form = new FormData();
   form.append('action', 'send-image');
   form.append('appointment_id', bookingId);
+  if (replyToId) form.append('reply_to_id', replyToId);
   form.append('file', filePart(f));
   form.append('message_id', messageId);
   form.append('sent_at', sentAt);
@@ -423,8 +439,10 @@ export async function supportList(token: string): Promise<{ allowed: boolean; th
 export const supportRequest = (token: string, body: string, bookingId?: string | null) =>
   postJson<{ thread: SupportThread; messages?: ChatMessage[] }>('customer-support', token, { action: 'request', body, booking_id: bookingId ?? null });
 
-export const supportSend = (token: string, threadId: string, body: string, messageId: string) =>
-  postEarly<{ message: ChatMessage }>('customer-support', token, { action: 'send', thread_id: threadId, body, message_id: messageId });
+export const supportSend = (token: string, threadId: string, body: string, messageId: string, replyToId?: string | null) =>
+  postEarly<{ message: ChatMessage }>('customer-support', token, {
+    action: 'send', thread_id: threadId, body, message_id: messageId, ...(replyToId ? { reply_to_id: replyToId } : {}),
+  });
 
 export function supportSendImage(token: string, threadId: string, f: { uri: string; name: string }, messageId: string) {
   const form = new FormData();

@@ -3,7 +3,7 @@
 // is a mic (WhatsApp, web 2026-12-08): tap to record, then the bar's bin
 // throws the recording away and its arrow sends it.
 import { Camera, Image as ImageIcon, Loader2, Mic, Plus, Send, Smile, Trash2 } from 'lucide-react-native';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Keyboard, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardEvents, useKeyboardHandler } from 'react-native-keyboard-controller';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -24,9 +24,15 @@ export const chatNavGap = (bottomInset: number) => Math.max(bottomInset, 8) - 8;
 /** Emoji panel height before the keyboard has been seen (then: the keyboard's). */
 const EMOJI_H = 300;
 
-export function Composer({ placeholder, onSendText, onSendVoice, onError, onAttach, onFocus }: {
+export function Composer({ placeholder, onSendText, onSendVoice, onError, onAttach, onFocus, topBar, fill, editing }: {
   placeholder?: string;
   onSendText: (body: string) => void;
+  /** The "Replying to …" / "Edit message" strip above the box. */
+  topBar?: ReactNode;
+  /** Put this text in the box (an edit); a new `at` puts it there again. */
+  fill?: { text: string; at: number } | null;
+  /** Editing a message: the mic stays hidden, send saves the change. */
+  editing?: boolean;
   /** Omit to hide the mic. */
   onSendVoice?: (rec: Recording) => void;
   onError?: (message: string) => void;
@@ -100,6 +106,18 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   const sel = useRef({ start: 0, end: 0 });
   const input = useRef<ComponentRef<typeof TextInput>>(null);
 
+  // Text handed in from outside (an edit starting, or ending with "").
+  const [fillAt, setFillAt] = useState<number | null>(null);
+  if (fill && fill.at !== fillAt) {
+    setFillAt(fill.at);
+    setText(fill.text);
+  }
+  useEffect(() => {
+    if (!fill) return;
+    sel.current = { start: fill.text.length, end: fill.text.length };
+    if (fill.text) setTimeout(() => input.current?.focus(), 50);
+  }, [fill]);
+
   const send = () => {
     const body = text.trim();
     if (!body) return;
@@ -150,10 +168,11 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   };
 
   const has = !!text.trim();
-  const mic = !has && !!onSendVoice;
+  const mic = !has && !!onSendVoice && !editing;
   const recording = voice.phase !== 'off';
   return (
     <View style={styles.wrap}>
+      {topBar && !recording ? <View style={styles.topBar}>{topBar}</View> : null}
       <View style={[styles.bar, { paddingBottom: navGap + 8 }]} onLayout={e => setBarH(e.nativeEvent.layout.height)}>
         {recording ? (
           <View style={styles.rec}>
@@ -246,6 +265,7 @@ function RecDot() {
 }
 
 const styles = StyleSheet.create({
+  topBar: { paddingHorizontal: 10, paddingTop: 8 },
   panelSpace: { overflow: 'hidden', backgroundColor: '#fff' },
   wrap: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: cw.line },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 8, paddingTop: 8 },

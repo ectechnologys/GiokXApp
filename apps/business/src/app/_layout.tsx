@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { InAppBanner } from '@/components/InAppBanner';
 import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { LangProvider } from '@/lib/i18n';
 import { usePush } from '@/lib/push';
@@ -26,12 +27,19 @@ export default function RootLayout() {
         {/* A plain slide in from the right: Android's default opening drew a
             grey band down the right edge of the chat as it came in. iPhone keeps its own. */}
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground }, ...(Platform.OS === 'android' ? { animation: 'slide_from_right' as const } : {}) }} />
+        <SignedInBanner />
       </SessionProvider>
       </LangProvider>
       <KeyboardBacking />
     </SafeAreaProvider>
     </KeyboardProvider>
   );
+}
+
+/** A message that comes in while the app is open drops down at the top. */
+function SignedInBanner() {
+  const { session } = useSession();
+  return session ? <InAppBanner /> : null;
 }
 
 /** Message notifications for whoever is signed in (lib/push). */

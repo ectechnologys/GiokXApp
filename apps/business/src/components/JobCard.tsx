@@ -2,6 +2,7 @@
 // status at the top, the details with small icons, grey blocks for the team,
 // and the next step as a centred coloured button.
 import { Briefcase, CalendarDays, Car, CircleCheck, Clock, MapPin, MessageCircle, Phone, Play, StickyNote, Sparkles, User, Users } from 'lucide-react-native';
+import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DriverMap, DriverPill } from '@/components/DriverMap';
@@ -296,9 +297,13 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
 
 // Late job: the button gives a short shake once every 2.8 s and an amber halo
 // pulses out behind it every 1.8 s (web: .job-nudge in index.css).
-function Nudge({ on, children }: { on: boolean; children: React.ReactNode }) {
+function Nudge({ on: late, children }: { on: boolean; children: React.ReactNode }) {
   const [shake] = useState(() => new Animated.Value(0));
   const [halo] = useState(() => new Animated.Value(0));
+  // Only while the Jobs screen is showing: looping under an open chat, it kept
+  // the phone redrawing and made the chat's own moves stutter.
+  const shown = useIsFocused();
+  const on = late && shown;
   useEffect(() => {
     if (!on) return;
     const t = (v: number, ms: number) => Animated.timing(shake, { toValue: v, duration: ms, useNativeDriver: true });

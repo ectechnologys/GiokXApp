@@ -168,12 +168,14 @@ const withTimeout = <T,>(p: Promise<T>) => new Promise<T>((res, rej) => {
 });
 
 function go(t: string, e: OutboxEntry): Promise<{ message?: ChatMessage } | unknown> {
+  // The message it answers rides on the waiting bubble (msg.reply_to_id).
+  const reply = e.msg.reply_to_id ?? null;
   if (e.key === 's:support') {
     if (e.photo && e.threadId) return supportSendImage(t, e.threadId, e.photo, e.id);
-    return e.threadId ? supportSend(t, e.threadId, e.body, e.id) : supportRequest(t, e.body);
+    return e.threadId ? supportSend(t, e.threadId, e.body, e.id, reply) : supportRequest(t, e.body);
   }
   const b = e.appointmentId!;
-  return e.photo ? chatSendImage(t, b, e.photo, e.id, e.msg.created_at) : chatSend(t, b, e.body, e.id, e.msg.created_at);
+  return e.photo ? chatSendImage(t, b, e.photo, e.id, e.msg.created_at, reply) : chatSend(t, b, e.body, e.id, e.msg.created_at, reply);
 }
 
 // ─── the instant copy for the other side (web broadcastBookingChat) ─────────

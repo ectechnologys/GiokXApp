@@ -10,6 +10,8 @@ export type Msg = ChatMessage & {
   delivery_status?: 'sent' | 'delivered' | 'read' | 'failed' | null;
   edited_at?: string | null;
   deleted_at?: string | null;
+  pinned_at?: string | null;
+  pinned_until?: string | null;
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -114,12 +116,15 @@ export type Row =
 
 /** Day separators, runs from one sender (the tail sits on the first) and
  *  photo albums, in the web's order. */
+
+/** This customer's own messages (right-hand side). */
+export const isMine = (m: Msg) => m.sender_type === 'customer';
 export function buildRows(messages: Msg[]): Row[] {
   const out: Row[] = [];
   let lastDay = '', lastSender = '';
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
-    const mine = m.sender_type === 'customer';
+    const mine = isMine(m);
     const day = dayKey(m.created_at);
     if (day !== lastDay) {
       lastDay = day; lastSender = '';

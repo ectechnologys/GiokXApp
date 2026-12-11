@@ -2,6 +2,7 @@
 // tab's Message us): a red dot, gold rings that spread out from the button
 // until the chat is read, and a quick bounce each time a new message comes in.
 // Phones set to reduce motion get the dot only.
+import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -26,13 +27,17 @@ export function UnreadRipple({ unread, at, radius, style, children }: {
   unread: boolean; at: string; radius: number; style?: StyleProp<ViewStyle>; children: ReactNode;
 }) {
   const reduce = useReduceMotion();
+  // Rings only while this screen is the one showing: looping under an open
+  // chat, they kept the phone redrawing and made the chat's own moves stutter.
+  const shown = useIsFocused();
   const moving = unread && !reduce;
+  const ringing = moving && shown;
   const [rings] = useState(() => [new Animated.Value(0), new Animated.Value(0)]);
   const [bounce] = useState(() => new Animated.Value(1));
 
   // Rings: two, a little apart, over and over while unread.
   useEffect(() => {
-    if (!moving) { rings.forEach(r => r.setValue(0)); return; }
+    if (!ringing) { rings.forEach(r => r.setValue(0)); return; }
     const loops = rings.map((r, i) => Animated.loop(Animated.sequence([
       Animated.delay(i * 600),
       Animated.timing(r, { toValue: 1, duration: RING_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }),
@@ -41,7 +46,7 @@ export function UnreadRipple({ unread, at, radius, style, children }: {
     ])));
     loops.forEach(l => l.start());
     return () => loops.forEach(l => l.stop());
-  }, [moving, rings]);
+  }, [ringing, rings]);
 
   // A new message (its time changed while unread): one bounce.
   const lastAt = useRef(at);
@@ -57,7 +62,7 @@ export function UnreadRipple({ unread, at, radius, style, children }: {
 
   return (
     <Animated.View style={[style, { transform: [{ scale: bounce }] }]}>
-      {moving && rings.map((r, i) => (
+      {ringing && rings.map((r, i) => (
         <Animated.View key={i} pointerEvents="none" style={[styles.ring, {
           borderRadius: radius,
           opacity: r.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),

@@ -55,6 +55,14 @@ function target(url: string): { chat: string; open: () => void } | null {
   return null;
 }
 
+/** The app's own drop-down for a message while the app is open
+ *  (components/InAppBanner). */
+export type Banner = { id: string; title: string; body: string; url: string };
+let showBanner: ((b: Banner) => void) | null = null;
+export function onBanner(f: ((b: Banner) => void) | null) { showBanner = f; }
+/** A tapped banner: open its chat, as a tapped notification does. */
+export function openFromNotification(url: string) { target(url)?.open(); }
+
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
     const data = n.request.content.data ?? {};
@@ -70,7 +78,12 @@ Notifications.setNotificationHandler({
     if (to && isViewing(to.chat)) {
       return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
     }
-    return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+    // Open on another screen: the app's own drop-down (Android doesn't drop
+    // down a notification that comes without a sound, and the app plays the
+    // sound itself), and the notification goes in the list.
+    const content = n.request.content;
+    showBanner?.({ id: `${n.request.identifier}:${n.date}`, title: content.title ?? '', body: content.body ?? '', url });
+    return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
   },
 });
 

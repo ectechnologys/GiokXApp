@@ -2,13 +2,13 @@
 // .cw-bubble): white for the team, the tenant accent for the customer, a tail
 // on the first bubble of a run, time + ticks at the bottom right.
 import { Image } from 'expo-image';
-import { Check, CheckCheck, CircleAlert, Clock, ExternalLink, FileText, Paperclip, Play } from 'lucide-react-native';
-import { memo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Check, CheckCheck, CircleAlert, Clock, CornerUpLeft, ExternalLink, FileText, Paperclip, Pin, Play } from 'lucide-react-native';
+import { memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Animated, Platform, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { cw } from '@/components/chatUi';
 import { LinkText } from '@/components/chat/LinkText';
-import { isAudio, isAudioLabel, isImageName, isPdf, isVideo, nameColour, quoteSnippet, roleLabel, senderName, type Msg } from '@/components/chat/format';
+import { isAudio, isAudioLabel, isImageName, isPdf, isVideo, isMine, nameColour, quoteSnippet, roleLabel, senderName, type Msg } from '@/components/chat/format';
 import { shownPhoto } from '@/components/chat/preview';
 import { VoicePlayer } from '@/components/chat/Voice';
 import { useT } from '@/lib/i18n';
@@ -30,6 +30,13 @@ function MineFill({ first }: { first: boolean }) {
       style={[StyleSheet.absoluteFill, styles.mineFill, first && { borderTopRightRadius: R_TIGHT }]} />
   );
 }
+
+/** Where a bubble is on the screen (for the menu that drops down under it). */
+export type BubbleRect = { x: number; y: number; w: number; h: number };
+const measure = (v: ComponentRef<typeof View> | null, done: (r: BubbleRect) => void) =>
+  v?.measureInWindow((x, y, w, h) => done({ x, y, w, h }));
+
+const pinnedNow = (m: Msg) => !!m.pinned_until && !m.deleted_at && Date.parse(m.pinned_until) > Date.now();
 
 export const openUrl = (url: string) => { void openLight(url).catch(() => {}); };
 
@@ -68,6 +75,8 @@ function Meta({ m, mine, timeText, overlay }: { m: Msg; mine: boolean; timeText:
   const { t } = useT();
   return (
     <View style={[styles.meta, overlay && styles.metaOverlay]}>
+      {pinnedNow(m)
+        ? <Pin size={11} color={overlay ? '#fff' : mine ? MINE_META : cw.muted} strokeWidth={2.4} style={{ transform: [{ rotate: '45deg' }], marginRight: 1 }} /> : null}
       {m.edited_at && !m.deleted_at ? <Text style={[styles.metaText, { color: overlay ? '#fff' : mine ? MINE_META : cw.muted, marginRight: 2 }]}>{t('Edited')}</Text> : null}
       <Text style={[styles.metaText, { color: overlay ? '#fff' : mine ? MINE_META : cw.muted }]}>{timeText}</Text>
       {mine ? <Ticks m={m} /> : null}
@@ -86,22 +95,32 @@ function SenderName({ m, slots, padded }: { m: Msg; slots: Map<string, number>; 
   );
 }
 
-function Quote({ m, mine, byId }: { m: Msg; mine: boolean; byId: Map<string, Msg> }) {
+function Quote({ m, mine, byId, onJump }: { m: Msg; mine: boolean; byId: Map<string, Msg>; onJump?: (id: string) => void }) {
   const { t } = useT();
   const q = byId.get(String(m.reply_to_id));
-  const who = !q ? t('Earlier message') : q.sender_type === 'customer' ? t('You') : senderName(q) || t('Customer');
+  const who = !q ? t('Earlier message') : isMine(q) ? t('You') : senderName(q) || t('Customer');
   return (
-    <View style={[styles.quote, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field, borderLeftColor: mine ? cw.gold : accent }]}>
+    <Pressable onPress={q && onJump ? () => onJump(String(q.id)) : undefined}
+      style={[styles.quote, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field, borderLeftColor: mine ? cw.gold : accent }]}>
       <Text style={[styles.quoteName, { color: mine ? '#fff' : cw.text }]} numberOfLines={1}>{who}</Text>
       <Text style={[styles.quoteText, { color: mine ? '#fff' : cw.text }]} numberOfLines={1}>{q ? quoteSnippet(q) : t('Not loaded')}</Text>
-    </View>
+    </Pressable>
   );
 }
 
-export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots, byId, timeText, onOpenPhoto, onRetry }: {
+export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots, byId, timeText, onOpenPhoto, onRetry, onMenu, onSwipeReply, onJump, flash }: {
   m: Msg; mine: boolean; first: boolean; slots: Map<string, number>; byId: Map<string, Msg>; timeText: string;
   onOpenPhoto: (urls: string[], index: number) => void;
   onRetry?: (m: Msg) => void;
+  /** Long-press: the message's menu (Reply, Copy, Edit, Pin, Delete), with
+   *  where the bubble is, so the menu can drop down under it. */
+  onMenu?: (m: Msg, rect: BubbleRect) => void;
+  /** Swipe right to answer it. */
+  onSwipeReply?: (m: Msg) => void;
+  /** Tap a quote: go to the message it quotes. */
+  onJump?: (id: string) => void;
+  /** Just jumped to: a short blue wash over the row. */
+  flash?: boolean;
 }) {
   const { t } = useT();
   const hasImg = !!m.image_url && !m.deleted_at;
@@ -119,24 +138,27 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
   const failed = !!m.failed;
   // Time + ticks float at the bottom right and the text wraps around them:
   // an invisible copy at the end of the text holds their place.
-  const spacer = `   ${m.edited_at ? `${t('Edited')} ` : ''}${metaText.replace(/ /g, ' ')}${mine ? '     ' : ''}`;
+  const spacer = `   ${pinnedNow(m) ? '    ' : ''}${m.edited_at ? `${t('Edited')} ` : ''}${metaText.replace(/ /g, ' ')}${mine ? '     ' : ''}`;
 
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const menu = onMenu && !m.pending ? () => measure(box.current, r => onMenu(m, r)) : undefined;
   return (
-    <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
-      <View style={[styles.bubble, mine && !failed ? styles.bubbleMine : styles.bubbleTheirs, hasImg && styles.bubbleImg,
+    <SwipeRow onSwipe={onSwipeReply && !m.deleted_at && !m.pending && !failed ? () => onSwipeReply(m) : undefined} flash={flash}
+      style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
+      <Pressable ref={box} onLongPress={menu} delayLongPress={400} style={[styles.bubble, mine && !failed ? styles.bubbleMine : styles.bubbleTheirs, hasImg && styles.bubbleImg,
         { backgroundColor: mine && !failed ? 'transparent' : bg, opacity: m.pending && hasImg ? 0.75 : 1 },
         first && (mine ? { borderTopRightRadius: R_TIGHT } : { borderTopLeftRadius: R_TIGHT })]}>
         {mine && !failed ? <MineFill first={first} /> : null}
-        {m.reply_to_id ? <View style={hasImg ? { paddingHorizontal: 2, paddingTop: 2 } : null}><Quote m={m} mine={mine} byId={byId} /></View> : null}
+        {m.reply_to_id ? <View style={hasImg ? { paddingHorizontal: 2, paddingTop: 2 } : null}><Quote m={m} mine={mine} byId={byId} onJump={onJump} /></View> : null}
         {first && !mine ? <SenderName m={m} slots={slots} padded={hasImg} /> : null}
         {hasImg ? (
-          <Pressable onPress={() => onOpenPhoto([m.image_url!], 0)} accessibilityLabel={t('View photo')}>
+          <Pressable onPress={() => onOpenPhoto([m.image_url!], 0)} onLongPress={menu} delayLongPress={400} accessibilityLabel={t('View photo')}>
             <ChatImage src={m.image_url!} width={240} height={240} />
           </Pressable>
         ) : null}
         {audio ? <VoicePlayer src={m.file_url!} mine={mine} meta={mine ? MINE_META : cw.muted} /> : null}
         {hasFile && !audio ? (
-          <Pressable onPress={() => openUrl(m.file_url!)} style={[styles.file, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field }]}>
+          <Pressable onPress={() => openUrl(m.file_url!)} onLongPress={menu} delayLongPress={400} style={[styles.file, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field }]}>
             {video ? <Play size={16} color={fg} strokeWidth={2.2} /> : isPdf(m) ? <FileText size={16} color={fg} strokeWidth={2.2} /> : <Paperclip size={16} color={fg} strokeWidth={2.2} />}
             <Text style={[styles.fileName, { color: fg }]} numberOfLines={1}>{fileLabel}</Text>
             <View style={styles.fileOpen}><ExternalLink size={15} color={fg} strokeWidth={2.2} /></View>
@@ -168,23 +190,55 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
             {onRetry ? <Text style={styles.retry} onPress={() => onRetry(m)}>{'  '}{t('Tap to retry')}</Text> : null}
           </Text>
         ) : null}
-      </View>
-    </View>
+      </Pressable>
+    </SwipeRow>
   );
 });
 
-export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots, timeText, onOpenPhoto }: {
+/** A message row that can be swiped right (to reply), as WhatsApp. A reply
+ *  arrow fades in behind it; past 56 px, letting go answers the message. */
+function SwipeRow({ onSwipe, flash, style, children }: { onSwipe?: () => void; flash?: boolean; style: object; children: ReactNode }) {
+  const [x] = useState(() => new Animated.Value(0));
+  const swipe = useRef(onSwipe);
+  useEffect(() => { swipe.current = onSwipe; }, [onSwipe]);
+  // eslint-disable-next-line react-hooks/refs -- the handlers read the ref only when a finger moves, never while drawing
+  const [pan] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => !!swipe.current && g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderMove: (_, g) => x.setValue(Math.max(0, Math.min(80, g.dx))),
+    onPanResponderRelease: (_, g) => {
+      if (g.dx > 56) swipe.current?.();
+      Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
+    onPanResponderTerminationRequest: () => false,
+  }));
+  return (
+    <View {...(onSwipe ? pan.panHandlers : {})}>
+      {flash ? <View pointerEvents="none" style={styles.flash} /> : null}
+      {onSwipe ? (
+        <Animated.View pointerEvents="none" style={[styles.swipeIcon, { opacity: x.interpolate({ inputRange: [0, 56], outputRange: [0, 1], extrapolate: 'clamp' }) }]}>
+          <CornerUpLeft size={16} color={cw.sub} strokeWidth={2.4} />
+        </Animated.View>
+      ) : null}
+      <Animated.View style={[style, { transform: [{ translateX: x }] }]}>{children}</Animated.View>
+    </View>
+  );
+}
+
+export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots, timeText, onOpenPhoto, onMenu }: {
   items: Msg[]; mine: boolean; first: boolean; slots: Map<string, number>; timeText: string;
   onOpenPhoto: (urls: string[], index: number) => void;
+  onMenu?: (m: Msg, rect: BubbleRect) => void;
 }) {
   const { t } = useT();
+  const box = useRef<ComponentRef<typeof View>>(null);
   const last = items[items.length - 1];
   const urls = items.map(a => a.image_url!);
   const shown = items.slice(0, 4);
   const bg = mine ? cw.mine : cw.theirs;
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.bubbleImg,
+      <View ref={box} style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.bubbleImg,
         { backgroundColor: mine ? 'transparent' : bg, opacity: items.some(a => a.pending) ? 0.75 : 1 },
         first && (mine ? { borderTopRightRadius: R_TIGHT } : { borderTopLeftRadius: R_TIGHT })]}>
         {mine ? <MineFill first={first} /> : null}
@@ -194,7 +248,7 @@ export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots
             const more = i === 3 && items.length > 4 ? items.length - 4 : 0;
             const wide = items.length === 3 && i === 0;
             return (
-              <Pressable key={a.id} onPress={() => onOpenPhoto(urls, i)} accessibilityLabel={more ? t('View {n} more photos', { n: more }) : t('View photo')}>
+              <Pressable key={a.id} onPress={() => onOpenPhoto(urls, i)} onLongPress={onMenu && !a.pending ? () => measure(box.current, r => onMenu(a, r)) : undefined} delayLongPress={400} accessibilityLabel={more ? t('View {n} more photos', { n: more }) : t('View photo')}>
                 <ChatImage src={a.image_url!} width={wide ? 244 : 120} height={wide ? 150 : 120} />
                 {more > 0 ? (
                   <View style={styles.more}><Text style={styles.moreText}>+{more}</Text></View>
@@ -211,14 +265,18 @@ export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots
 
 const styles = StyleSheet.create({
   dayRow: { alignItems: 'center', marginVertical: 12 },
-  dayPill: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, boxShadow: '0 1px 0.5px rgba(15,23,42,0.08)' },
+  dayPill: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, ...Platform.select({ ios: { boxShadow: '0 1px 0.5px rgba(15,23,42,0.08)' }, default: { elevation: 1 } }) },
   dayText: { fontSize: 13, fontWeight: '500', color: cw.sub },
   row: { flexDirection: 'row', paddingHorizontal: '6%' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },
   bubble: { maxWidth: '78%', paddingTop: 8, paddingHorizontal: 12, paddingBottom: 8, borderRadius: R },
-  bubbleMine: { borderWidth: 1, borderColor: 'rgba(214,180,122,0.45)', boxShadow: '0 6px 14px -4px rgba(58,43,30,0.35)' },
-  bubbleTheirs: { borderWidth: 1, borderColor: 'rgba(20,20,15,0.05)', boxShadow: '0 3px 10px -4px rgba(20,20,15,0.14)' },
+  // Soft blurred shadows on iPhone. On Android a blurred shadow is worked out
+  // again on every frame of every move (opening a chat, the keyboard), which
+  // made those stutter on slower phones: there the light bubble gets the
+  // phone's own cheap shadow and the filled one needs none.
+  bubbleMine: { borderWidth: 1, borderColor: 'rgba(214,180,122,0.45)', ...Platform.select({ ios: { boxShadow: '0 6px 14px -4px rgba(58,43,30,0.35)' }, default: {} }) },
+  bubbleTheirs: { borderWidth: 1, borderColor: 'rgba(20,20,15,0.05)', ...Platform.select({ ios: { boxShadow: '0 3px 10px -4px rgba(20,20,15,0.14)' }, default: { elevation: 1, shadowColor: 'rgba(20,20,15,0.5)' } }) },
   mineFill: { borderRadius: R - 1 },
   bubbleImg: { padding: 4 },
   name: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
@@ -244,4 +302,9 @@ const styles = StyleSheet.create({
   fileOpen: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.05)', alignItems: 'center', justifyContent: 'center' },
   failNote: { marginTop: 6, borderRadius: 6, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 4, fontSize: 13, lineHeight: 17, fontWeight: '500', backgroundColor: '#fff', color: FAILED },
   retry: { fontWeight: '700', textDecorationLine: 'underline' },
+  flash: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(182,137,63,0.16)' },
+  swipeIcon: {
+    position: 'absolute', left: 14, top: '50%', marginTop: -16, width: 32, height: 32, borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center',
+  },
 });

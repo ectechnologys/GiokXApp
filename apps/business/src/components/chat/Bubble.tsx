@@ -4,7 +4,7 @@
 import { Image } from 'expo-image';
 import { Check, CheckCheck, CircleAlert, Clock, CornerUpLeft, ExternalLink, FileText, Paperclip, Pin, Play } from 'lucide-react-native';
 import { memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Platform, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { cw } from '@/components/chatUi';
 import { LinkText } from '@/components/chat/LinkText';
@@ -264,14 +264,18 @@ export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots
 
 const styles = StyleSheet.create({
   dayRow: { alignItems: 'center', marginVertical: 12 },
-  dayPill: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, boxShadow: '0 1px 0.5px rgba(15,23,42,0.08)' },
+  dayPill: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, ...Platform.select({ ios: { boxShadow: '0 1px 0.5px rgba(15,23,42,0.08)' }, default: { elevation: 1 } }) },
   dayText: { fontSize: 13, fontWeight: '500', color: cw.sub },
   row: { flexDirection: 'row', paddingHorizontal: '6%' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },
   bubble: { maxWidth: '78%', paddingTop: 8, paddingHorizontal: 12, paddingBottom: 8, borderRadius: R },
-  bubbleMine: { borderWidth: 1, borderColor: 'rgba(214,180,122,0.45)', boxShadow: '0 6px 14px -4px rgba(58,43,30,0.35)' },
-  bubbleTheirs: { borderWidth: 1, borderColor: 'rgba(20,20,15,0.05)', boxShadow: '0 3px 10px -4px rgba(20,20,15,0.14)' },
+  // Soft blurred shadows on iPhone. On Android a blurred shadow is worked out
+  // again on every frame of every move (opening a chat, the keyboard), which
+  // made those stutter on slower phones: there the light bubble gets the
+  // phone's own cheap shadow and the filled one needs none.
+  bubbleMine: { borderWidth: 1, borderColor: 'rgba(214,180,122,0.45)', ...Platform.select({ ios: { boxShadow: '0 6px 14px -4px rgba(58,43,30,0.35)' }, default: {} }) },
+  bubbleTheirs: { borderWidth: 1, borderColor: 'rgba(20,20,15,0.05)', ...Platform.select({ ios: { boxShadow: '0 3px 10px -4px rgba(20,20,15,0.14)' }, default: { elevation: 1, shadowColor: 'rgba(20,20,15,0.5)' } }) },
   mineFill: { borderRadius: R - 1 },
   bubbleImg: { padding: 4 },
   name: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
