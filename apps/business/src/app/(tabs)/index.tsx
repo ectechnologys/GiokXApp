@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { onShowChats } from '@/lib/push';
+import { onShowChats, onShowJobs } from '@/lib/push';
 import { ChatsList } from '@/components/ChatsList';
 import { isMine, setMineRule } from '@/components/chat/format';
 import { JobCard } from '@/components/JobCard';
@@ -18,15 +18,15 @@ import { useLiveTopics } from '@/lib/live';
 import { playIncoming } from '@/lib/sounds';
 import { teamUnread, useKeepTeam, useTeamStore } from '@/lib/teamChat';
 import { dateLocale, useT } from '@/lib/i18n';
-import { legMinutes, stepIndex, stepsFor, ymd } from '@/lib/jobs';
+import { jobsCacheName, jobsWeek, legMinutes, stepIndex, stepsFor, ymd } from '@/lib/jobs';
 import * as outbox from '@/lib/outbox';
 import { readCache, writeCache } from '@/lib/cache';
+import { onJobsRefreshed } from '@/lib/backgroundJobs';
+import { syncJobAlarms } from '@/lib/jobAlarms';
 import { useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
 
 const DAY = 86_400_000;
-/** How far back to look for an unfinished job that blocks later days. */
-const LOOK_BACK_DAYS = 30;
 /** After a status tap every status button waits this long (web: STATUS_GATE_MS),
  *  so a double tap can't skip a step. */
 const GATE_MS = 5_000;
@@ -54,14 +54,6 @@ function isLate(j: StaffJob, now: number, alerts: { start?: boolean; finish?: bo
   return !started && now >= start && alerts?.start !== false;
 }
 
-/** The saved copy for the week around a day (the same range load() asks for). */
-function jobsCacheName(day: Date) {
-  const d = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const mon = new Date(d.getTime() - ((d.getDay() + 6) % 7) * DAY);
-  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
-  return `jobs-${ymd(new Date(mon.getTime() - LOOK_BACK_DAYS * DAY))}-${ymd(sun)}`;
-}
-
 export default function Schedule() {
   const { session, authed, signOut } = useSession();
   const { t, lang } = useT();
@@ -70,6 +62,8 @@ export default function Schedule() {
   // A tapped message notification opens its chat over the chat list (lib/push).
   useEffect(() => { onShowChats(() => setTab('chats')); return () => onShowChats(null); }, []);
   const [day, setDay] = useState(() => new Date());
+  // A tapped late-job alarm opens on the jobs (lib/push).
+  useEffect(() => { onShowJobs(() => { setDay(new Date()); setTab('jobs'); }); return () => onShowJobs(null); }, []);
   // The week as it was last seen on this phone, shown at once; the server's
   // answer replaces it a moment later (and is saved for next time).
   const [data, setData] = useState<JobsReply | null>(() => readCache<JobsReply>(jobsCacheName(new Date())));
@@ -90,7 +84,7 @@ export default function Schedule() {
     const mon = new Date(d.getTime() - ((d.getDay() + 6) % 7) * DAY);
     return Array.from({ length: 7 }, (_, i) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i));
   }, [day]);
-  const from = ymd(new Date(week[0].getTime() - LOOK_BACK_DAYS * DAY)), to = ymd(week[6]);
+  const { from, to } = jobsWeek(day);
   const weekFrom = ymd(week[0]);
 
   // Send any taps that were made offline, oldest first.
@@ -132,6 +126,13 @@ export default function Schedule() {
     return () => clearTimeout(id);
   }, [load]);
 
+  // A teammate's tap that arrived while the app was in the background
+  // (lib/backgroundJobs): show it now, unless taps of ours are still waiting.
+  useEffect(() => {
+    onJobsRefreshed((name, r) => { if (name === `jobs-${from}-${to}` && !waiting.size) setData(r); });
+    return () => onJobsRefreshed(null);
+  }, [from, to, waiting.size]);
+
   // Count the tap gate down on the buttons.
   useEffect(() => {
     if (!gateLeft) return;
@@ -171,6 +172,13 @@ export default function Schedule() {
   }, []);
 
   const all = useMemo(() => data?.jobs ?? [], [data]);
+  // Late-job alarms on the phone (lib/jobAlarms): worked out again whenever
+  // the jobs change, so a started or completed job stops ringing at once.
+  const alarmStart = t('remind.start'), alarmFinish = t('remind.finish');
+  useEffect(() => {
+    if (!data) return;
+    syncJobAlarms(data.jobs, data.job_alerts, from, to, { start: alarmStart, finish: alarmFinish });
+  }, [data, from, to, alarmStart, alarmFinish]);
   const jobs = useMemo(() => all.filter((j) => j.booking.booking_date === key).sort(byTime), [all, key]);
   const h24 = data?.time_format === '24h';
   const doneCount = jobs.filter(isDone).length;

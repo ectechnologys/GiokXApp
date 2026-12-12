@@ -15,6 +15,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { call } from '@/lib/api';
+import { payload, ringFromPush } from '@/lib/backgroundJobs';
 import { isViewing, playIncoming } from '@/lib/sounds';
 
 /** Channel ids are permanent on a phone once made (sound included): a new
@@ -29,6 +30,18 @@ let chatsPending = false;
 export function onShowChats(f: (() => void) | null) {
   showChats = f;
   if (f && chatsPending) { chatsPending = false; f(); }
+}
+
+/** The home screen's Jobs tab, for a tapped late-job alarm. */
+let showJobs: (() => void) | null = null;
+let jobsPending = false;
+export function onShowJobs(f: (() => void) | null) {
+  showJobs = f;
+  if (f && jobsPending) { jobsPending = false; f(); }
+}
+function openJobs() {
+  if (router.canDismiss()) router.dismissAll();
+  if (showJobs) showJobs(); else jobsPending = true;
 }
 
 /** Open a tapped notification's chat from a clean start: whatever was open
@@ -67,6 +80,17 @@ Notifications.setNotificationHandler({
   handleNotification: async (n) => {
     const data = n.request.content.data ?? {};
     const url = typeof data.url === 'string' ? data.url : '';
+    // The hidden update after a teammate's status tap (lib/backgroundJobs):
+    // nothing to show.
+    if (data.jobs === '1') return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+    // The server's on-time late-job alert: the app rings it as its own alert.
+    if (payload(data).ring === '1') {
+      void ringFromPush(data);
+      return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+    }
+    // A late-job alarm (lib/jobAlarms): always the phone's own alert, with its
+    // sound and buzz, open or not — as the web page's system notification.
+    if (data.alarm === '1') return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
     // Not on screen: the phone shows it with the channel's sound.
     if (AppState.currentState !== 'active') {
       return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
@@ -146,7 +170,9 @@ export function usePush(session: string | undefined) {
     const id = response.notification.request.identifier;
     if (handled.current === id) return;
     handled.current = id;
-    const url = response.notification.request.content.data?.url;
+    const data = response.notification.request.content.data ?? {};
+    if (data.alarm === '1') { setTimeout(openJobs, 0); return; }
+    const url = data.url;
     const to = typeof url === 'string' ? target(url) : null;
     if (to) setTimeout(to.open, 0);
   }, [response, session]);

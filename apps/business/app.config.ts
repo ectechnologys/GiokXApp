@@ -51,7 +51,7 @@ const config: ExpoConfig = {
     ['expo-notifications', {
       icon: './assets/images/adaptive-icon-monochrome.png',
       color: '#1f80ff',
-      sounds: ['./assets/sounds/msg_push.wav'],
+      sounds: ['./assets/sounds/msg_push.wav', './assets/sounds/job_rising_x2.wav'],
     }],
     // Staff send photos and voice notes in booking chats.
     ['expo-audio', { microphonePermission: 'GiokX Business uses the microphone so you can send voice messages in job chats.', enableBackgroundPlayback: false }],

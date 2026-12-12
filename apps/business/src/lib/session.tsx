@@ -2,6 +2,7 @@
 // The staff token lasts 12 hours, so the PIN is kept too (encrypted, this
 // phone only) and used to sign in again quietly when the token runs out.
 import { clearCache } from '@/lib/cache';
+import { clearJobAlarms } from '@/lib/jobAlarms';
 import { unregisterPush } from '@/lib/push';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -16,7 +17,9 @@ export interface Session {
   staff: StaffProfile;
 }
 
-const KEY = 'giokx.business.session';
+/** Also read outside the app's screens (lib/backgroundJobs). */
+export const SESSION_KEY = 'giokx.business.session';
+const KEY = SESSION_KEY;
 
 interface Ctx {
   session: Session | null;
@@ -43,7 +46,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const save = useCallback(async (s: Session | null) => {
     setSession(s);
     if (s) await SecureStore.setItemAsync(KEY, JSON.stringify(s));
-    else { clearCache(); await SecureStore.deleteItemAsync(KEY); }
+    else { clearCache(); clearJobAlarms(); await SecureStore.deleteItemAsync(KEY); }
   }, []);
 
   const signIn = useCallback(async (s: Omit<Session, 'token' | 'staff'>) => {

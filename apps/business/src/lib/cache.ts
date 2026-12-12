@@ -34,6 +34,18 @@ export function writeCache(name: string, value: unknown) {
   }, 400));
 }
 
+/** Save straight away (a background wake may end before writeCache's wait). */
+export function writeCacheNow(name: string, value: unknown) {
+  clearTimeout(timers.get(name));
+  timers.delete(name);
+  try {
+    const text = JSON.stringify(value);
+    last.set(name, text);
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    fileOf(name).writeSync(text);
+  } catch { /* not saved: the next launch just loads */ }
+}
+
 /** Log out: nothing of this person's stays on the phone. */
 export function clearCache() {
   timers.forEach(clearTimeout);

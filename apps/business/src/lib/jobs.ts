@@ -105,3 +105,20 @@ export function paymentOf(j: StaffJob): { text: string; due: boolean } {
 
 export const ymd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** How far back the jobs page looks for an unfinished job that blocks later days. */
+export const LOOK_BACK_DAYS = 30;
+
+/** The range the jobs page loads for the week (Mon–Sun) around a day. */
+export function jobsWeek(day: Date) {
+  const d = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const mon = new Date(d.getTime() - ((d.getDay() + 6) % 7) * 86_400_000);
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  return { from: ymd(new Date(mon.getTime() - LOOK_BACK_DAYS * 86_400_000)), to: ymd(sun) };
+}
+
+/** The saved copy's name for that week (lib/cache). */
+export function jobsCacheName(day: Date) {
+  const { from, to } = jobsWeek(day);
+  return `jobs-${from}-${to}`;
+}

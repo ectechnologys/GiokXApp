@@ -340,4 +340,8 @@ export function useT() {
 }
 
 /** Locale tag for dates in the chosen language. */
+/** A line outside the app's screens (lib/backgroundJobs), no provider. */
+export const staffText = (lang: StaffLang, key: StaffTKey): string =>
+  (DICT[lang] as Record<string, string>)[key] ?? DICT.en[key] ?? key;
+
 export const dateLocale = (lang: StaffLang) => (lang === 'ms' ? 'ms-MY' : 'en-MY');
