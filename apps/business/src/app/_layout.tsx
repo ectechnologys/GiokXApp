@@ -10,6 +10,7 @@ import { ackPickupAlerts } from '@/lib/backgroundJobs';
 import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { LangProvider } from '@/lib/i18n';
 import { usePush } from '@/lib/push';
+import { preloadSounds } from '@/lib/sounds';
 import { SessionProvider, useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
 
@@ -21,6 +22,7 @@ export default function RootLayout() {
   // A pick-up driver's "team finished" alert stops when they come into the
   // app or touch anywhere in it (lib/backgroundJobs).
   useEffect(() => {
+    preloadSounds();
     void ackPickupAlerts();
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void ackPickupAlerts(); });
     return () => sub.remove();

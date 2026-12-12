@@ -124,7 +124,8 @@ let pickupsDue: string[] = [];
 export function pickupRinging() { return pickupsDue.length > 0; }
 
 /** The driver opened or touched the app: the pick-up alerts stop here. */
-export function stopPickupAlarms() {
+export function stopPickupAlarms(): string[] {
+  const was = pickupsDue;
   for (const a of pickupsDue) acked.set(a, Date.now());
   pickupsDue = [];
   chain = chain.then(async () => {
@@ -136,6 +137,7 @@ export function stopPickupAlarms() {
       if (i.startsWith(PREFIX) && i.includes(':pickup:')) await Notifications.dismissNotificationAsync(i);
     }
   }).catch(() => {});
+  return was;
 }
 
 async function makeChannel() {
@@ -157,10 +159,12 @@ let chain: Promise<unknown> = Promise.resolve();
 /** Match the phone's alarms to the jobs on screen. `from`–`to`: the days the
  *  list covers — alarms for jobs outside them are left as they are. */
 export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string, to: string, titles: AlarmTitles) {
+  // Which pick-ups ring now is known at once (coming into the app checks it
+  // straight after this), before the queued alarm updates below.
+  const now = Date.now();
+  const want = plan(jobs, alerts, now);
+  pickupsDue = [...new Set(want.filter((p) => p.kind === 'pickup' && p.at <= now).map((p) => p.id.split(':')[1]))];
   chain = chain.then(async () => {
-    const now = Date.now();
-    const want = plan(jobs, alerts, now);
-    pickupsDue = [...new Set(want.filter((p) => p.kind === 'pickup' && p.at <= now).map((p) => p.id.split(':')[1]))];
     const wantIds = new Set(want.map((p) => p.id));
     const set = (await Notifications.getAllScheduledNotificationsAsync()).filter((n) => n.identifier.startsWith(PREFIX));
     // One set for an earlier sound (another channel) is set again on this one.

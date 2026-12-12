@@ -97,7 +97,8 @@ Notifications.setNotificationHandler({
     }
     const to = target(url);
     // Open: the app plays the sound (once per message, with the live copy).
-    if (to) playIncoming(to.chat, `n:${n.request.identifier}`);
+    // (The notification id is one per chat, so its time makes each message's own.)
+    if (to) playIncoming(to.chat, `n:${n.request.identifier}:${n.date}`, true);
     // Already reading that chat: the message is right there.
     if (to && isViewing(to.chat)) {
       return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };

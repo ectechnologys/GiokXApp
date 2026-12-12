@@ -21,8 +21,9 @@ import { dateLocale, useT } from '@/lib/i18n';
 import { jobsCacheName, jobsWeek, legMinutes, stepIndex, stepsFor, ymd } from '@/lib/jobs';
 import * as outbox from '@/lib/outbox';
 import { readCache, writeCache } from '@/lib/cache';
-import { onJobsRefreshed } from '@/lib/backgroundJobs';
-import { syncJobAlarms } from '@/lib/jobAlarms';
+import { ackPickupAlerts, onJobsRefreshed, onPickupSeen } from '@/lib/backgroundJobs';
+import { pickupRinging, syncJobAlarms } from '@/lib/jobAlarms';
+import { PickupReady } from '@/components/PickupReady';
 import { useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
 
@@ -178,7 +179,31 @@ export default function Schedule() {
   useEffect(() => {
     if (!data) return;
     syncJobAlarms(data.jobs, data.job_alerts, from, to, { start: alarmStart, finish: alarmFinish, pickup: alarmPickup });
+    // Opened from the alert (the app was closed): coming in counts as seen.
+    if (pickupRinging() && AppState.currentState === 'active' && Date.now() - cameIn < 15_000) void ackPickupAlerts();
   }, [data, from, to, alarmStart, alarmFinish, alarmPickup]);
+
+  // "Ready for pick-up" pop-up: the pick-ups whose alert the driver just saw.
+  const [pickupIds, setPickupIds] = useState<string[]>([]);
+  useEffect(() => { onPickupSeen((ids) => setPickupIds(ids)); return () => onPickupSeen(null); }, []);
+  const pickupJobs = useMemo(() => all.filter((j) => pickupIds.includes(j.assignment_id)), [all, pickupIds]);
+  const cardY = useRef<Record<string, number>>({});
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const viewPickup = (j: StaffJob) => {
+    setPickupIds([]);
+    const [y, m, d] = j.booking.booking_date.split('-').map(Number);
+    goTo(new Date(y, m - 1, d));
+    setFocusId(j.assignment_id);
+  };
+  useEffect(() => {
+    if (!focusId) return;
+    const id = setTimeout(() => {
+      const y = cardY.current[focusId];
+      if (y != null) scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+      setFocusId(null);
+    }, 350);
+    return () => clearTimeout(id);
+  }, [focusId, key]);
   const jobs = useMemo(() => all.filter((j) => j.booking.booking_date === key).sort(byTime), [all, key]);
   const h24 = data?.time_format === '24h';
   const doneCount = jobs.filter(isDone).length;
@@ -418,8 +443,8 @@ export default function Schedule() {
           <View style={s.empty}><Text style={s.emptyText}>{holiday ? `${t('app.holiday')} · ${holiday.name}` : off ? t('dashboard.dayOff') : t('dashboard.noJobs', { date: short(day) })}</Text></View>
         ) : (
           jobs.map((j, i) => (
+            <View key={j.assignment_id} onLayout={(e) => { cardY.current[j.assignment_id] = e.nativeEvent.layout.y; }}>
             <JobCard
-              key={j.assignment_id}
               job={j}
               idx={i + 1}
               h24={h24}
@@ -434,10 +459,13 @@ export default function Schedule() {
               fleet={fleet}
               mapHost={session?.host}
             />
+            </View>
           ))
         )}
       </ScrollView>
       )}
+
+      <PickupReady jobs={pickupJobs} h24={h24} onOk={viewPickup} />
 
       <SafeAreaView edges={['bottom']} style={s.tabBar}>
         {([['jobs', t('nav.jobs'), Briefcase], ['chats', t('nav.chats'), MessageCircle]] as const).map(([id, label, Icon]) => {
@@ -459,6 +487,10 @@ export default function Schedule() {
 }
 
 const BLUE = '#1f80ff';
+/** When the driver last came into the app (launch or back from the
+ *  background): jobs loaded soon after that show the pick-up pop-up. */
+let cameIn = Date.now();
+AppState.addEventListener('change', (st) => { if (st === 'active') cameIn = Date.now(); });
 
 function Stat({ k, v, color }: { k: string; v: number; color: string }) {
   return (

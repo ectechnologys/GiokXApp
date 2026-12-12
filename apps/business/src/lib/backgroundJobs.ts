@@ -59,10 +59,18 @@ async function withSession<T>(fn: (token: string) => Promise<T>): Promise<T | nu
 /** Pick-up driver opened or touched the app while "team finished" rang: it
  *  stops here at once, and on the server (no more on-time alerts). */
 let acking = false;
+/** The jobs screen's "Ready for pick-up" pop-up; seen ids wait here until it's up. */
+let seenFn: ((ids: string[]) => void) | null = null;
+let seenWaiting: string[] = [];
+export function onPickupSeen(fn: typeof seenFn) {
+  seenFn = fn;
+  if (fn && seenWaiting.length) { fn(seenWaiting); seenWaiting = []; }
+}
 export async function ackPickupAlerts() {
   if (!pickupRinging() || acking) return;
   acking = true;
-  stopPickupAlarms();
+  const ids = stopPickupAlarms();
+  if (seenFn) seenFn(ids); else seenWaiting = [...new Set([...seenWaiting, ...ids])];
   try { await withSession((tk) => staffAlertAck(tk)); } catch { /* the next touch or load tries again */ } finally { acking = false; }
 }
 
