@@ -21,6 +21,8 @@ import { SESSION_KEY, type Session } from '@/lib/session';
 
 export const JOBS_TASK = 'giokx-business-jobs';
 const DAY = 86_400_000;
+/** An on-time alert that arrives later than this is dropped. */
+const LATE_MS = 2 * 60_000;
 
 /** The jobs page, if it is open (the app sent to the background, not closed):
  *  shows a teammate's tap at once instead of flipping when you come back. */
@@ -77,6 +79,10 @@ export async function ringFromPush(data: unknown) {
   const p = payload(data);
   if (p.ring !== '1' || typeof p.id !== 'string') return false;
   if (!(await SecureStore.getItemAsync(SESSION_KEY))) return true; // signed out: no alerts
+  // Only on time: a phone whose push link was down gets the missed ones all at
+  // once when it reconnects. One without `at` is from before that rule.
+  const at = Number(p.at);
+  if (!Number.isFinite(at) || Date.now() - at > LATE_MS) return true;
   ringJobAlarm(p.id, p.kind === 'finish' ? 'finish' : 'start', String(p.date ?? ''), await alarmTitles());
   await jobAlarmsSettled();
   return true;

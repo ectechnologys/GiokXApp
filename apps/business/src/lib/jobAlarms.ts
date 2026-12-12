@@ -172,6 +172,9 @@ export function ringJobAlarm(id: string, kind: 'start' | 'finish', date: string,
     }
     const shown = (await Notifications.getPresentedNotificationsAsync()).filter((n) => n.request.identifier.startsWith(PREFIX));
     if (shown.some((n) => n.request.identifier === id)) return;
+    // Never one older than the alert already showing for this job.
+    const num = (i: string) => Number(i.slice(i.lastIndexOf(':') + 1));
+    if (shown.some((n) => n.request.identifier.startsWith(`${jobKey}:`) && num(n.request.identifier) > nth)) return;
     // The job's earlier alert stops: only the newest rings.
     const job = id.split(':').slice(0, 3).join(':');
     for (const n of shown) if (n.request.identifier.startsWith(`${job}:`)) await Notifications.dismissNotificationAsync(n.request.identifier);
