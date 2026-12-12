@@ -98,7 +98,7 @@ export async function ringFromPush(data: unknown) {
   // once when it reconnects. One without `at` is from before that rule.
   const at = Number(p.at);
   if (!Number.isFinite(at) || Date.now() - at > LATE_MS) return true;
-  ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles());
+  ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles(), at);
   await jobAlarmsSettled();
   return true;
 }

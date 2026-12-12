@@ -96,10 +96,10 @@ export function plan(jobs: StaffJob[], alerts: JobAlerts, now: number): Planned[
   // Pick-up drivers: once the whole team has tapped Complete, until the driver
   // opens or touches the app (acked) or taps On the way. The one waiting longest.
   const waiting = alerts?.pickup === false ? undefined : jobs
-    .filter((j) => j.kind === 'driver' && j.driver_leg === 'pickup' && j.job_status === 'pending'
-      && !j.alert_ack_at && !acked.has(j.assignment_id) && j.booking.booking_date >= yesterday)
+    .filter((j) => j.kind === 'driver' && j.driver_leg === 'pickup' && j.job_status === 'pending' && j.booking.booking_date >= yesterday)
     .map((j) => ({ j, done: parseTime(j.team_time?.completed_at)?.getTime() ?? NaN }))
-    .filter((x) => Number.isFinite(x.done))
+    // Seen counts only after this finish: a team redone or changed since rings again.
+    .filter((x) => Number.isFinite(x.done) && !seenSince(x.j.assignment_id, parseTime(x.j.alert_ack_at)?.getTime(), x.done))
     .sort((a, b) => a.done - b.done || a.j.assignment_id.localeCompare(b.j.assignment_id))[0];
   if (waiting) {
     const until = Math.max(now, waiting.done) + RUN_MS;
@@ -112,8 +112,12 @@ export function plan(jobs: StaffJob[], alerts: JobAlerts, now: number): Planned[
   return out;
 }
 
-/** Pick-ups this phone has marked seen (until the server's answer says so too). */
-const acked = new Set<string>();
+/** Pick-ups this phone has marked seen, and when (until the server's answer says so too). */
+const acked = new Map<string, number>();
+function seenSince(id: string, serverSeen: number | undefined, done: number) {
+  const seen = Math.max(serverSeen ?? 0, acked.get(id) ?? 0);
+  return seen >= done;
+}
 /** Pick-up alerts due now, from the last update. */
 let pickupsDue: string[] = [];
 /** A pick-up alert is ringing (the next touch in the app stops it). */
@@ -121,7 +125,7 @@ export function pickupRinging() { return pickupsDue.length > 0; }
 
 /** The driver opened or touched the app: the pick-up alerts stop here. */
 export function stopPickupAlarms() {
-  for (const a of pickupsDue) acked.add(a);
+  for (const a of pickupsDue) acked.set(a, Date.now());
   pickupsDue = [];
   chain = chain.then(async () => {
     for (const n of await Notifications.getAllScheduledNotificationsAsync()) {
@@ -198,10 +202,12 @@ export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string,
 /** The server's on-time copy of an alert (web functions/staff-app-alerts):
  *  ring it now, under the same id, and drop this phone's own copy, which
  *  Android may deliver minutes late. One already showing isn't rung again. */
-export function ringJobAlarm(id: string, kind: Kind, date: string, titles: AlarmTitles) {
+export function ringJobAlarm(id: string, kind: Kind, date: string, titles: AlarmTitles, dueAt?: number) {
   if (!id.startsWith(PREFIX)) return;
   // Seen on this phone already (the server may not have heard yet).
-  if (kind === 'pickup' && acked.has(id.split(':')[1])) return;
+  // (the team finished at the first alert: this one's time less 5 min per alert before it).
+  if (kind === 'pickup' && dueAt != null
+    && (acked.get(id.split(':')[1]) ?? 0) >= dueAt - (Number(id.slice(id.lastIndexOf(':') + 1)) - 1) * REPEAT_MS) return;
   if (kind === 'pickup' && !pickupsDue.includes(id.split(':')[1])) pickupsDue = [...pickupsDue, id.split(':')[1]];
   chain = chain.then(async () => {
     // This one and every earlier one still waiting (Android may hand out the
