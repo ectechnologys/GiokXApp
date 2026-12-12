@@ -1,11 +1,12 @@
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { InAppBanner } from '@/components/InAppBanner';
+import { ackPickupAlerts } from '@/lib/backgroundJobs';
 import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { LangProvider } from '@/lib/i18n';
 import { usePush } from '@/lib/push';
@@ -17,7 +18,15 @@ import { c } from '@/lib/theme';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  // A pick-up driver's "team finished" alert stops when they come into the
+  // app or touch anywhere in it (lib/backgroundJobs).
+  useEffect(() => {
+    void ackPickupAlerts();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void ackPickupAlerts(); });
+    return () => sub.remove();
+  }, []);
   return (
+    <View style={{ flex: 1 }} onTouchStart={() => { void ackPickupAlerts(); }}>
     <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
     <SafeAreaProvider>
       <LangProvider>
@@ -33,6 +42,7 @@ export default function RootLayout() {
       <KeyboardBacking />
     </SafeAreaProvider>
     </KeyboardProvider>
+    </View>
   );
 }
 

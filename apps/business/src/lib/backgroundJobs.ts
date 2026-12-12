@@ -12,10 +12,10 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as TaskManager from 'expo-task-manager';
 
-import { ApiError, staffJobs, staffLogin, type JobsReply } from '@/lib/api';
+import { ApiError, staffAlertAck, staffJobs, staffLogin, type JobsReply } from '@/lib/api';
 import { staffText, type StaffLang } from '@/lib/i18n';
 import { writeCacheNow } from '@/lib/cache';
-import { jobAlarmsSettled, ringJobAlarm, syncJobAlarms } from '@/lib/jobAlarms';
+import { jobAlarmsSettled, pickupRinging, ringJobAlarm, stopPickupAlarms, syncJobAlarms } from '@/lib/jobAlarms';
 import { jobsCacheName, jobsWeek, ymd } from '@/lib/jobs';
 import { SESSION_KEY, type Session } from '@/lib/session';
 
@@ -39,27 +39,42 @@ export function payload(data: unknown): Record<string, unknown> {
   return inner;
 }
 
-export async function refreshJobAlarms() {
+/** A call with the saved session; a run-out token (12 h) signs in again
+ *  quietly with the saved PIN, as the app does. Null when signed out. */
+async function withSession<T>(fn: (token: string) => Promise<T>): Promise<T | null> {
   const raw = await SecureStore.getItemAsync(SESSION_KEY);
-  if (!raw) return;
+  if (!raw) return null;
   let s = JSON.parse(raw) as Session;
+  try {
+    return await fn(s.token);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    const { token, staff } = await staffLogin(s.host, s.pin);
+    s = { ...s, token, staff };
+    await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(s));
+    return fn(s.token);
+  }
+}
+
+/** Pick-up driver opened or touched the app while "team finished" rang: it
+ *  stops here at once, and on the server (no more on-time alerts). */
+let acking = false;
+export async function ackPickupAlerts() {
+  if (!pickupRinging() || acking) return;
+  acking = true;
+  stopPickupAlarms();
+  try { await withSession((tk) => staffAlertAck(tk)); } catch { /* the next touch or load tries again */ } finally { acking = false; }
+}
+
+export async function refreshJobAlarms() {
   const now = Date.now();
   // This week as the jobs page loads it (saved, so the next launch shows the
   // new status straight away), stretched to two days ahead for the alerts.
   const week = jobsWeek(new Date(now));
   const ahead = ymd(new Date(now + 2 * DAY));
   const from = week.from, to = ahead > week.to ? ahead : week.to;
-  let reply;
-  try {
-    reply = await staffJobs(s.token, from, to);
-  } catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 401) throw e;
-    // Token ran out (12 h): sign in again quietly with the saved PIN, as the app does.
-    const { token, staff } = await staffLogin(s.host, s.pin);
-    s = { ...s, token, staff };
-    await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(s));
-    reply = await staffJobs(s.token, from, to);
-  }
+  const reply = await withSession((tk) => staffJobs(tk, from, to));
+  if (!reply) return;
   const name = jobsCacheName(new Date(now));
   const saved: JobsReply = { ...reply, jobs: reply.jobs.filter((j) => j.booking.booking_date <= week.to) };
   writeCacheNow(name, saved);
@@ -70,7 +85,7 @@ export async function refreshJobAlarms() {
 
 async function alarmTitles() {
   const lang = ((await SecureStore.getItemAsync('giokx.business.lang')) === 'ms' ? 'ms' : 'en') as StaffLang;
-  return { start: staffText(lang, 'remind.start'), finish: staffText(lang, 'remind.finish') };
+  return { start: staffText(lang, 'remind.start'), finish: staffText(lang, 'remind.finish'), pickup: staffText(lang, 'remind.pickup') };
 }
 
 /** A late-job alert sent on the minute by the server (web
@@ -83,7 +98,7 @@ export async function ringFromPush(data: unknown) {
   // once when it reconnects. One without `at` is from before that rule.
   const at = Number(p.at);
   if (!Number.isFinite(at) || Date.now() - at > LATE_MS) return true;
-  ringJobAlarm(p.id, p.kind === 'finish' ? 'finish' : 'start', String(p.date ?? ''), await alarmTitles());
+  ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles());
   await jobAlarmsSettled();
   return true;
 }

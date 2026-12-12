@@ -43,6 +43,8 @@ export interface StaffJob {
   arrived_at?: string | null;
   started_at?: string | null;
   completed_at?: string | null;
+  /** Pick-up driver: when they saw the "team finished" alert (it stops ringing). */
+  alert_ack_at?: string | null;
   team_members: Person[];
   send_drivers?: (Person & { pickup_for: string[] })[];
   pickup_drivers?: (Person & { pickup_for: string[] })[];
@@ -82,7 +84,7 @@ export interface JobsReply {
   offDays: { off_date: string; note: string | null }[];
   time_format?: '12h' | '24h';
   /** Settings → Team → Late job alerts; absent means on. */
-  job_alerts?: { start?: boolean; finish?: boolean };
+  job_alerts?: { start?: boolean; finish?: boolean; pickup?: boolean };
   /** Chat switched on for the company, and for this staff member's role. */
   chat?: { enabled: boolean; roleAllowed: boolean };
 }
@@ -98,5 +100,8 @@ export const staffJobs = (token: string, startDate: string, endDate: string) =>
   call<JobsReply>('staff-jobs', { startDate, endDate }, token);
 
 /** `at`: when the tap was made. A tap made offline is sent later with it. */
+/** A pick-up driver saw the "team finished" alert (web staff-alert-ack). */
+export const staffAlertAck = (token: string) => call<{ ok: boolean; acked: number }>('staff-alert-ack', {}, token);
+
 export const staffUpdateStatus = (token: string, assignmentId: string, status: string, at?: string) =>
   call<{ ok: boolean }>('staff-update-status', { assignmentId, status, ...(at ? { at } : {}) }, token);

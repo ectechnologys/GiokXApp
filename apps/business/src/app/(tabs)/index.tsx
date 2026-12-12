@@ -174,11 +174,11 @@ export default function Schedule() {
   const all = useMemo(() => data?.jobs ?? [], [data]);
   // Late-job alarms on the phone (lib/jobAlarms): worked out again whenever
   // the jobs change, so a started or completed job stops ringing at once.
-  const alarmStart = t('remind.start'), alarmFinish = t('remind.finish');
+  const alarmStart = t('remind.start'), alarmFinish = t('remind.finish'), alarmPickup = t('remind.pickup');
   useEffect(() => {
     if (!data) return;
-    syncJobAlarms(data.jobs, data.job_alerts, from, to, { start: alarmStart, finish: alarmFinish });
-  }, [data, from, to, alarmStart, alarmFinish]);
+    syncJobAlarms(data.jobs, data.job_alerts, from, to, { start: alarmStart, finish: alarmFinish, pickup: alarmPickup });
+  }, [data, from, to, alarmStart, alarmFinish, alarmPickup]);
   const jobs = useMemo(() => all.filter((j) => j.booking.booking_date === key).sort(byTime), [all, key]);
   const h24 = data?.time_format === '24h';
   const doneCount = jobs.filter(isDone).length;

@@ -38,8 +38,9 @@ const SOON_MS = 48 * 3_600_000;
 /** Never set one for a moment that has (all but) passed: it would ring at once. */
 const LEAD_MS = 5_000;
 
-export type JobAlerts = { start?: boolean; finish?: boolean } | undefined;
-export type AlarmTitles = { start: string; finish: string };
+export type JobAlerts = { start?: boolean; finish?: boolean; pickup?: boolean } | undefined;
+export type AlarmTitles = { start: string; finish: string; pickup: string };
+type Kind = 'start' | 'finish' | 'pickup';
 
 /** 'YYYY-MM-DD' + 'HH:MM' → the phone's local time (the web's localMs). */
 function localMs(date: string, time: string): number | null {
@@ -49,7 +50,7 @@ function localMs(date: string, time: string): number | null {
   return new Date(+d[1], +d[2] - 1, +d[3], +t[1], +t[2], 0, 0).getTime();
 }
 
-type Planned = { id: string; at: number; kind: 'start' | 'finish'; date: string };
+type Planned = { id: string; at: number; kind: Kind; date: string };
 
 /** Android mutes an app's second sound within about a second of its first
  *  ("Muting recently noisy") and delivers these alerts in batches, so two late
@@ -92,7 +93,45 @@ export function plan(jobs: StaffJob[], alerts: JobAlerts, now: number): Planned[
       out.push({ id: `${PREFIX}${j.assignment_id}:${kind}:${n + 1}`, at, kind, date: j.booking.booking_date });
     }
   }
+  // Pick-up drivers: once the whole team has tapped Complete, until the driver
+  // opens or touches the app (acked) or taps On the way. The one waiting longest.
+  const waiting = alerts?.pickup === false ? undefined : jobs
+    .filter((j) => j.kind === 'driver' && j.driver_leg === 'pickup' && j.job_status === 'pending'
+      && !j.alert_ack_at && !acked.has(j.assignment_id) && j.booking.booking_date >= yesterday)
+    .map((j) => ({ j, done: parseTime(j.team_time?.completed_at)?.getTime() ?? NaN }))
+    .filter((x) => Number.isFinite(x.done))
+    .sort((a, b) => a.done - b.done || a.j.assignment_id.localeCompare(b.j.assignment_id))[0];
+  if (waiting) {
+    const until = Math.max(now, waiting.done) + RUN_MS;
+    for (let n = 0; ; n++) {
+      const at = waiting.done + n * REPEAT_MS;
+      if (at > until) break;
+      out.push({ id: `${PREFIX}${waiting.j.assignment_id}:pickup:${n + 1}`, at, kind: 'pickup', date: waiting.j.booking.booking_date });
+    }
+  }
   return out;
+}
+
+/** Pick-ups this phone has marked seen (until the server's answer says so too). */
+const acked = new Set<string>();
+/** Pick-up alerts due now, from the last update. */
+let pickupsDue: string[] = [];
+/** A pick-up alert is ringing (the next touch in the app stops it). */
+export function pickupRinging() { return pickupsDue.length > 0; }
+
+/** The driver opened or touched the app: the pick-up alerts stop here. */
+export function stopPickupAlarms() {
+  for (const a of pickupsDue) acked.add(a);
+  pickupsDue = [];
+  chain = chain.then(async () => {
+    for (const n of await Notifications.getAllScheduledNotificationsAsync()) {
+      if (n.identifier.startsWith(PREFIX) && n.identifier.includes(':pickup:')) await Notifications.cancelScheduledNotificationAsync(n.identifier);
+    }
+    for (const n of await Notifications.getPresentedNotificationsAsync()) {
+      const i = n.request.identifier;
+      if (i.startsWith(PREFIX) && i.includes(':pickup:')) await Notifications.dismissNotificationAsync(i);
+    }
+  }).catch(() => {});
 }
 
 async function makeChannel() {
@@ -117,6 +156,7 @@ export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string,
   chain = chain.then(async () => {
     const now = Date.now();
     const want = plan(jobs, alerts, now);
+    pickupsDue = [...new Set(want.filter((p) => p.kind === 'pickup' && p.at <= now).map((p) => p.id.split(':')[1]))];
     const wantIds = new Set(want.map((p) => p.id));
     const set = (await Notifications.getAllScheduledNotificationsAsync()).filter((n) => n.identifier.startsWith(PREFIX));
     // One set for an earlier sound (another channel) is set again on this one.
@@ -144,7 +184,7 @@ export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string,
       await Notifications.scheduleNotificationAsync({
         identifier: p.id,
         content: {
-          title: p.kind === 'start' ? titles.start : titles.finish,
+          title: titles[p.kind],
           body: '',
           sound: CHANNEL.sound,
           data: { url: '/jobs', alarm: '1', timeout: String(REPEAT_MS - 10_000), ch: CHANNEL.id, v: '4', date: p.date },
@@ -158,8 +198,11 @@ export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string,
 /** The server's on-time copy of an alert (web functions/staff-app-alerts):
  *  ring it now, under the same id, and drop this phone's own copy, which
  *  Android may deliver minutes late. One already showing isn't rung again. */
-export function ringJobAlarm(id: string, kind: 'start' | 'finish', date: string, titles: AlarmTitles) {
+export function ringJobAlarm(id: string, kind: Kind, date: string, titles: AlarmTitles) {
   if (!id.startsWith(PREFIX)) return;
+  // Seen on this phone already (the server may not have heard yet).
+  if (kind === 'pickup' && acked.has(id.split(':')[1])) return;
+  if (kind === 'pickup' && !pickupsDue.includes(id.split(':')[1])) pickupsDue = [...pickupsDue, id.split(':')[1]];
   chain = chain.then(async () => {
     // This one and every earlier one still waiting (Android may hand out the
     // 8:25 alert after the server's 8:30 one).
@@ -182,7 +225,7 @@ export function ringJobAlarm(id: string, kind: 'start' | 'finish', date: string,
     await Notifications.scheduleNotificationAsync({
       identifier: id,
       content: {
-        title: kind === 'start' ? titles.start : titles.finish,
+        title: titles[kind],
         body: '',
         sound: CHANNEL.sound,
         data: { url: '/jobs', alarm: '1', timeout: String(REPEAT_MS - 10_000), ch: CHANNEL.id, v: '4', date },

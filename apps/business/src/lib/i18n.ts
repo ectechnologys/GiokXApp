@@ -103,6 +103,7 @@ const DICT = {
     // Overdue-job reminders (team only)
     'remind.start':           'Job should have started',
     'remind.finish':          'Job should have finished',
+    'remind.pickup':          'Team finished – time to pick up',
     // Payment status labels
     'payment.paid':           'Paid',
     'payment.cash':           'Cash',
@@ -247,6 +248,7 @@ const DICT = {
     // Peringatan kerja lewat (ahli pasukan sahaja)
     'remind.start':           'Kerja sepatutnya sudah bermula',
     'remind.finish':          'Kerja sepatutnya sudah selesai',
+    'remind.pickup':          'Pasukan sudah siap – masa untuk ambil',
     'payment.paid':           'Sudah Bayar',
     'payment.cash':           'Tunai',
     'payment.unpaid':         'Belum Bayar',
