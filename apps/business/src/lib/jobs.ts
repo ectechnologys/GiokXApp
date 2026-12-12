@@ -77,13 +77,17 @@ export function stepTimes(j: StaffJob): (Date | null)[] {
   return [parseTime(j.arrived_at), parseTime(j.started_at), parseTime(j.completed_at)];
 }
 
-// A cleaning job can't be completed until an hour after it was started (a
-// mis-tap or a shortcut otherwise). Team jobs only.
+// A cleaning job can't be completed until a while after it was started (a
+// mis-tap or a shortcut otherwise): Settings → Team → Complete button wait,
+// which the server puts on each team card (complete_lock_min, 0 = off). An
+// older reply without it keeps the hour. Team jobs only.
 const COMPLETE_LOCK_MS = 60 * 60_000;
 export function completeOpensAt(j: StaffJob): Date | null {
   if (j.kind === 'driver' || j.job_status !== 'in_progress') return null;
+  const lock = typeof j.complete_lock_min === 'number' ? j.complete_lock_min * 60_000 : COMPLETE_LOCK_MS;
+  if (lock <= 0) return null;
   const s = parseTime(j.started_at);
-  return s ? new Date(s.getTime() + COMPLETE_LOCK_MS) : null;
+  return s ? new Date(s.getTime() + lock) : null;
 }
 
 export function addressOf(j: StaffJob): { line1: string; line2: string } {

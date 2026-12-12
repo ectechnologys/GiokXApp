@@ -45,6 +45,8 @@ export interface StaffJob {
   completed_at?: string | null;
   /** Pick-up driver: when they saw the "team finished" alert (it stops ringing). */
   alert_ack_at?: string | null;
+  /** Team card: minutes after Start Job before Complete unlocks (0 = off). */
+  complete_lock_min?: number;
   team_members: Person[];
   send_drivers?: (Person & { pickup_for: string[] })[];
   pickup_drivers?: (Person & { pickup_for: string[] })[];
