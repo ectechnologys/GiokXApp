@@ -105,7 +105,10 @@ export const staffJobs = (token: string, startDate: string, endDate: string) =>
 
 /** `at`: when the tap was made. A tap made offline is sent later with it. */
 /** A pick-up driver saw the "team finished" alert (web staff-alert-ack). */
-export const staffAlertAck = (token: string) => call<{ ok: boolean; acked: number }>('staff-alert-ack', {}, token);
+/** No body: a pick-up driver saw "Ready for pick-up". `{ kind: 'driver', appointmentId }`:
+ *  a team member tapped OK on "Your driver has arrived" (stops it for the whole team). */
+export const staffAlertAck = (token: string, body: { kind?: 'driver'; appointmentId?: string } = {}) =>
+  call<{ ok: boolean; acked: number }>('staff-alert-ack', body, token);
 
 export const staffUpdateStatus = (token: string, assignmentId: string, status: string, at?: string) =>
   call<{ ok: boolean; changed?: boolean }>('staff-update-status', { assignmentId, status, ...(at ? { at } : {}) }, token);

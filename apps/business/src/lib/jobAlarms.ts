@@ -132,6 +132,15 @@ let pickupsDue: string[] = [];
 export function pickupRinging() { return pickupsDue.length > 0; }
 
 /** The driver opened or touched the app: the pick-up alerts stop here. */
+/** "Your driver has arrived" was seen (here or by a teammate): its alert goes. */
+export function dismissDriverAlarm(assignmentId: string) {
+  chain = chain.then(async () => {
+    for (const n of await Notifications.getPresentedNotificationsAsync()) {
+      if (n.request.identifier.startsWith(`${PREFIX}${assignmentId}:driver:`)) await Notifications.dismissNotificationAsync(n.request.identifier);
+    }
+  }).catch(() => {});
+}
+
 export function stopPickupAlarms(): string[] {
   const was = pickupsDue;
   for (const a of pickupsDue) acked.set(a, Date.now());

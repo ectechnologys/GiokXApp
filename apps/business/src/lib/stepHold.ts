@@ -18,6 +18,11 @@ export function sendGate(tenantId: string, appointmentId: string, memberId: stri
   sendLive(tenantId, 'step_gate', { appointmentId, memberId, status });
 }
 
+/** A team member tapped OK on "Your driver has arrived": teammates' pop-ups close. */
+export function sendDriverSeen(tenantId: string, appointmentId: string, memberId: string) {
+  sendLive(tenantId, 'driver_seen', { appointmentId, memberId });
+}
+
 function sendLive(tenantId: string, event: string, payload: Record<string, unknown>) {
   void fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
     method: 'POST',

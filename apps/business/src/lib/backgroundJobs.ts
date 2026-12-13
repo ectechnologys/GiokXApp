@@ -9,13 +9,14 @@
 // Defined in the app's first module (index.js): Android loads the app without
 // any screen to run it. Same pattern as the customer app's lib/backgroundSync.
 import * as Notifications from 'expo-notifications';
+import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as TaskManager from 'expo-task-manager';
 
 import { ApiError, staffAlertAck, staffJobs, staffLogin, type JobsReply } from '@/lib/api';
 import { staffText, type StaffLang } from '@/lib/i18n';
 import { writeCacheNow } from '@/lib/cache';
-import { jobAlarmsSettled, pickupRinging, ringJobAlarm, stopPickupAlarms, syncJobAlarms } from '@/lib/jobAlarms';
+import { dismissDriverAlarm, jobAlarmsSettled, pickupRinging, ringJobAlarm, stopPickupAlarms, syncJobAlarms } from '@/lib/jobAlarms';
 import { jobsCacheName, jobsWeek, ymd } from '@/lib/jobs';
 import { SESSION_KEY, type Session } from '@/lib/session';
 
@@ -96,6 +97,58 @@ async function alarmTitles() {
   return { start: staffText(lang, 'remind.start'), finish: staffText(lang, 'remind.finish'), pickup: staffText(lang, 'remind.pickup'), driver: staffText(lang, 'remind.driver') };
 }
 
+/** "Your driver has arrived" pop-ups waiting for the jobs screen (team
+ *  assignment id + when the driver arrived). Kept on the phone, so one that
+ *  rang while the app was closed still shows when it's opened. */
+export type DriverPop = { id: string; at: number };
+const POP_KEY = 'giokx.business.driverPop';
+const POP_MS = 15 * 60_000;
+let popFn: ((pops: DriverPop[]) => void) | null = null;
+async function readPops(): Promise<DriverPop[]> {
+  try {
+    const list = JSON.parse((await SecureStore.getItemAsync(POP_KEY)) ?? '[]') as DriverPop[];
+    return list.filter((p) => p && typeof p.id === 'string' && Date.now() - p.at < POP_MS);
+  } catch { return []; }
+}
+async function addDriverPop(id: string, at: number) {
+  const list = [...(await readPops()).filter((p) => p.id !== id), { id, at }];
+  await SecureStore.setItemAsync(POP_KEY, JSON.stringify(list)).catch(() => {});
+  popFn?.(list);
+}
+export function onDriverArrived(fn: typeof popFn) {
+  popFn = fn;
+  if (fn) void readPops().then((l) => { if (l.length) fn(l); });
+}
+/** These pop-ups were seen (OK here, or a teammate's): gone, alert and all. */
+export async function dropDriverPops(ids: string[]) {
+  for (const id of ids) dismissDriverAlarm(id);
+  const left = (await readPops()).filter((p) => !ids.includes(p.id));
+  await SecureStore.setItemAsync(POP_KEY, JSON.stringify(left)).catch(() => {});
+}
+/** OK on the pop-up: the whole team on those jobs stops (no 5-minute alert). */
+export async function ackDriverArrived(ids: string[], appointmentIds: string[]) {
+  await dropDriverPops(ids);
+  for (const appointmentId of appointmentIds) {
+    try { await withSession((tk) => staffAlertAck(tk, { kind: 'driver', appointmentId })); } catch { /* the 2nd alert may still come */ }
+  }
+}
+AppState.addEventListener('change', (st) => {
+  if (st === 'active' && popFn) void readPops().then((l) => { if (l.length) popFn?.(l); });
+});
+
+const RUNG_KEY = 'giokx.business.rung';
+const rungNow = new Set<string>();
+/** True if this alert id already rang on this phone (kept for the last 60). */
+async function alreadyRung(id: string) {
+  if (rungNow.has(id)) return true;
+  rungNow.add(id);
+  let list: string[] = [];
+  try { list = JSON.parse((await SecureStore.getItemAsync(RUNG_KEY)) ?? '[]'); } catch { list = []; }
+  if (list.includes(id)) return true;
+  await SecureStore.setItemAsync(RUNG_KEY, JSON.stringify([...list, id].slice(-60))).catch(() => {});
+  return false;
+}
+
 /** A late-job alert sent on the minute by the server (web
  *  functions/staff-app-alerts): rings at once, open, in the background or closed. */
 export async function ringFromPush(data: unknown) {
@@ -106,7 +159,17 @@ export async function ringFromPush(data: unknown) {
   // once when it reconnects. One without `at` is from before that rule.
   const at = Number(p.at);
   if (!Number.isFinite(at) || Date.now() - at > LATE_MS) return true;
+  // The server sends an alert's first ring twice (at once, and again from the
+  // every-minute sweep in case the first was lost). Ring each alert once, even
+  // if it was opened or swiped away in between.
+  if (await alreadyRung(p.id)) return true;
   ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' || p.kind === 'driver' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles(), at);
+  // "Your driver has arrived": the jobs screen shows its pop-up now, or when
+  // the app is next opened. The time is the driver's (the 2nd alert is +5 min).
+  if (p.kind === 'driver') {
+    const nth = Number(p.id.slice(p.id.lastIndexOf(':') + 1)) || 1;
+    await addDriverPop(p.id.split(':')[1], at - (nth - 1) * 5 * 60_000);
+  }
   await jobAlarmsSettled();
   return true;
 }

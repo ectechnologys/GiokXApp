@@ -18,15 +18,16 @@ import { useLiveTopics } from '@/lib/live';
 import { playIncoming } from '@/lib/sounds';
 import { teamUnread, useKeepTeam, useTeamStore } from '@/lib/teamChat';
 import { dateLocale, useT } from '@/lib/i18n';
-import { jobsCacheName, jobsWeek, legMinutes, stepIndex, stepsFor, ymd } from '@/lib/jobs';
+import { jobsCacheName, jobsWeek, legMinutes, parseTime, stepIndex, stepsFor, ymd } from '@/lib/jobs';
 import * as outbox from '@/lib/outbox';
 import { readCache, writeCache } from '@/lib/cache';
-import { ackPickupAlerts, onJobsRefreshed, onPickupSeen } from '@/lib/backgroundJobs';
+import { ackDriverArrived, ackPickupAlerts, dropDriverPops, onDriverArrived, onJobsRefreshed, onPickupSeen, type DriverPop } from '@/lib/backgroundJobs';
 import { pickupRinging, syncJobAlarms } from '@/lib/jobAlarms';
 import { PickupReady } from '@/components/PickupReady';
+import { DriverArrived } from '@/components/DriverArrived';
 import { DayBanners, DayHero } from '@/components/DayStatus';
 import { ArrivePhoto } from '@/components/ArrivePhoto';
-import { HOLD_MS, sendGate, sendHold, type Hold } from '@/lib/stepHold';
+import { HOLD_MS, sendDriverSeen, sendGate, sendHold, type Hold } from '@/lib/stepHold';
 import { useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
 
@@ -225,6 +226,24 @@ export default function Schedule() {
   const [pickupIds, setPickupIds] = useState<string[]>([]);
   useEffect(() => { onPickupSeen((ids) => setPickupIds(ids)); return () => onPickupSeen(null); }, []);
   const pickupJobs = useMemo(() => all.filter((j) => pickupIds.includes(j.assignment_id)), [all, pickupIds]);
+  // "Your driver has arrived" pop-up (team members): from the alert, now or
+  // when the app is next opened.
+  const [driverPops, setDriverPops] = useState<DriverPop[]>([]);
+  // Bookings whose pop-up a teammate already OK'd (live, before the jobs reload).
+  const [seenAppts, setSeenAppts] = useState<string[]>([]);
+  useEffect(() => { onDriverArrived(setDriverPops); return () => onDriverArrived(null); }, []);
+  const driverItems = useMemo(() => driverPops.flatMap((p) => {
+    const job = all.find((j) => j.assignment_id === p.id);
+    // Already seen by someone on the team (OK on their phone).
+    if (!job || seenAppts.includes(job.booking.id) || (parseTime(job.alert_ack_at)?.getTime() ?? 0) >= p.at) return [];
+    return [{ job, at: p.at }];
+  }), [all, driverPops, seenAppts]);
+  // Seen by a teammate: this phone's alert and saved pop-up go too.
+  useEffect(() => {
+    const gone = driverPops.filter((p) => all.some((j) => j.assignment_id === p.id)
+      && !driverItems.some((x) => x.job.assignment_id === p.id)).map((p) => p.id);
+    if (gone.length) void dropDriverPops(gone);
+  }, [driverPops, driverItems, all]);
   const cardY = useRef<Record<string, number>>({});
   const [focusId, setFocusId] = useState<string | null>(null);
   const viewPickup = (j: StaffJob) => {
@@ -232,6 +251,13 @@ export default function Schedule() {
     const [y, m, d] = j.booking.booking_date.split('-').map(Number);
     goTo(new Date(y, m - 1, d));
     setFocusId(j.assignment_id);
+  };
+  const viewDriver = (j: StaffJob) => {
+    const seen = driverItems.map((x) => x.job);
+    setDriverPops([]);
+    void ackDriverArrived(seen.map((x) => x.assignment_id), seen.map((x) => x.booking.id));
+    if (me) for (const x of seen) sendDriverSeen(me.tenant_id, x.booking.id, me.id);
+    viewPickup(j);
   };
   useEffect(() => {
     if (!focusId) return;
@@ -307,6 +333,12 @@ export default function Schedule() {
       if (!p?.appointmentId || !p?.memberId || p.memberId === me?.id) return;
       if (p.on) setHolds((h) => ({ ...h, [p.appointmentId]: { by: String(p.name || ''), memberId: String(p.memberId), until: Date.now() + HOLD_MS } }));
       else dropHold(String(p.appointmentId), String(p.memberId));
+      return;
+    }
+    if (event === 'driver_seen') {
+      // A teammate tapped OK on "Your driver has arrived": mine closes too.
+      if (!p?.appointmentId || p.memberId === me?.id) return;
+      setSeenAppts((v) => (v.includes(String(p.appointmentId)) ? v : [...v, String(p.appointmentId)]));
       return;
     }
     if (event === 'step_gate') {
@@ -622,6 +654,7 @@ export default function Schedule() {
 
       <ArrivePhoto job={arriving} onClose={cancelArrive} onTaken={arriveWithPhoto} />
       <PickupReady jobs={pickupJobs} h24={h24} onOk={viewPickup} />
+      {!pickupJobs.length && <DriverArrived items={driverItems} h24={h24} onOk={viewDriver} />}
 
       <SafeAreaView edges={['bottom']} style={s.tabBar}>
         {([['jobs', t('nav.jobs'), Briefcase], ['chats', t('nav.chats'), MessageCircle]] as const).map(([id, label, Icon]) => {
