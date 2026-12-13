@@ -4,6 +4,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Moon, PartyPopper, Sparkles } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { useT } from '@/lib/i18n';
 
 type Props = {
@@ -11,8 +12,8 @@ type Props = {
   off?: { note: string | null };
 };
 
-const AMBER = { tile: ['#f59e0b', '#fbbf24', '#facc15'] as const, glow: '#fde68a', pill: '#fffbeb', ring: '#fde68a', dot: '#f59e0b', text: '#b45309', spark: '#fbbf24' };
-const RED = { tile: ['#ef4444', '#f43f5e', '#f97316'] as const, glow: '#fecaca', pill: '#fef2f2', ring: '#fecaca', dot: '#ef4444', text: '#b91c1c', spark: '#f87171' };
+const AMBER = { tile: ['#f59e0b', '#fbbf24', '#facc15'] as const, glow: '#fde68a', shadow: 'rgba(245,158,11,0.3)', pill: '#fffbeb', ring: '#fde68a', dot: '#f59e0b', text: '#b45309', spark: '#fbbf24' };
+const RED = { tile: ['#ef4444', '#f43f5e', '#f97316'] as const, glow: '#fecaca', shadow: 'rgba(239,68,68,0.3)', pill: '#fef2f2', ring: '#fecaca', dot: '#ef4444', text: '#b91c1c', spark: '#f87171' };
 
 /** The big card for a day off or holiday with no jobs. */
 export function DayHero({ holiday, off, dateText }: Props & { dateText: string }) {
@@ -21,8 +22,19 @@ export function DayHero({ holiday, off, dateText }: Props & { dateText: string }
   const Icon = off ? Moon : PartyPopper;
   return (
     <View style={s.hero}>
-      <View style={[s.glow, { backgroundColor: k.glow }]} />
-      <LinearGradient colors={k.tile} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.tile, { shadowColor: k.dot }]}>
+      {/* Web: a soft blurred glow behind the tile, fading out at the edge. */}
+      <Svg width={GLOW} height={GLOW} style={s.glow} pointerEvents="none">
+        <Defs>
+          <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={k.glow} stopOpacity={0.6} />
+            <Stop offset="0.5" stopColor={k.glow} stopOpacity={0.45} />
+            <Stop offset="1" stopColor={k.glow} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={GLOW / 2} cy={GLOW / 2} r={GLOW / 2} fill="url(#glow)" />
+      </Svg>
+      <LinearGradient colors={k.tile} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={[s.tile, { boxShadow: `0 20px 25px -5px ${k.shadow}, 0 8px 10px -6px ${k.shadow}` }]}>
         <Icon size={40} color="#fff" strokeWidth={2} />
       </LinearGradient>
       <View style={[s.pill, { backgroundColor: k.pill, borderColor: k.ring }]}>
@@ -63,11 +75,13 @@ export function DayBanners({ holiday, off }: Props) {
   );
 }
 
+const GLOW = 152;
+
 const s = StyleSheet.create({
   hero: { alignItems: 'center', paddingVertical: 40, paddingHorizontal: 24 },
-  glow: { position: 'absolute', top: 28, width: 104, height: 104, borderRadius: 52, opacity: 0.45 },
-  tile: { width: 80, height: 80, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 20,
-    shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  // Centred on the 80 tile, which starts 40 down (the card's top padding).
+  glow: { position: 'absolute', top: 40 + 40 - GLOW / 2 },
+  tile: { width: 80, height: 80, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 4, marginBottom: 8 },
   pillDot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 12, fontWeight: '700', letterSpacing: 1.8, textTransform: 'uppercase' },
