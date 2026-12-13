@@ -93,7 +93,7 @@ export async function refreshJobAlarms() {
 
 async function alarmTitles() {
   const lang = ((await SecureStore.getItemAsync('giokx.business.lang')) === 'ms' ? 'ms' : 'en') as StaffLang;
-  return { start: staffText(lang, 'remind.start'), finish: staffText(lang, 'remind.finish'), pickup: staffText(lang, 'remind.pickup') };
+  return { start: staffText(lang, 'remind.start'), finish: staffText(lang, 'remind.finish'), pickup: staffText(lang, 'remind.pickup'), driver: staffText(lang, 'remind.driver') };
 }
 
 /** A late-job alert sent on the minute by the server (web
@@ -106,7 +106,7 @@ export async function ringFromPush(data: unknown) {
   // once when it reconnects. One without `at` is from before that rule.
   const at = Number(p.at);
   if (!Number.isFinite(at) || Date.now() - at > LATE_MS) return true;
-  ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles(), at);
+  ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' || p.kind === 'driver' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles(), at);
   await jobAlarmsSettled();
   return true;
 }

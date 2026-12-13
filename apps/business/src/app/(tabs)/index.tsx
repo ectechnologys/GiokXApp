@@ -213,13 +213,13 @@ export default function Schedule() {
   const all = useMemo(() => data?.jobs ?? [], [data]);
   // Late-job alarms on the phone (lib/jobAlarms): worked out again whenever
   // the jobs change, so a started or completed job stops ringing at once.
-  const alarmStart = t('remind.start'), alarmFinish = t('remind.finish'), alarmPickup = t('remind.pickup');
+  const alarmStart = t('remind.start'), alarmFinish = t('remind.finish'), alarmPickup = t('remind.pickup'), alarmDriver = t('remind.driver');
   useEffect(() => {
     if (!data) return;
-    syncJobAlarms(data.jobs, data.job_alerts, from, to, { start: alarmStart, finish: alarmFinish, pickup: alarmPickup });
+    syncJobAlarms(data.jobs, data.job_alerts, from, to, { start: alarmStart, finish: alarmFinish, pickup: alarmPickup, driver: alarmDriver });
     // Opened from the alert (the app was closed): coming in counts as seen.
     if (pickupRinging() && AppState.currentState === 'active' && Date.now() - cameIn < 15_000) void ackPickupAlerts();
-  }, [data, from, to, alarmStart, alarmFinish, alarmPickup]);
+  }, [data, from, to, alarmStart, alarmFinish, alarmPickup, alarmDriver]);
 
   // "Ready for pick-up" pop-up: the pick-ups whose alert the driver just saw.
   const [pickupIds, setPickupIds] = useState<string[]>([]);

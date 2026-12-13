@@ -39,8 +39,9 @@ const SOON_MS = 48 * 3_600_000;
 const LEAD_MS = 5_000;
 
 export type JobAlerts = { start?: boolean; finish?: boolean; pickup?: boolean } | undefined;
-export type AlarmTitles = { start: string; finish: string; pickup: string };
-type Kind = 'start' | 'finish' | 'pickup';
+export type AlarmTitles = { start: string; finish: string; pickup: string; driver: string };
+/** driver: the pick-up driver arrived after the team finished (server only, rung twice). */
+type Kind = 'start' | 'finish' | 'pickup' | 'driver';
 
 /** 'YYYY-MM-DD' + 'HH:MM' → the phone's local time (the web's localMs). */
 function localMs(date: string, time: string): number | null {
@@ -191,6 +192,9 @@ export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string,
     for (const n of shown) newest.set(jobOf(n.request.identifier), Math.max(newest.get(jobOf(n.request.identifier)) ?? 0, n.date));
     for (const n of shown) {
       const job = jobOf(n.request.identifier);
+      // "Driver has arrived" comes only from the server (two, 5 minutes apart)
+      // and isn't in this phone's plan: it stays until it times out or is cleared.
+      if (job.endsWith(':driver') && current(n.request)) continue;
       if (!due.has(job) || n.date < (newest.get(job) ?? 0) || !current(n.request)) await Notifications.dismissNotificationAsync(n.request.identifier);
     }
     const missing = want.filter((p) => !have.has(p.id) && p.at > now + LEAD_MS);
