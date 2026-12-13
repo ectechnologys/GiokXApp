@@ -24,6 +24,7 @@ import { readCache, writeCache } from '@/lib/cache';
 import { ackPickupAlerts, onJobsRefreshed, onPickupSeen } from '@/lib/backgroundJobs';
 import { pickupRinging, syncJobAlarms } from '@/lib/jobAlarms';
 import { PickupReady } from '@/components/PickupReady';
+import { DayBanners, DayHero } from '@/components/DayStatus';
 import { useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
 
@@ -389,7 +390,7 @@ export default function Schedule() {
         {!!error && <View style={[s.banner, s.redBanner]}><Text style={s.redText}>{error === 'offline' ? t('app.offlineList') : error}</Text></View>}
 
         <View style={s.stats}>
-          <Stat k={t('dashboard.jobs')} v={jobs.length} color={c.ink} />
+          <Stat k={t('dashboard.jobs')} v={jobs.length} color={c.ink} first />
           <Stat k={t('dashboard.inProgress')} v={busyCount} color="#d97706" />
           <Stat k={t('dashboard.completed')} v={doneCount} color="#059669" />
         </View>
@@ -430,17 +431,15 @@ export default function Schedule() {
         {isFuture && jobs.length > 0 && (
           <View style={[s.banner, s.greyBanner]}><Text style={s.greyText}>{t('dashboard.futureLocked', { date: short(day) })}</Text></View>
         )}
-        {(holiday || off) && jobs.length > 0 && (
-          <View style={[s.banner, off ? s.amberBanner : s.redBanner]}>
-            <Text style={off ? s.amberText : s.redText}>{off ? `${t('dashboard.dayOff')}${off.note ? ` · ${off.note}` : ''}` : `${t('app.holiday')} · ${holiday!.name}`}</Text>
-          </View>
-        )}
+        {(holiday || off) && jobs.length > 0 && <DayBanners holiday={holiday} off={off} />}
 
         <Text style={s.dateLine}>{dateText}</Text>
         {loading && !data ? (
           <ActivityIndicator style={{ marginTop: 30 }} color={c.sub} />
         ) : jobs.length === 0 ? (
-          <View style={s.empty}><Text style={s.emptyText}>{holiday ? `${t('app.holiday')} · ${holiday.name}` : off ? t('dashboard.dayOff') : t('dashboard.noJobs', { date: short(day) })}</Text></View>
+          holiday || off
+            ? <DayHero holiday={holiday} off={off} dateText={day.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' })} />
+            : <View style={s.empty}><Text style={s.emptyText}>{t('dashboard.noJobs', { date: short(day) })}</Text></View>
         ) : (
           jobs.map((j, i) => (
             <View key={j.assignment_id} onLayout={(e) => { cardY.current[j.assignment_id] = e.nativeEvent.layout.y; }}>
@@ -492,9 +491,9 @@ const BLUE = '#1f80ff';
 let cameIn = Date.now();
 AppState.addEventListener('change', (st) => { if (st === 'active') cameIn = Date.now(); });
 
-function Stat({ k, v, color }: { k: string; v: number; color: string }) {
+function Stat({ k, v, color, first }: { k: string; v: number; color: string; first?: boolean }) {
   return (
-    <View style={s.stat}>
+    <View style={[s.stat, !first && s.statLine]}>
       <Text style={[s.statV, { color }]}>{v}</Text>
       <Text style={s.statK}>{k}</Text>
     </View>
@@ -521,20 +520,22 @@ const s = StyleSheet.create({
   redText: { color: '#b91c1c', fontSize: 14, fontWeight: '600' },
   goBtn: { alignSelf: 'flex-start', marginTop: 8, backgroundColor: '#d97706', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
   goText: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  stats: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  stat: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: '#f3f4f6', borderRadius: 16, padding: 12 },
-  statV: { fontSize: 30, fontWeight: '700', lineHeight: 32 },
-  statK: { fontSize: 13, fontWeight: '600', color: '#6b7280', marginTop: 4 },
-  weekCard: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#f3f4f6', borderRadius: 16, padding: 12, marginBottom: 16 },
-  weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4, marginBottom: 8 },
-  month: { fontSize: 16, fontWeight: '700', color: '#374151' },
+  // One slim card, three columns split by hairlines.
+  stats: { flexDirection: 'row', backgroundColor: '#fff', borderWidth: 1, borderColor: '#f3f4f6', borderRadius: 16, paddingVertical: 12, marginBottom: 12 },
+  stat: { flex: 1, alignItems: 'center' },
+  statLine: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: '#e5e7eb' },
+  statV: { fontSize: 22, fontWeight: '700', lineHeight: 26 },
+  statK: { fontSize: 12, fontWeight: '600', color: '#6b7280', marginTop: 2 },
+  weekCard: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#f3f4f6', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 10, marginBottom: 16 },
+  weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, marginBottom: 6 },
+  month: { fontSize: 15, fontWeight: '700', color: '#374151' },
   days: { flexDirection: 'row', gap: 4 },
-  day: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 12 },
+  day: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 12 },
   daySel: { backgroundColor: BLUE },
   dayDown: { backgroundColor: '#f3f4f6' },
-  dayNum: { fontSize: 18, fontWeight: '700', color: '#374151' },
+  dayNum: { fontSize: 17, fontWeight: '700', color: '#374151' },
   dayOff: { color: '#d97706', textDecorationLine: 'line-through' },
-  dayName: { fontSize: 12, fontWeight: '600', color: '#9ca3af', marginTop: 2 },
+  dayName: { fontSize: 11, fontWeight: '600', color: '#9ca3af', marginTop: 2 },
   dayDot: { width: 4, height: 4, borderRadius: 2, marginTop: 4 },
   dateLine: { fontSize: 14, fontWeight: '600', color: '#9ca3af', marginBottom: 10, marginLeft: 2 },
   empty: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#f3f4f6', padding: 28, alignItems: 'center' },

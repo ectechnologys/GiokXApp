@@ -1,7 +1,7 @@
 // One job, drawn like the staff web page's card: always open, number + leg +
 // status at the top, the details with small icons, grey blocks for the team,
 // and the next step as a centred coloured button.
-import { Briefcase, CalendarDays, Car, CircleCheck, Clock, MapPin, MessageCircle, Phone, Play, StickyNote, Sparkles, User, Users } from 'lucide-react-native';
+import { Briefcase, CalendarDays, Car, CircleCheck, Clock, Map as MapIcon, MapPin, MessageCircle, Navigation, Phone, Play, StickyNote, Sparkles, User, Users } from 'lucide-react-native';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -149,17 +149,23 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
 
       <View style={dim}>
         {!driver && (
+          // Name with the number under it; round Call and WhatsApp on the right.
           <View style={s.customer}>
-            <Line icon={User} text={b.customer_name} big />
+            <View style={s.flex}>
+              <Text style={s.big} numberOfLines={1}>{b.customer_name}</Text>
+              {!!b.customer_phone && <Text style={s.phone}>{b.customer_phone}</Text>}
+            </View>
             {!!b.customer_phone && (
-              <View style={s.contact}>
-                <Pressable disabled={done} onPress={() => Linking.openURL(`tel:${b.customer_phone}`)} style={s.inline}>
-                  <Phone size={14} color="#1f80ff" /><Text style={s.phone}>{b.customer_phone}</Text>
+              <>
+                <Pressable disabled={done} onPress={() => Linking.openURL(`tel:${b.customer_phone}`)} hitSlop={4} accessibilityLabel="Call"
+                  style={({ pressed }) => [s.round, { backgroundColor: '#eff6ff' }, pressed && { opacity: 0.7 }]}>
+                  <Phone size={16} color="#1f80ff" />
                 </Pressable>
-                <Pressable disabled={done} onPress={() => Linking.openURL(`https://wa.me/${phone}`)} hitSlop={8}>
-                  <MessageCircle size={20} color="#25d366" />
+                <Pressable disabled={done} onPress={() => Linking.openURL(`https://wa.me/${phone}`)} hitSlop={4} accessibilityLabel="WhatsApp"
+                  style={({ pressed }) => [s.round, { backgroundColor: '#ecfdf3' }, pressed && { opacity: 0.7 }]}>
+                  <MessageCircle size={17} color="#16a34a" />
                 </Pressable>
-              </View>
+              </>
             )}
           </View>
         )}
@@ -189,11 +195,11 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
             </View>
             {(!driver || job.job_status !== 'pending') && (
               <View style={s.navRow}>
-                <Pressable disabled={done} onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${where}`)} style={s.navBtn}>
-                  <Text style={s.navText}>Google Maps</Text>
+                <Pressable disabled={done} onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${where}`)} style={({ pressed }) => [s.navBtn, pressed && s.navDown]}>
+                  <MapIcon size={16} color="#1f80ff" /><Text style={s.navText}>Google Maps</Text>
                 </Pressable>
-                <Pressable disabled={done} onPress={() => Linking.openURL(`https://waze.com/ul?q=${where}&navigate=yes`)} style={s.navBtn}>
-                  <Text style={s.navText}>Waze</Text>
+                <Pressable disabled={done} onPress={() => Linking.openURL(`https://waze.com/ul?q=${where}&navigate=yes`)} style={({ pressed }) => [s.navBtn, pressed && s.navDown]}>
+                  <Navigation size={15} color="#1f80ff" /><Text style={s.navText}>Waze</Text>
                 </Pressable>
               </View>
             )}
@@ -268,7 +274,7 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
       </View>
 
       {(onOpenChat || (next && active && btn)) && (() => {
-        if (!next || !active || !btn) return onOpenChat ? <View style={s.actRow}><View style={s.flex} /><ChatBtn onPress={onOpenChat} unread={!!chatUnread} /></View> : null;
+        if (!next || !active || !btn) return onOpenChat ? <View style={[s.actRow, s.actEnd]}><ChatBtn onPress={onOpenChat} unread={!!chatUnread} /></View> : null;
         const off = locked || gateLeft > 0;
         const label = locked
           ? t('action.completeAt', { time: clock(lockUntil!, h24) })
@@ -281,13 +287,11 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
             </Pressable>
           </Nudge>
         );
-        if (!onOpenChat) return button;
-        // Web: the step button centred at half width, the chat button at the right.
+        // The step button across the card, the chat button beside it.
         return (
           <View style={s.actRow}>
-            <View style={s.flex} />
             {button}
-            <View style={[s.flex, s.actEnd]}><ChatBtn onPress={onOpenChat} unread={!!chatUnread} /></View>
+            {onOpenChat && <ChatBtn onPress={onOpenChat} unread={!!chatUnread} />}
           </View>
         );
       })()}
@@ -329,8 +333,8 @@ function Nudge({ on: late, children }: { on: boolean; children: React.ReactNode 
 function ChatBtn({ onPress, unread }: { onPress: () => void; unread: boolean }) {
   return (
     <Pressable onPress={onPress} hitSlop={6} accessibilityLabel="Chat with customer"
-      style={({ pressed }) => [s.chatBtn, pressed && { backgroundColor: '#dbeafe' }]}>
-      <MessageCircle size={17} color="#1f80ff" strokeWidth={2.25} />
+      style={({ pressed }) => [s.chatBtn, pressed && { backgroundColor: '#e5e7eb' }]}>
+      <MessageCircle size={20} color="#374151" strokeWidth={2} />
       {unread && <View style={s.chatDot} />}
     </Pressable>
   );
@@ -372,7 +376,8 @@ const s = StyleSheet.create({
   status: { flexShrink: 0 },
   small: { fontSize: 11, paddingHorizontal: 7 },
   byCard: { alignSelf: 'flex-start', fontSize: 14, fontWeight: '700', color: '#0369a1', backgroundColor: '#f0f9ff', borderWidth: 1, borderColor: '#bae6fd', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, overflow: 'hidden' },
-  customer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 },
+  customer: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   contact: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   top: { alignItems: 'flex-start' },
@@ -381,12 +386,13 @@ const s = StyleSheet.create({
   big: { fontSize: 16, fontWeight: '700', color: '#1f2937' },
   text: { fontSize: 15, fontWeight: '600', color: '#374151', lineHeight: 21 },
   muted: { color: '#9ca3af' },
-  phone: { fontSize: 14, fontWeight: '600', color: '#1f80ff' },
+  phone: { fontSize: 13, fontWeight: '500', color: '#9ca3af', marginTop: 1 },
   dateRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4, marginBottom: 12 },
   today: { fontSize: 11, fontWeight: '700', color: '#fff', backgroundColor: '#111827', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
   navRow: { flexDirection: 'row', gap: 8, marginTop: 8, marginBottom: 12 },
-  navBtn: { flex: 1, borderWidth: 1, borderColor: '#111827', borderRadius: 12, paddingVertical: 7, alignItems: 'center', backgroundColor: '#fff' },
-  navText: { fontSize: 15, fontWeight: '700', color: '#111827' },
+  navBtn: { flex: 1, flexDirection: 'row', gap: 6, height: 40, borderWidth: 1, borderColor: '#cfe1ff', borderRadius: 99, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f5f9ff' },
+  navDown: { backgroundColor: '#e0edff' },
+  navText: { fontSize: 15, fontWeight: '600', color: '#1f80ff' },
   block: { backgroundColor: '#f9fafb', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12 },
   blockTitle: { fontSize: 13, fontWeight: '700', color: '#6b7280' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -402,12 +408,12 @@ const s = StyleSheet.create({
   stamps: { gap: 2 },
   stamp: { fontSize: 13, fontWeight: '600', color: '#6b7280' },
   waiting: { fontSize: 13, fontWeight: '600', color: '#b45309', marginTop: 6 },
-  action: { alignSelf: 'center', width: '50%' },
-  actRow: { flexDirection: 'row', alignItems: 'center' },
+  action: { flex: 1 },
+  actRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   actEnd: { alignItems: 'flex-end' },
-  chatBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#1f80ff', alignItems: 'center', justifyContent: 'center' },
-  chatDot: { position: 'absolute', top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#fff' },
-  actionBtn: { paddingVertical: 10, paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
+  chatBtn: { width: 48, minHeight: 48, borderRadius: 12, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center' },
+  chatDot: { position: 'absolute', top: 9, right: 9, width: 10, height: 10, borderRadius: 5, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#f3f4f6' },
+  actionBtn: { minHeight: 48, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
   actionSmall: { fontSize: 13, textAlign: 'center' },
   halo: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 12, backgroundColor: 'rgba(245, 158, 11, 0.55)' },
   actionText: { fontSize: 16, fontWeight: '700' },
