@@ -15,7 +15,8 @@ import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { call } from '@/lib/api';
-import { payload, ringFromPush } from '@/lib/backgroundJobs';
+import { payload, ringFromPush, showPickupPopup } from '@/lib/backgroundJobs';
+import { notePickupRinging } from '@/lib/jobAlarms';
 import { isViewing, playIncoming } from '@/lib/sounds';
 
 /** Channel ids are permanent on a phone once made (sound included): a new
@@ -90,6 +91,11 @@ Notifications.setNotificationHandler({
     }
     // A late-job alarm (lib/jobAlarms): always the phone's own alert, with its
     // sound and buzz, open or not — as the web page's system notification.
+    if (data.alarm === '1' && AppState.currentState === 'active' && n.request.identifier.includes(':pickup:')) {
+      // Open: "Ready for pick-up" shows its pop-up with the chime.
+      notePickupRinging(n.request.identifier);
+      showPickupPopup();
+    }
     if (data.alarm === '1') return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
     // Not on screen: the phone shows it with the channel's sound.
     if (AppState.currentState !== 'active') {

@@ -30,6 +30,8 @@ const CHANNEL = { id: 'job_ring_v2', name: 'Late job alerts', description: 'When
 const OLD_CHANNELS = ['job_chime_v1', 'job_ring_v1'];
 const PREFIX = 'job-alarm:';
 const REPEAT_MS = 5 * 60_000;
+/** How far the server's clock may be ahead of the phone's. */
+const SKEW_MS = 60_000;
 /** Android lets one app keep about 500 waiting, so each job gets the next
  *  3 hours of chimes, for jobs due in the next 2 days; every load of the jobs
  *  (each open, and every 15 s while open) tops them up again. */
@@ -130,6 +132,11 @@ function seenSince(id: string, serverSeen: number | undefined, done: number) {
 let pickupsDue: string[] = [];
 /** A pick-up alert is ringing (until OK on the "Ready for pick-up" pop-up). */
 export function pickupRinging() { return pickupsDue.length > 0; }
+/** A pick-up alert went off on its own while the app was open: it's ringing. */
+export function notePickupRinging(id: string) {
+  const asg = id.split(':')[1];
+  if (id.startsWith(PREFIX) && id.includes(':pickup:') && asg && !pickupsDue.includes(asg)) pickupsDue = [...pickupsDue, asg];
+}
 /** The pick-ups whose alert is ringing now. */
 export function pickupIdsDue() { return pickupsDue; }
 
@@ -182,7 +189,9 @@ export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string,
   // straight after this), before the queued alarm updates below.
   const now = Date.now();
   const want = plan(jobs, alerts, now);
-  pickupsDue = [...new Set(want.filter((p) => p.kind === 'pickup' && p.at <= now).map((p) => p.id.split(':')[1]))];
+  // The server's clock may be a little ahead of the phone's: an alert it just
+  // rang counts as due here too (or this would clear it mid-chime).
+  pickupsDue = [...new Set(want.filter((p) => p.kind === 'pickup' && p.at <= now + SKEW_MS).map((p) => p.id.split(':')[1]))];
   chain = chain.then(async () => {
     const wantIds = new Set(want.map((p) => p.id));
     const set = (await Notifications.getAllScheduledNotificationsAsync()).filter((n) => n.identifier.startsWith(PREFIX));
@@ -198,7 +207,7 @@ export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string,
     // that was started or completed stops at once.
     const shown = (await Notifications.getPresentedNotificationsAsync()).filter((n) => n.request.identifier.startsWith(PREFIX));
     const jobOf = (id: string) => id.split(':').slice(0, 3).join(':');
-    const due = new Set(want.filter((p) => p.at <= now).map((p) => jobOf(p.id)));
+    const due = new Set(want.filter((p) => p.at <= now + SKEW_MS).map((p) => jobOf(p.id)));
     const newest = new Map<string, number>();
     for (const n of shown) newest.set(jobOf(n.request.identifier), Math.max(newest.get(jobOf(n.request.identifier)) ?? 0, n.date));
     for (const n of shown) {

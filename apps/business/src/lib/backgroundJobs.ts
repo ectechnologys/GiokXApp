@@ -172,6 +172,8 @@ export async function ringFromPush(data: unknown) {
   ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' || p.kind === 'driver' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles(), at);
   // "Your driver has arrived": the jobs screen shows its pop-up now, or when
   // the app is next opened. The time is the driver's (the 2nd alert is +5 min).
+  // Open: "Ready for pick-up" shows its pop-up with the chime.
+  if (p.kind === 'pickup' && AppState.currentState === 'active') showPickupPopup();
   if (p.kind === 'driver') {
     const nth = Number(p.id.slice(p.id.lastIndexOf(':') + 1)) || 1;
     await addDriverPop(p.id.split(':')[1], at - (nth - 1) * 5 * 60_000);
