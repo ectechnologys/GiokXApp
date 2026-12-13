@@ -66,7 +66,9 @@ export function plan(jobs: StaffJob[], alerts: JobAlerts, now: number): Planned[
   const y = new Date(now - 86_400_000);
   const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
   const first = jobs
-    .filter((j) => j.kind === 'team' && j.job_status !== 'done' && j.booking.booking_date >= yesterday)
+    // Late start only once the team has tapped Arrived; late complete only
+    // once they've tapped Start. A job still Pending rings nothing.
+    .filter((j) => j.kind === 'team' && (j.job_status === 'arrived' || j.job_status === 'in_progress') && j.booking.booking_date >= yesterday)
     .sort((a, b) => a.booking.booking_date.localeCompare(b.booking.booking_date)
       || (a.booking.start_time ?? '').localeCompare(b.booking.start_time ?? '') || a.assignment_id.localeCompare(b.assignment_id))[0];
   for (const j of first ? [first] : []) {
