@@ -410,7 +410,7 @@ const s = StyleSheet.create({
   waiting: { fontSize: 13, fontWeight: '600', color: '#b45309', marginTop: 6 },
   action: { flex: 1 },
   actRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
-  actEnd: { alignItems: 'flex-end' },
+  actEnd: { justifyContent: 'flex-end' },
   chatBtn: { width: 48, minHeight: 48, borderRadius: 12, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center' },
   chatDot: { position: 'absolute', top: 9, right: 9, width: 10, height: 10, borderRadius: 5, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#f3f4f6' },
   actionBtn: { minHeight: 48, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
