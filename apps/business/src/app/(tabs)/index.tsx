@@ -7,12 +7,12 @@ import { ActivityIndicator, Alert, AppState, LayoutAnimation, Pressable, Refresh
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { onShowChats, onShowJobs } from '@/lib/push';
 import { ChatsList } from '@/components/ChatsList';
-import { isMine, setMineRule } from '@/components/chat/format';
+import { isAuto, isMine, lastReal, setMineRule } from '@/components/chat/format';
 import { JobCard } from '@/components/JobCard';
 import { LangSwitch } from '@/components/LangSwitch';
 import { isNoConnection, staffJobs, staffUpdateStatus, type JobsReply, type StaffJob } from '@/lib/api';
-import { readsSnapshot, readsSubscribe } from '@/lib/chat';
-import { refreshChat, useChatStore, useKeepChats } from '@/lib/chatStore';
+import { chatSendFile, readsSnapshot, readsSubscribe, shrinkPhoto, uuid, type RawPhoto } from '@/lib/chat';
+import { putOutgoing, refreshChat, useChatStore, useKeepChats } from '@/lib/chatStore';
 import { useFleet } from '@/lib/fleet';
 import { useLiveTopics } from '@/lib/live';
 import { playIncoming } from '@/lib/sounds';
@@ -25,6 +25,8 @@ import { ackPickupAlerts, onJobsRefreshed, onPickupSeen } from '@/lib/background
 import { pickupRinging, syncJobAlarms } from '@/lib/jobAlarms';
 import { PickupReady } from '@/components/PickupReady';
 import { DayBanners, DayHero } from '@/components/DayStatus';
+import { ArrivePhoto } from '@/components/ArrivePhoto';
+import { HOLD_MS, sendGate, sendHold, type Hold } from '@/lib/stepHold';
 import { useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
 
@@ -75,6 +77,9 @@ export default function Schedule() {
   const [waiting, setWaiting] = useState<Set<string>>(new Set());
   const [now, setNow] = useState(() => Date.now());
   const gateUntil = useRef(0);
+  // When this phone last tapped a step on each card: for a few seconds that
+  // step wins over any copy from the server that's behind it.
+  const localAt = useRef<Record<string, number>>({});
   const [gateLeft, setGateLeft] = useState(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const key = ymd(day);
@@ -113,7 +118,14 @@ export default function Schedule() {
         const p = left.filter((x) => x.assignmentId === j.assignment_id).pop();
         return p ? { ...j, job_status: p.status } : j;
       });
-      setData(r);
+      // A reload that set off before my tap landed (e.g. coming back from the
+      // camera) mustn't move a card I just tapped back a step.
+      setData((prev) => ({ ...r, jobs: r.jobs.map((j) => {
+        if ((localAt.current[j.assignment_id] ?? 0) <= Date.now() - 8_000) return j;
+        const mine = prev?.jobs.find((x) => x.assignment_id === j.assignment_id);
+        if (!mine || STEPS.indexOf(mine.job_status) <= STEPS.indexOf(j.job_status)) return j;
+        return { ...j, job_status: mine.job_status, arrived_at: mine.arrived_at, started_at: mine.started_at, completed_at: mine.completed_at };
+      }) }));
       writeCache(`jobs-${from}-${to}`, r);
       setError('');
     } catch (e) {
@@ -134,6 +146,31 @@ export default function Schedule() {
     onJobsRefreshed((name, r) => { if (name === `jobs-${from}-${to}` && !waiting.size) setData(r); });
     return () => onJobsRefreshed(null);
   }, [from, to, waiting.size]);
+
+  // A teammate's step tap: that job's buttons count the same cooldown down
+  // here too (by booking, until when).
+  const [teamGates, setTeamGates] = useState<Record<string, number>>({});
+  const [nowMs, setNowMs] = useState(0);
+  const startTeamGate = (bookingId: string) => {
+    const t0 = Date.now();
+    setTeamGates((g) => ({ ...g, [bookingId]: Math.max(g[bookingId] ?? 0, t0 + GATE_MS) }));
+    setNowMs(t0);
+  };
+  /** Seconds left on a teammate's cooldown (at = now; the screen's clock by default). */
+  const teamGateLeft = (bookingId: string, at = nowMs) => Math.max(0, Math.ceil(((teamGates[bookingId] ?? 0) - at) / 1000));
+  const anyTeamGate = Object.values(teamGates).some((u) => u > nowMs);
+  useEffect(() => {
+    if (!anyTeamGate) return;
+    const id = setInterval(() => {
+      setNowMs(Date.now());
+      setTeamGates((g) => {
+        const now = Date.now();
+        const left = Object.fromEntries(Object.entries(g).filter(([, u]) => u > now));
+        return Object.keys(left).length === Object.keys(g).length ? g : left;
+      });
+    }, 200);
+    return () => clearInterval(id);
+  }, [anyTeamGate]);
 
   // Count the tap gate down on the buttons.
   useEffect(() => {
@@ -241,17 +278,71 @@ export default function Schedule() {
   // happens; anything else about the jobs (assignment edits, photos) reloads
   // them. A chat message on one of my bookings refreshes that chat and chimes
   // (once per message, with the chat's own live copy).
-  const localAt = useRef<Record<string, number>>({});
   const liveTopics = me?.tenant_id ? [`tenant-${me.tenant_id}-assignments`] : [];
+  // Teammates' holds, by booking. Each lapses after HOLD_MS; Arrived landing
+  // (the live `changed`) or their Cancel clears it sooner.
+  const [holds, setHolds] = useState<Record<string, Hold>>({});
+  const dropHold = (bookingId: string, memberId?: string) => setHolds((h) => {
+    if (!h[bookingId] || (memberId && h[bookingId].memberId !== memberId)) return h;
+    const next = { ...h }; delete next[bookingId]; return next;
+  });
+  useEffect(() => {
+    const ends = Object.values(holds).map((x) => x.until);
+    if (!ends.length) return;
+    const id = setTimeout(() => setHolds((h) => {
+      const now = Date.now();
+      return Object.fromEntries(Object.entries(h).filter(([, x]) => x.until > now));
+    }), Math.max(0, Math.min(...ends) - Date.now()) + 50);
+    return () => clearTimeout(id);
+  }, [holds]);
   useLiveTopics(liveTopics, (_topic, event, p) => {
     if (event === 'joined') { load(); return; }
     if (event === 'chat_message') {
       if (!p?.appointmentId) return;
       if (session?.token) void refreshChat(session.token, String(p.appointmentId));
-      if (p.sender_id !== me?.id && p.id) playIncoming(`b:${p.appointmentId}`, String(p.id));
+      if (p.sender_id !== me?.id && p.id && !isAuto(p)) playIncoming(`b:${p.appointmentId}`, String(p.id));
+      return;
+    }
+    if (event === 'step_hold') {
+      if (!p?.appointmentId || !p?.memberId || p.memberId === me?.id) return;
+      if (p.on) setHolds((h) => ({ ...h, [p.appointmentId]: { by: String(p.name || ''), memberId: String(p.memberId), until: Date.now() + HOLD_MS } }));
+      else dropHold(String(p.appointmentId), String(p.memberId));
+      return;
+    }
+    if (event === 'step_gate') {
+      if (!p?.appointmentId || !p?.memberId || p.memberId === me?.id) return;
+      // Move my card on this job to the teammate's new step first, so the
+      // countdown runs on the next button (not the old one, then a flip).
+      if (p.status && STEPS.includes(String(p.status))) {
+        const st = String(p.status);
+        const at = new Date();
+        const stamp = `${ymd(at)} ${at.toTimeString().slice(0, 8)}`;
+        setData((d) => d ? { ...d, jobs: d.jobs.map((j) => {
+          if (j.booking.id !== p.appointmentId || j.kind !== 'team') return j;
+          if (STEPS.indexOf(st) <= STEPS.indexOf(j.job_status)) return j;
+          localAt.current[j.assignment_id] = at.getTime();
+          return {
+            ...j, job_status: st,
+            ...(st === 'arrived' && !j.arrived_at ? { arrived_at: stamp } : {}),
+            ...(st === 'in_progress' && !j.started_at ? { started_at: stamp } : {}),
+            ...(st === 'done' && !j.completed_at ? { completed_at: stamp } : {}),
+          };
+        }) } : d);
+        dropHold(String(p.appointmentId));
+      }
+      startTeamGate(String(p.appointmentId));
       return;
     }
     if (event !== 'changed') return;
+    if (p?.appointmentId && p?.kind === 'team') {
+      dropHold(String(p.appointmentId));
+      // Backup for a missed step_gate: a teammate's change starts the cooldown
+      // here unless it's already counting.
+      if (p.member_id && p.member_id !== me?.id && !teamGateLeft(String(p.appointmentId), Date.now())
+        && (localAt.current[Object.values(data?.jobs ?? []).find((j) => j.booking.id === p.appointmentId && j.kind === 'team')?.assignment_id ?? ''] ?? 0) < Date.now() - 8_000) {
+        startTeamGate(String(p.appointmentId));
+      }
+    }
     if (p?.source !== 'staff-status' || !p?.appointmentId || !p?.job_status) { load(); return; }
     setData((d) => d ? { ...d, jobs: d.jobs.map((j) => {
       if (j.booking.id !== p.appointmentId) return j;
@@ -289,8 +380,7 @@ export default function Schedule() {
   const chats = useChatStore();
   const reads = useSyncExternalStore(readsSubscribe, readsSnapshot);
   const unreadChat = (bookingId: string) => {
-    const msgs = chats.messagesOf(bookingId);
-    const last = msgs[msgs.length - 1];
+    const last = lastReal(chats.messagesOf(bookingId));
     return !!last && !isMine(last) && last.created_at > (reads[bookingId] ?? '');
   };
   // Team chats (web useTeamChat): the list, live on my own topic.
@@ -320,16 +410,73 @@ export default function Schedule() {
   const off = data?.offDays.find((o) => o.off_date === key);
   const short = (d: Date) => d.toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' });
 
-  const advance = async (job: StaffJob, status: string) => {
+  // Settings → Team → Arrival photo: Arrived on a team card opens the photo
+  // pop-up instead; Arrived goes through with the photo (arriveWithPhoto).
+  const [arriving, setArriving] = useState<StaffJob | null>(null);
+  // Tell the teammates "I'm taking the arrival photo" (on) or "cancelled" (off).
+  const hold = (job: StaffJob, on: boolean) => {
+    if (me) sendHold(me.tenant_id, job.booking.id, me.id, me.name, on);
+  };
+  const openArrive = (job: StaffJob) => { setArriving(job); hold(job, true); };
+  const cancelArrive = () => { if (arriving) hold(arriving, false); setArriving(null); };
+  const tapStep = (job: StaffJob, status: string) => {
+    if (job.kind === 'team' && teamGateLeft(job.booking.id, new Date().getTime()) > 0) return;
+    if (status === 'arrived' && job.kind === 'team' && data?.arrive_photo) { openArrive(job); return; }
+    void advance(job, status);
+  };
+  const takeOver = (job: StaffJob) => {
+    const who = holds[job.booking.id]?.by ?? '';
+    Alert.alert(t('hold.title', { name: who }), t('hold.body'), [
+      { text: t('arrivePop.cancel'), style: 'cancel' },
+      { text: t('hold.take'), onPress: () => { dropHold(job.booking.id); openArrive(job); } },
+    ]);
+  };
+  // Like a step tap: the card moves to Arrived on screen at once (and old
+  // refreshes can't move it back), then Arrived is saved and the photo is
+  // shrunk and sent in the background.
+  const arriveWithPhoto = (job: StaffJob, raw: RawPhoto) => {
+    const at = new Date().toISOString();
+    setArriving(null);
+    showStep(job, 'arrived');
+    void (async () => {
+      let changed: boolean | undefined;
+      try {
+        changed = (await authed((tk) => staffUpdateStatus(tk, job.assignment_id, 'arrived', at))).changed;
+      } catch (e) {
+        // Arrived needs its photo, so nothing is queued: back to how it was.
+        delete localAt.current[job.assignment_id];
+        setData((d) => (d ? { ...d, jobs: d.jobs.map((j) => (j.assignment_id === job.assignment_id ? job : j)) } : d));
+        setError(isNoConnection(e) ? t('arrivePop.noNet') : (e as Error).message || t('misc.failedUpdate'));
+        hold(job, false);
+        return;
+      }
+      void load();
+      // A teammate's Arrived got there first: they sent the photo, not us.
+      if (changed === false) { setError(t('arrivePop.already')); return; }
+      const bookingId = job.booking.id;
+      const m = { id: uuid(), sender_type: 'staff' as const, sender_id: me!.id, sender_role: me!.role, sender_name: me!.name || 'Staff', body: '', created_at: new Date().toISOString() };
+      putOutgoing(bookingId, { ...m, pending: true, failed: null });
+      try {
+        // Smaller than a chat photo (about 150–250 KB), so it goes quickly.
+        const photo = await shrinkPhoto(raw, 1280, 0.6);
+        const r = await authed((tk) => chatSendFile(tk, bookingId, photo, m.id, m.created_at));
+        putOutgoing(bookingId, { ...m, ...(r?.message ?? {}), pending: false, failed: null });
+      } catch (x) {
+        putOutgoing(bookingId, { ...m, pending: false, failed: isNoConnection(x) ? 'No connection' : (x as Error).message });
+        setError(t('arrivePop.photoFailed'));
+      }
+    })();
+  };
+
+  /** The card shows the new step at once; the tap gate starts. */
+  const showStep = (job: StaffJob, status: string) => {
     const tapped = new Date().getTime();
-    if (tapped < gateUntil.current) return;
     // A driver's last tap ends that card, so it doesn't hold up the next one.
     if (!(job.kind === 'driver' && status === 'done')) {
       gateUntil.current = tapped + GATE_MS;
       setGateLeft(GATE_MS / 1000);
     }
-    const stampAt = new Date().toISOString();
-    const prev = data;
+    if (job.kind === 'team' && me) sendGate(me.tenant_id, job.booking.id, me.id, status);
     const updated = (j: StaffJob): StaffJob => {
       if (j.assignment_id !== job.assignment_id) return j;
       const local = new Date();
@@ -344,6 +491,13 @@ export default function Schedule() {
     animate();
     localAt.current[job.assignment_id] = tapped;
     setData((d) => (d ? { ...d, jobs: d.jobs.map(updated) } : d));
+  };
+
+  const advance = async (job: StaffJob, status: string) => {
+    if (new Date().getTime() < gateUntil.current) return;
+    const stampAt = new Date().toISOString();
+    const prev = data;
+    showStep(job, status);
     try {
       await authed((tk) => staffUpdateStatus(tk, job.assignment_id, status, stampAt));
       load();
@@ -450,9 +604,11 @@ export default function Schedule() {
               now={now}
               active={actionable === j.assignment_id}
               late={late.has(j.assignment_id)}
-              gateLeft={gateLeft}
+              gateLeft={j.kind === 'team' ? Math.max(gateLeft, teamGateLeft(j.booking.id)) : gateLeft}
               waiting={waiting.has(j.assignment_id)}
-              onAdvance={(st) => advance(j, st)}
+              onAdvance={(st) => tapStep(j, st)}
+              heldBy={j.kind === 'team' ? holds[j.booking.id]?.by : undefined}
+              onTakeOver={() => takeOver(j)}
               onOpenChat={chatOn && j.chat_open ? () => openChat(j) : undefined}
               chatUnread={unreadChat(j.booking.id)}
               fleet={fleet}
@@ -464,6 +620,7 @@ export default function Schedule() {
       </ScrollView>
       )}
 
+      <ArrivePhoto job={arriving} onClose={cancelArrive} onTaken={arriveWithPhoto} />
       <PickupReady jobs={pickupJobs} h24={h24} onOk={viewPickup} />
 
       <SafeAreaView edges={['bottom']} style={s.tabBar}>
@@ -490,6 +647,8 @@ const BLUE = '#1f80ff';
  *  background): jobs loaded soon after that show the pick-up pop-up. */
 let cameIn = Date.now();
 AppState.addEventListener('change', (st) => { if (st === 'active') cameIn = Date.now(); });
+
+const STEPS = ['pending', 'on_the_way', 'arrived', 'in_progress', 'done'];
 
 function Stat({ k, v, color, first }: { k: string; v: number; color: string; first?: boolean }) {
   return (

@@ -142,8 +142,9 @@ export function announce(tenantId: string, bookingId: string, msg: ChatMessage) 
   echoChain.set(bookingId, next);
 }
 
-/** One photo from the camera or library, long side capped at 1600 px. */
-export async function pickPhoto(source: 'camera' | 'library'): Promise<{ uri: string; name: string } | null> {
+/** A photo straight from the camera or library, untouched (fast). */
+export type RawPhoto = { uri: string; width: number; height: number };
+export async function takeRawPhoto(source: 'camera' | 'library'): Promise<RawPhoto | null> {
   const perm = source === 'camera'
     ? await ImagePicker.requestCameraPermissionsAsync()
     : await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -152,11 +153,22 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<{ uri: st
   const r = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
   if (r.canceled || !r.assets?.[0]) return null;
   const a = r.assets[0];
-  const long = Math.max(a.width || 0, a.height || 0);
+  return { uri: a.uri, width: a.width || 0, height: a.height || 0 };
+}
+
+/** Long side capped at `size` px, saved as JPEG at `compress` (0–1). */
+export async function shrinkPhoto(a: RawPhoto, size = 1600, compress = 0.8): Promise<{ uri: string; name: string }> {
+  const long = Math.max(a.width, a.height);
   const ctx = ImageManipulator.manipulate(a.uri);
-  if (long > 1600) ctx.resize(a.width >= a.height ? { width: 1600 } : { height: 1600 });
-  const img = await (await ctx.renderAsync()).saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+  if (long > size) ctx.resize(a.width >= a.height ? { width: size } : { height: size });
+  const img = await (await ctx.renderAsync()).saveAsync({ compress, format: SaveFormat.JPEG });
   return { uri: img.uri, name: `photo-${Date.now()}.jpg` };
+}
+
+/** One photo from the camera or library, long side capped at 1600 px. */
+export async function pickPhoto(source: 'camera' | 'library'): Promise<{ uri: string; name: string } | null> {
+  const a = await takeRawPhoto(source);
+  return a ? shrinkPhoto(a) : null;
 }
 
 // ── Read marks: the last message time seen per chat, on this phone ─────────

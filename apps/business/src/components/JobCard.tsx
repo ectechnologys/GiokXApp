@@ -1,7 +1,7 @@
 // One job, drawn like the staff web page's card: always open, number + leg +
 // status at the top, the details with small icons, grey blocks for the team,
 // and the next step as a centred coloured button.
-import { Briefcase, CalendarDays, Car, CircleCheck, Clock, Map as MapIcon, MapPin, MessageCircle, Navigation, Phone, Play, StickyNote, Sparkles, User, Users } from 'lucide-react-native';
+import { Briefcase, CalendarDays, Camera, Car, CircleCheck, Clock, Map as MapIcon, MapPin, MessageCircle, Navigation, Phone, Play, StickyNote, Sparkles, User, Users } from 'lucide-react-native';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -58,7 +58,7 @@ const stamp = (v: string | null | undefined, h24: boolean, loc: string) => {
   return d ? `${d.getDate()} ${d.toLocaleDateString(loc, { month: 'short' })} ${clock(d, h24)}` : '';
 };
 
-export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, gateLeft, onOpenChat, chatUnread, fleet, mapHost }: {
+export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, gateLeft, onOpenChat, chatUnread, fleet, mapHost, heldBy, onTakeOver }: {
   job: StaffJob;
   /** 1-based position in the day. */
   idx: number;
@@ -79,6 +79,10 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
   fleet?: Fleet;
   /** The company's web address, where the map page lives. */
   mapHost?: string;
+  /** A teammate is taking the arrival photo: Arrived is greyed out here. */
+  heldBy?: string;
+  /** Long-press on the greyed Arrived: take the photo instead. */
+  onTakeOver?: () => void;
 }) {
   const { t, lang } = useT();
   const loc = dateLocale(lang);
@@ -279,6 +283,24 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
         const label = locked
           ? t('action.completeAt', { time: clock(lockUntil!, h24) })
           : `${t(ACTION[`${job.kind}:${next.status}`] ?? 'status.pending')}${gateLeft > 0 ? ` (${gateLeft})` : ''}`;
+        // A teammate has the arrival photo open: grey, long-press to take over.
+        if (heldBy && next.status === 'arrived') {
+          return (
+            <View>
+              <View style={[s.inline, s.holdNote]}>
+                <Camera size={13} color="#6b7280" />
+                <Text style={s.holdText} numberOfLines={1}>{t('hold.note', { name: heldBy })}</Text>
+              </View>
+              <View style={s.actRow}>
+                <Pressable onLongPress={onTakeOver} delayLongPress={500} style={[s.actionBtn, s.action, s.held]}>
+                  <Text style={[s.actionText, { color: '#9ca3af' }]}>{label}</Text>
+                  <Text style={s.holdHint}>{t('hold.hint')}</Text>
+                </Pressable>
+                {onOpenChat && <ChatBtn onPress={onOpenChat} unread={!!chatUnread} />}
+              </View>
+            </View>
+          );
+        }
         const button = (
           <Nudge on={late && !off}>
             <Pressable disabled={off} onPress={() => onAdvance(next.status)}
@@ -417,4 +439,8 @@ const s = StyleSheet.create({
   actionSmall: { fontSize: 13, textAlign: 'center' },
   halo: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 12, backgroundColor: 'rgba(245, 158, 11, 0.55)' },
   actionText: { fontSize: 16, fontWeight: '700' },
+  held: { backgroundColor: '#f3f4f6', borderColor: '#e5e7eb' },
+  holdNote: { gap: 6, marginBottom: 6 },
+  holdText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#6b7280' },
+  holdHint: { fontSize: 11, fontWeight: '600', color: '#9ca3af', marginTop: 1 },
 });

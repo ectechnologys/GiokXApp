@@ -89,6 +89,8 @@ export interface JobsReply {
   job_alerts?: { start?: boolean; finish?: boolean; pickup?: boolean };
   /** Chat switched on for the company, and for this staff member's role. */
   chat?: { enabled: boolean; roleAllowed: boolean };
+  /** Settings → Team → Arrival photo: a photo to the booking chat on Arrived. */
+  arrive_photo?: boolean;
 }
 
 export const staffLogin = (host: string, pin: string) =>
@@ -106,4 +108,4 @@ export const staffJobs = (token: string, startDate: string, endDate: string) =>
 export const staffAlertAck = (token: string) => call<{ ok: boolean; acked: number }>('staff-alert-ack', {}, token);
 
 export const staffUpdateStatus = (token: string, assignmentId: string, status: string, at?: string) =>
-  call<{ ok: boolean }>('staff-update-status', { assignmentId, status, ...(at ? { at } : {}) }, token);
+  call<{ ok: boolean; changed?: boolean }>('staff-update-status', { assignmentId, status, ...(at ? { at } : {}) }, token);

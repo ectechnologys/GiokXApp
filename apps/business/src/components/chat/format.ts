@@ -120,6 +120,14 @@ let mineRule: (m: Msg) => boolean = m => m.sender_type === 'customer';
 /** Which messages are this person's own (right-hand side). */
 export const setMineRule = (f: (m: Msg) => boolean) => { mineRule = f; };
 export const isMine = (m: Msg) => mineRule(m);
+/** An automatic notice (e.g. "Your team has arrived…"): from the office with
+ *  no one behind it. Shown in the chat, but never unread and no chime. */
+export const isAuto = (m: { sender_type?: string; sender_id?: string | null }) => m.sender_type === 'admin' && !m.sender_id;
+/** The newest message that isn't an automatic notice. */
+export const lastReal = <T extends Msg>(msgs: T[]): T | undefined => {
+  for (let i = msgs.length - 1; i >= 0; i--) if (!isAuto(msgs[i])) return msgs[i];
+  return undefined;
+};
 
 export function buildRows(messages: Msg[]): Row[] {
   const out: Row[] = [];

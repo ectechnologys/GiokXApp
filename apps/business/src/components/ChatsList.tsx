@@ -7,7 +7,7 @@ import { Pin, Plus, Search, Users, X } from 'lucide-react-native';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { ActionSheetIOS, Alert, type AlertButton, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChatAvatar, cw } from '@/components/chatUi';
-import { isMine, quoteSnippet } from '@/components/chat/format';
+import { isMine, lastReal, quoteSnippet } from '@/components/chat/format';
 import { GroupEditor } from '@/components/GroupEditor';
 import type { StaffJob } from '@/lib/api';
 import { readsSnapshot, readsSubscribe } from '@/lib/chat';
@@ -85,6 +85,7 @@ export function ChatsList({ token, me, h24, jobs, onOpenBooking, onOpenTeam }: {
     const msgs = store.messagesOf(j.booking.id);
     const last = msgs[msgs.length - 1];
     const mine = !!last && isMine(last);
+    const real = lastReal(msgs);
     const who = !last ? '' : mine ? `${t('You')}: ` : last.sender_type === 'admin' ? `${last.sender_name || officeName}: ` : last.sender_type === 'customer' ? '' : `${String(last.sender_name || '').split(' ')[0]}: `;
     const b = j.booking;
     const dt = new Date(`${b.booking_date}T00:00:00`);
@@ -95,7 +96,7 @@ export function ChatsList({ token, me, h24, jobs, onOpenBooking, onOpenTeam }: {
       id: `b:${b.id}`, name: b.customer_name || t('Customer'), channel: 'booking',
       preview: last ? `${who}${quoteSnippet(last)}` : (b.service_name ? `${b.service_name} · ${t('no messages yet')}` : t('No messages yet.')),
       at: last?.created_at ?? '',
-      unread: !!last && !mine && last.created_at > (reads[b.id] ?? ''),
+      unread: !!real && !isMine(real) && real.created_at > (reads[b.id] ?? ''),
       tags: [when],
     });
   }

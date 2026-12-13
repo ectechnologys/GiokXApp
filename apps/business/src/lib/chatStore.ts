@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { chatList, type ChatMessage, type ChatReply } from '@/lib/chat';
 import { editMessage, placeMessage, useLiveTopics } from '@/lib/live';
-import { isMine, type Msg } from '@/components/chat/format';
+import { isAuto, isMine, type Msg } from '@/components/chat/format';
 import { playIncoming } from '@/lib/sounds';
 import { readCache, writeCache } from '@/lib/cache';
 
@@ -58,7 +58,7 @@ function onLive(id: string, event: string, m: ChatMessage) {
     if (e.outgoing.some((x) => x.id === m.id)) return;
     // Already on screen from the server list: not new, no sound.
     const known = e.live.some((x) => x.id === m.id) || !!e.reply?.messages.some((x) => x.id === m.id);
-    if (!known && !isMine(m as Msg)) playIncoming(`b:${id}`, String(m.id));
+    if (!known && !isMine(m as Msg) && !isAuto(m)) playIncoming(`b:${id}`, String(m.id));
     e.live = placeMessage(e.live, m);
   } else if (event === 'edit') {
     e.live = editMessage(e.live, m);
