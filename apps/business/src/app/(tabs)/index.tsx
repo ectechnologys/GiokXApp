@@ -21,7 +21,7 @@ import { dateLocale, useT } from '@/lib/i18n';
 import { jobsCacheName, jobsWeek, legMinutes, parseTime, stepIndex, stepsFor, ymd } from '@/lib/jobs';
 import * as outbox from '@/lib/outbox';
 import { readCache, writeCache } from '@/lib/cache';
-import { ackDriverArrived, ackPickupAlerts, dropDriverPops, onDriverArrived, onJobsRefreshed, onPickupSeen, type DriverPop } from '@/lib/backgroundJobs';
+import { ackDriverArrived, ackPickupAlerts, dropDriverPops, showPickupPopup, onDriverArrived, onJobsRefreshed, onPickupSeen, type DriverPop } from '@/lib/backgroundJobs';
 import { pickupRinging, syncJobAlarms } from '@/lib/jobAlarms';
 import { PickupReady } from '@/components/PickupReady';
 import { DriverArrived } from '@/components/DriverArrived';
@@ -219,7 +219,7 @@ export default function Schedule() {
     if (!data) return;
     syncJobAlarms(data.jobs, data.job_alerts, from, to, { start: alarmStart, finish: alarmFinish, pickup: alarmPickup, driver: alarmDriver });
     // Opened from the alert (the app was closed): coming in counts as seen.
-    if (pickupRinging() && AppState.currentState === 'active' && Date.now() - cameIn < 15_000) void ackPickupAlerts();
+    if (pickupRinging() && AppState.currentState === 'active' && Date.now() - cameIn < 15_000) showPickupPopup();
   }, [data, from, to, alarmStart, alarmFinish, alarmPickup, alarmDriver]);
 
   // "Ready for pick-up" pop-up: the pick-ups whose alert the driver just saw.
@@ -653,7 +653,7 @@ export default function Schedule() {
       )}
 
       <ArrivePhoto job={arriving} onClose={cancelArrive} onTaken={arriveWithPhoto} />
-      <PickupReady jobs={pickupJobs} h24={h24} onOk={viewPickup} />
+      <PickupReady jobs={pickupJobs} h24={h24} onOk={(j) => { void ackPickupAlerts(); viewPickup(j); }} />
       {!pickupJobs.length && <DriverArrived items={driverItems} h24={h24} onOk={viewDriver} />}
 
       <SafeAreaView edges={['bottom']} style={s.tabBar}>

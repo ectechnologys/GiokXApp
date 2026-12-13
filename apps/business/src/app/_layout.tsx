@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { InAppBanner } from '@/components/InAppBanner';
-import { ackPickupAlerts } from '@/lib/backgroundJobs';
+import { showPickupPopup } from '@/lib/backgroundJobs';
 import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { LangProvider } from '@/lib/i18n';
 import { usePush } from '@/lib/push';
@@ -19,16 +19,16 @@ import { c } from '@/lib/theme';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
-  // A pick-up driver's "team finished" alert stops when they come into the
-  // app or touch anywhere in it (lib/backgroundJobs).
+  // A pick-up driver's "team finished" alert shows its pop-up when they come
+  // into the app or touch anywhere in it; its OK stops it (lib/backgroundJobs).
   useEffect(() => {
     preloadSounds();
-    void ackPickupAlerts();
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void ackPickupAlerts(); });
+    showPickupPopup();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') showPickupPopup(); });
     return () => sub.remove();
   }, []);
   return (
-    <View style={{ flex: 1 }} onTouchStart={() => { void ackPickupAlerts(); }}>
+    <View style={{ flex: 1 }} onTouchStart={() => { showPickupPopup(); }}>
     <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
     <SafeAreaProvider>
       <LangProvider>

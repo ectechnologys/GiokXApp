@@ -16,7 +16,7 @@ import * as TaskManager from 'expo-task-manager';
 import { ApiError, staffAlertAck, staffJobs, staffLogin, type JobsReply } from '@/lib/api';
 import { staffText, type StaffLang } from '@/lib/i18n';
 import { writeCacheNow } from '@/lib/cache';
-import { dismissDriverAlarm, jobAlarmsSettled, pickupRinging, ringJobAlarm, stopPickupAlarms, syncJobAlarms } from '@/lib/jobAlarms';
+import { dismissDriverAlarm, jobAlarmsSettled, pickupIdsDue, pickupRinging, ringJobAlarm, stopPickupAlarms, syncJobAlarms } from '@/lib/jobAlarms';
 import { jobsCacheName, jobsWeek, ymd } from '@/lib/jobs';
 import { SESSION_KEY, type Session } from '@/lib/session';
 
@@ -57,8 +57,9 @@ async function withSession<T>(fn: (token: string) => Promise<T>): Promise<T | nu
   }
 }
 
-/** Pick-up driver opened or touched the app while "team finished" rang: it
- *  stops here at once, and on the server (no more on-time alerts). */
+/** Pick-up driver opened or touched the app while "team finished" rang: the
+ *  "Ready for pick-up" pop-up shows. Only its OK stops the alert (here and on
+ *  the server); until then it rings again 5 minutes later. */
 let acking = false;
 /** The jobs screen's "Ready for pick-up" pop-up; seen ids wait here until it's up. */
 let seenFn: ((ids: string[]) => void) | null = null;
@@ -67,11 +68,16 @@ export function onPickupSeen(fn: typeof seenFn) {
   seenFn = fn;
   if (fn && seenWaiting.length) { fn(seenWaiting); seenWaiting = []; }
 }
-export async function ackPickupAlerts() {
-  if (!pickupRinging() || acking) return;
-  acking = true;
-  const ids = stopPickupAlarms();
+export function showPickupPopup() {
+  if (!pickupRinging()) return;
+  const ids = pickupIdsDue();
   if (seenFn) seenFn(ids); else seenWaiting = [...new Set([...seenWaiting, ...ids])];
+}
+/** OK on the pop-up: stops here, on the driver's other phones and on the server. */
+export async function ackPickupAlerts() {
+  if (acking) return;
+  acking = true;
+  stopPickupAlarms();
   try { await withSession((tk) => staffAlertAck(tk)); } catch { /* the next touch or load tries again */ } finally { acking = false; }
 }
 

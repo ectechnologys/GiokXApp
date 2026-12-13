@@ -128,10 +128,11 @@ function seenSince(id: string, serverSeen: number | undefined, done: number) {
 }
 /** Pick-up alerts due now, from the last update. */
 let pickupsDue: string[] = [];
-/** A pick-up alert is ringing (the next touch in the app stops it). */
+/** A pick-up alert is ringing (until OK on the "Ready for pick-up" pop-up). */
 export function pickupRinging() { return pickupsDue.length > 0; }
+/** The pick-ups whose alert is ringing now. */
+export function pickupIdsDue() { return pickupsDue; }
 
-/** The driver opened or touched the app: the pick-up alerts stop here. */
 /** "Your driver has arrived" was seen (here or by a teammate): its alert goes. */
 export function dismissDriverAlarm(assignmentId: string) {
   chain = chain.then(async () => {
@@ -141,6 +142,7 @@ export function dismissDriverAlarm(assignmentId: string) {
   }).catch(() => {});
 }
 
+/** OK on "Ready for pick-up": the pick-up alerts stop here. */
 export function stopPickupAlarms(): string[] {
   const was = pickupsDue;
   for (const a of pickupsDue) acked.set(a, Date.now());
