@@ -35,9 +35,13 @@ export function dayKey(iso: string) {
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** "Today", "Yesterday", a weekday this week, else "5 November 2026". */
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const ZH_DAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+/** "Today", "Yesterday", a weekday this week; then like WhatsApp (web
+ *  ChatPanel, 2026-12-13): "Fri, 11 Dec" this year, "27 Feb 2025" before
+ *  (中文: "12月11日 周五", "2025年2月27日"). */
 export function dayLabel(iso: string) {
   const d = new Date(iso);
   const a = new Date(d); a.setHours(0, 0, 0, 0);
@@ -46,7 +50,10 @@ export function dayLabel(iso: string) {
   if (ago <= 0) return t('Today');
   if (ago === 1) return t('Yesterday');
   if (ago < 7) return t(WEEKDAYS[d.getDay()]);
-  return `${d.getDate()} ${t(MONTHS[d.getMonth()])} ${d.getFullYear()}`;
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  if (getLang() === 'zh') return thisYear ? `${d.getMonth() + 1}月${d.getDate()}日 ${ZH_DAYS[d.getDay()]}` : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  if (thisYear) return `${SHORT_DAYS[d.getDay()]}, ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+  return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 // One name colour per person in a chat (web --cw-name-0..8, light theme).

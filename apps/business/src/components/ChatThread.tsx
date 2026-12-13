@@ -85,6 +85,30 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, banner
   // The list is drawn newest-first and flipped (inverted), so it starts at the
   // latest message with no scrolling on open; the bottom is offset 0.
   const shownRows = useMemo(() => [...rows].reverse(), [rows]);
+  // The pinned date (WhatsApp, web ChatPanel): the day of the top message on
+  // screen, hidden while that day's own date chip is in view.
+  const dayAt = useMemo(() => {
+    const out: string[] = new Array(shownRows.length);
+    let cur = '';
+    for (let i = shownRows.length - 1; i >= 0; i--) {
+      const r = shownRows[i];
+      if (r.kind === 'day') cur = r.label;
+      out[i] = cur;
+    }
+    return out;
+  }, [shownRows]);
+  const [pinned, setPinned] = useState('');
+  const dayAtRef = useRef(dayAt);
+  useEffect(() => { dayAtRef.current = dayAt; }, [dayAt]);
+  // FlatList wants this one function for the list's whole life.
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: { index?: number | null; item: Row }[] }) => {
+    const seen = viewableItems.filter((v) => v.index != null);
+    if (!seen.length) return;
+    const top = seen.reduce((a, b) => ((b.index ?? 0) > (a.index ?? 0) ? b : a));
+    const label = dayAtRef.current[top.index ?? 0] ?? '';
+    const chipShown = seen.some((v) => v.item.kind === 'day' && v.item.label === label);
+    setPinned(chipShown ? '' : label);
+  }, []);
   const toEnd = (animated: boolean) => list.current?.scrollToOffset({ offset: 0, animated });
   const openPhoto = useCallback((urls: string[], index: number) => setPhoto({ urls, index }), []);
   const retry = useCallback((m: Msg) => onRetry?.(m), [onRetry]);
@@ -289,6 +313,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, banner
                 if (near === showJump) setShowJump(!near);
               }}
               scrollEventThrottle={100}
+              onViewableItemsChanged={onViewable}
               onScrollToIndexFailed={info => {
                 list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
                 setTimeout(() => list.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 120);
@@ -310,6 +335,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, banner
             />
             </MentionContext.Provider>
           )}
+          {!loading && pinned ? <DayPill label={pinned} floating /> : null}
           {showJump && !loading ? (
             <Pressable onPress={() => toEnd(true)} style={styles.jump} accessibilityLabel={t('Jump to latest')}>
               <ChevronDown size={20} color={cw.sub} strokeWidth={2.2} />
@@ -434,8 +460,8 @@ const styles = StyleSheet.create({
   backWide: { width: undefined, flexDirection: 'row', gap: 2, paddingRight: 4 },
   backBadge: { marginLeft: -4, minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: cw.accent, alignItems: 'center', justifyContent: 'center' },
   backBadgeText: { fontSize: 12.5, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
-  name: { fontSize: 17.5, fontWeight: '800', color: cw.text, letterSpacing: -0.2 },
-  sub: { fontSize: 14, color: cw.sub },
+  name: { fontSize: 17, fontWeight: '800', color: cw.text, letterSpacing: -0.2 },
+  sub: { fontSize: 13.5, color: cw.sub },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 40 },
   loadingText: { fontSize: 14.5, color: cw.sub },
   emptyRow: { alignItems: 'center', paddingTop: 40, paddingHorizontal: 24 },
@@ -458,7 +484,7 @@ const styles = StyleSheet.create({
   dropHead: { height: PIN_HEAD_H, paddingHorizontal: 16, paddingTop: 10, fontSize: 13, color: cw.sub },
   dropItem: { height: ITEM_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
   dropLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#e5e7eb' },
-  dropText: { fontSize: 16, color: cw.text },
+  dropText: { fontSize: 17, color: cw.text },
   strip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, backgroundColor: cw.field, borderLeftWidth: 3, borderLeftColor: cw.accent },
   stripTitle: { fontSize: 13.5, fontWeight: '600', color: cw.accent },
   stripText: { fontSize: 13.5, color: cw.sub },

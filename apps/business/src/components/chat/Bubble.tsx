@@ -39,9 +39,9 @@ const pinnedNow = (m: Msg) => !!m.pinned_until && !m.deleted_at && Date.parse(m.
 
 export const openUrl = (url: string) => { void Linking.openURL(url).catch(() => {}); };
 
-export function DayPill({ label }: { label: string }) {
+export function DayPill({ label, floating }: { label: string; floating?: boolean }) {
   return (
-    <View style={styles.dayRow}>
+    <View style={floating ? styles.dayFloat : styles.dayRow} pointerEvents="none">
       <View style={styles.dayPill}><Text style={styles.dayText}>{label}</Text></View>
     </View>
   );
@@ -264,8 +264,11 @@ export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots
 
 const styles = StyleSheet.create({
   dayRow: { alignItems: 'center', marginVertical: 12 },
-  dayPill: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, ...Platform.select({ ios: { boxShadow: '0 1px 0.5px rgba(15,23,42,0.08)' }, default: { elevation: 1 } }) },
-  dayText: { fontSize: 13, fontWeight: '500', color: cw.sub },
+  // The pinned date over the top of the chat while scrolling.
+  dayFloat: { position: 'absolute', top: 8, left: 0, right: 0, alignItems: 'center', zIndex: 5 },
+  // Like the web's WhatsApp-style date chip (2026-12-13).
+  dayPill: { backgroundColor: '#fff', paddingHorizontal: 13, paddingVertical: 4, borderRadius: 8, ...Platform.select({ ios: { boxShadow: '0 1px 1.5px rgba(15,23,42,0.14)' }, default: { elevation: 2 } }) },
+  dayText: { fontSize: 13.5, fontWeight: '600', color: '#0e1425' },
   row: { flexDirection: 'row', paddingHorizontal: '6%' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },
@@ -284,7 +287,7 @@ const styles = StyleSheet.create({
   // Android drops 'transparent' on nested text (it inherits the body colour), so use 1/255 alpha.
   spacer: { fontSize: 12.5, color: 'rgba(0,0,0,0.004)' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  metaText: { fontSize: 12.5, lineHeight: 15 },
+  metaText: { fontSize: 11.5, lineHeight: 14 },
   metaAbs: { position: 'absolute', right: 12, bottom: 7 },
   metaFlow: { alignSelf: 'flex-end', marginTop: 2 },
   metaOverlay: { position: 'absolute', right: 10, bottom: 8, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.4)' },

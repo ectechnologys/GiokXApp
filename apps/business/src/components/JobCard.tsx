@@ -227,7 +227,7 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
             {job.team_members.length > 0 && (
               <Block icon={Users} title={t('card.teamMembers')} flex>
                 <View style={s.teamRow}>
-                  <View style={[s.chips, s.flex]}>{job.team_members.map((m) => <Text key={m.id ?? m.name} style={s.chip}>{m.name}</Text>)}</View>
+                  <View style={s.chips}>{job.team_members.map((m) => <Text key={m.id ?? m.name} style={s.chip}>{m.name}</Text>)}</View>
                   {driver && !!teamStatus && (() => {
                     const ts = statusLook('team', teamStatus, t);
                     return <Text style={[s.pill, s.small, { backgroundColor: ts.bg, color: ts.fg, borderColor: ts.ring }]}>{ts.label}</Text>;
@@ -422,7 +422,9 @@ const s = StyleSheet.create({
   chipSm: { fontSize: 12, fontWeight: '600', color: '#374151', backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 1, overflow: 'hidden' },
   noteText: { fontSize: 14, fontWeight: '600', color: '#374151', lineHeight: 20 },
   pair: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // Names first, the team's status on its own line below (half-width block;
+  // side by side squeezed the names to one letter a line in BM).
+  teamRow: { gap: 6, alignItems: 'flex-start' },
   legBlock: { marginBottom: 6, gap: 4 },
   legTitle: { fontSize: 11, fontWeight: '700', color: '#6b7280', letterSpacing: 0.6 },
   tt: { fontSize: 13, fontWeight: '600', color: '#4b5563', marginBottom: 2 },

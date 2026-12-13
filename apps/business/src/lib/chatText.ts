@@ -137,6 +137,7 @@ const MS: Record<string, string> = {
   Sunday: 'Ahad', Monday: 'Isnin', Tuesday: 'Selasa', Wednesday: 'Rabu', Thursday: 'Khamis', Friday: 'Jumaat', Saturday: 'Sabtu',
   January: 'Jan', February: 'Feb', March: 'Mac', April: 'Apr', May: 'Mei', June: 'Jun',
   July: 'Jul', August: 'Ogo', September: 'Sep', October: 'Okt', November: 'Nov', December: 'Dis',
+  Sun: 'Ahd', Mon: 'Isn', Tue: 'Sel', Wed: 'Rab', Thu: 'Kha', Fri: 'Jum', Sat: 'Sab',
 };
 const EN_SHORT: Record<string, string> = {
   January: 'Jan', February: 'Feb', March: 'Mar', April: 'Apr', May: 'May', June: 'Jun',

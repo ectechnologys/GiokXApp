@@ -37,7 +37,9 @@ export function dayKey(iso: string) {
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** "Today", "Yesterday", a weekday this week, else "5 November 2026". */
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "Today", "Yesterday", a weekday this week; then like WhatsApp (web
+ *  ChatPanel, 2026-12-13): "Fri, 11 Dec" this year, "27 Feb 2025" before. */
 export function dayLabel(iso: string) {
   const d = new Date(iso);
   const a = new Date(d); a.setHours(0, 0, 0, 0);
@@ -46,6 +48,7 @@ export function dayLabel(iso: string) {
   if (ago <= 0) return t('Today');
   if (ago === 1) return t('Yesterday');
   if (ago < 7) return t(WEEKDAYS[d.getDay()]);
+  if (d.getFullYear() === new Date().getFullYear()) return `${t(SHORT_DAYS[d.getDay()])}, ${d.getDate()} ${t(MONTHS[d.getMonth()])}`;
   return `${d.getDate()} ${t(MONTHS[d.getMonth()])} ${d.getFullYear()}`;
 }
 

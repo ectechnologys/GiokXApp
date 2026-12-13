@@ -96,16 +96,21 @@ export function plan(jobs: StaffJob[], alerts: JobAlerts, now: number): Planned[
     }
   }
   // Pick-up drivers: once the whole team has tapped Complete, until the driver
-  // opens or touches the app (acked) or taps On the way. The one waiting longest.
+  // opens or touches the app (acked) or taps On the way. A driver already On
+  // the way or Arrived hears two (at once and 5 minutes later), as the server
+  // (web staff-app-alerts) sends them. The one waiting longest.
+  const twoOnly = (j: StaffJob) => j.job_status !== 'pending';
   const waiting = alerts?.pickup === false ? undefined : jobs
-    .filter((j) => j.kind === 'driver' && j.driver_leg === 'pickup' && j.job_status === 'pending' && j.booking.booking_date >= yesterday)
+    .filter((j) => j.kind === 'driver' && j.driver_leg === 'pickup' && j.booking.booking_date >= yesterday)
     .map((j) => ({ j, done: parseTime(j.team_time?.completed_at)?.getTime() ?? NaN }))
     // Seen counts only after this finish: a team redone or changed since rings again.
     .filter((x) => Number.isFinite(x.done) && !seenSince(x.j.assignment_id, parseTime(x.j.alert_ack_at)?.getTime(), x.done))
+    // Its two have gone (the second's 5 minutes are up).
+    .filter((x) => !twoOnly(x.j) || now < x.done + 2 * REPEAT_MS)
     .sort((a, b) => a.done - b.done || a.j.assignment_id.localeCompare(b.j.assignment_id))[0];
   if (waiting) {
     const until = Math.max(now, waiting.done) + RUN_MS;
-    for (let n = 0; ; n++) {
+    for (let n = 0; n < (twoOnly(waiting.j) ? 2 : Infinity); n++) {
       const at = waiting.done + n * REPEAT_MS;
       if (at > until) break;
       out.push({ id: `${PREFIX}${waiting.j.assignment_id}:pickup:${n + 1}`, at, kind: 'pickup', date: waiting.j.booking.booking_date });
