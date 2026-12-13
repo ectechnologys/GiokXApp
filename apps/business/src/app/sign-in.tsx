@@ -71,7 +71,7 @@ export default function SignIn() {
             <TextInput
               value={code}
               onChangeText={(v) => { setCode(v); setError(''); }}
-              placeholder="chiams"
+              placeholder="subdomain"
               placeholderTextColor={c.faint}
               autoCapitalize="none"
               autoCorrect={false}
@@ -104,6 +104,7 @@ function PinPad({ company, busy, error, onBack, onSubmit }: {
   onBack: () => void;
   onSubmit: (pin: string) => Promise<boolean>;
 }) {
+  const [wide, setWide] = useState(false);
   const [pin, setPin] = useState('');
   const { t } = useT();
   const [shake] = useState(() => new Animated.Value(0));
@@ -135,7 +136,11 @@ function PinPad({ company, busy, error, onBack, onSubmit }: {
       </View>
       <View style={p.head}>
         {company.logoUrl
-          ? <Image source={{ uri: company.logoUrl }} style={p.logo} contentFit="contain" />
+          // Like the staff web page: a square logo is an 80 tile; a wide
+          // wordmark shows up to 220 wide and 64 tall.
+          ? <Image source={{ uri: company.logoUrl }} contentFit="contain"
+              style={wide ? p.wordmark : p.logo}
+              onLoad={(e) => setWide(e.source.width / e.source.height > 1.3)} />
           : <View style={[p.logo, p.logoBlank]}><Text style={p.logoText}>{company.name[0]}</Text></View>}
         <Text style={p.name}>{company.name}</Text>
         <Text style={p.prompt}>{t('login.subtitle', { n: PIN_LENGTH })}</Text>
@@ -168,6 +173,7 @@ const p = StyleSheet.create({
   backText: { fontSize: 14, color: c.sub },
   head: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   logo: { width: 80, height: 80, borderRadius: 18, marginBottom: 16 },
+  wordmark: { width: 220, height: 64, marginBottom: 16 },
   logoBlank: { backgroundColor: '#1f80ff', alignItems: 'center', justifyContent: 'center' },
   logoText: { color: '#fff', fontSize: 30, fontWeight: '700' },
   name: { fontSize: 20, fontWeight: '700', color: '#111827', letterSpacing: -0.3 },
