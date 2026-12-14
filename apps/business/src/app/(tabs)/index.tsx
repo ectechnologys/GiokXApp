@@ -1,6 +1,6 @@
 // The staff dashboard, laid out like the staff web page: header, three counts,
 // the week strip, the day's job cards, and a Jobs / Chats bar at the bottom.
-import { Briefcase, ChevronLeft, ChevronRight, LogOut, MessageCircle, UserRound } from 'lucide-react-native';
+import { Briefcase, ChevronLeft, ChevronRight, LogOut, MessageCircle } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -9,6 +9,7 @@ import { onShowChats, onShowJobs } from '@/lib/push';
 import { ChatsList } from '@/components/ChatsList';
 import { isAuto, isMine, lastReal, setMineRule } from '@/components/chat/format';
 import { JobCard } from '@/components/JobCard';
+import { ProfilePhotoButton } from '@/components/ProfilePhoto';
 import { LangSwitch } from '@/components/LangSwitch';
 import { isNoConnection, staffJobs, staffUpdateStatus, type JobsReply, type StaffJob } from '@/lib/api';
 import { chatSendFile, readsSnapshot, readsSubscribe, shrinkPhoto, uuid, type RawPhoto } from '@/lib/chat';
@@ -553,7 +554,7 @@ export default function Schedule() {
     <SafeAreaView edges={['top']} style={s.root}>
       {tab === 'jobs' && (
         <View style={s.bar}>
-          <View style={s.avatar}><UserRound size={17} color={c.sub} /></View>
+          <ProfilePhotoButton token={session!.token} />
           <View style={s.flex}>
             <Text style={s.who} numberOfLines={1}>{session?.staff.name}</Text>
             <Text style={s.role} numberOfLines={1}>{role} · {session?.company}</Text>
@@ -700,7 +701,6 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
   bold: { fontWeight: '800', marginBottom: 2 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
-  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center' },
   who: { fontSize: 16, fontWeight: '700', color: '#111827' },
   role: { fontSize: 13, fontWeight: '600', color: '#6b7280' },
   logout: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4, paddingVertical: 4 },

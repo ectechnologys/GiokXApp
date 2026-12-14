@@ -69,6 +69,7 @@ export default function TeamChat() {
         id={`g:${key}`}
         name={title || nameOf(threads, key, me.id) || t('Chats')}
         subtitle={sub || undefined}
+        avatar={dmAvatar(threads, key, me.id)}
         channel={channel === 'group' ? 'group' : 'person'}
         messages={messages ?? []}
         loading={!messages}
@@ -107,4 +108,11 @@ function nameOf(d: TeamThreads | null, key: string, myId: string): string {
   if (key.startsWith('office:')) return d.office_name || 'Office';
   const other = key.replace(/^dm:/, '').split(':').find((x) => x !== myId.toLowerCase());
   return d.members.find((m) => m.id.toLowerCase() === other)?.name ?? '';
+}
+
+/** The other person's photo in a private chat between two team members. */
+function dmAvatar(d: TeamThreads | null, key: string, myId: string): string | null {
+  if (!d || !key.startsWith('dm:')) return null;
+  const other = key.replace(/^dm:/, '').split(':').find((x) => x !== myId.toLowerCase());
+  return d.members.find((m) => m.id.toLowerCase() === other)?.avatar ?? null;
 }

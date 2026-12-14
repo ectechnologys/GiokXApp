@@ -58,12 +58,12 @@ export function ChatsList({ token, me, h24, jobs, onOpenBooking, onOpenTeam }: {
   };
 
   const convs: Conv[] = [];
-  const teamConv = (key: string, name: string, channel: Channel, tags?: string[], empty?: string, sub?: string): Conv => {
+  const teamConv = (key: string, name: string, channel: Channel, tags?: string[], empty?: string, sub?: string, avatar?: string | null): Conv => {
     const th = d?.threads.find((x) => x.thread_key === key);
     const mine = String(th?.last_sender_id ?? '').toLowerCase() === myId;
     const isGroup = channel === 'group';
     const who = !th ? '' : mine ? `${t('You')}: ` : !isGroup ? '' : th.last_sender_type === 'admin' ? `${officeName}: ` : th.last_sender_name ? `${th.last_sender_name.split(' ')[0]}: ` : '';
-    return { id: `g:${key}`, name, channel, preview: th ? `${who}${th.last_preview ?? ''}` : (empty ?? t('Say hello')), at: th?.last_message_at ?? '', unread: teamUnread(key, myId), tags, sub };
+    return { id: `g:${key}`, name, channel, preview: th ? `${who}${th.last_preview ?? ''}` : (empty ?? t('Say hello')), at: th?.last_message_at ?? '', unread: teamUnread(key, myId), tags, sub, avatar: avatar ?? null };
   };
   if (d) {
     const inTeam = !d.team_group_members || d.team_group_members.map((x) => x.toLowerCase()).includes(myId);
@@ -78,7 +78,7 @@ export function ChatsList({ token, me, h24, jobs, onOpenBooking, onOpenTeam }: {
     convs.push(teamConv(officeKey(myId), officeName, 'person', undefined, undefined, t('Private chat')));
     for (const m of d.members) {
       const role = m.role === 'driver' ? t('Driver') : t('Team');
-      convs.push(teamConv(dmKey(myId, m.id), m.name, 'person', [role], undefined, `${role} · ${t('private chat')}`));
+      convs.push(teamConv(dmKey(myId, m.id), m.name, 'person', [role], undefined, `${role} · ${t('private chat')}`, m.avatar));
     }
   }
   for (const j of jobs) {

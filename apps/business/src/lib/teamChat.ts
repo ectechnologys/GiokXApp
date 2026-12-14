@@ -9,7 +9,7 @@ import type { Mentionable } from '@/lib/mentions';
 import { playIncoming } from '@/lib/sounds';
 import { readCache, writeCache } from '@/lib/cache';
 
-export interface TeamMember { id: string; name: string; role: string | null }
+export interface TeamMember { id: string; name: string; role: string | null; avatar?: string | null }
 export interface TeamThreadSummary {
   thread_key: string; last_message_at: string; last_preview: string | null
   last_sender_type: string | null; last_sender_id: string | null; last_sender_name: string | null
