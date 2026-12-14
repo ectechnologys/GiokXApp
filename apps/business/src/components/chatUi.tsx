@@ -1,5 +1,7 @@
 // Pieces of the web ChatWorkspace look (light theme, tenant accent).
 import { CalendarDays, Globe, User, Users } from 'lucide-react-native';
+import { Image } from 'expo-image';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { fmtTime, getLang } from '@/lib/chatText';
@@ -32,8 +34,11 @@ export function initials(name: string) {
   return (words[0][0] + (words[1]?.[0] ?? '')).toUpperCase();
 }
 
-export function ChatAvatar({ id, name, channel, size = 44 }: { id: string; name: string; channel: 'web' | 'booking' | 'group' | 'person'; size?: number }) {
+export function ChatAvatar({ id, name, channel, size = 44, uri }: { id: string; name: string; channel: 'web' | 'booking' | 'group' | 'person'; size?: number; uri?: string | null }) {
   const [bg, fg] = AV[slot(id)];
+  // The customer's photo when they set one (as the web); initials if it fails.
+  const [broken, setBroken] = useState(false);
+  const photo = !!uri && !broken;
   // Web WsAvatar: a white disc at the bottom right with the channel icon in
   // its colour (calendar in the accent for a booking, globe in amber for an
   // enquiry).
@@ -44,7 +49,9 @@ export function ChatAvatar({ id, name, channel, size = 44 }: { id: string; name:
     : <Globe size={12} color="#d97706" strokeWidth={2.4} />;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: fg, fontSize: size * 0.34, fontWeight: '600' }}>{initials(name)}</Text>
+      {photo
+        ? <Image source={{ uri: uri! }} onError={() => setBroken(true)} contentFit="cover" style={{ width: size, height: size, borderRadius: size / 2 }} />
+        : <Text style={{ color: fg, fontSize: size * 0.34, fontWeight: '600' }}>{initials(name)}</Text>}
       <View style={styles.badge}>{badge}</View>
     </View>
   );

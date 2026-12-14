@@ -17,7 +17,7 @@ import { setViewingChat } from '@/lib/sounds';
 import { useSession } from '@/lib/session';
 
 export default function BookingChat() {
-  const { id, title, sub, team, drivers, h24 } = useLocalSearchParams<{ id: string; title?: string; sub?: string; team?: string; drivers?: string; h24?: string }>();
+  const { id, title, sub, team, drivers, h24, avatar, member } = useLocalSearchParams<{ id: string; title?: string; sub?: string; team?: string; drivers?: string; h24?: string; avatar?: string; member?: string }>();
   const { t } = useT();
   const { session } = useSession();
   const me = session!.staff;
@@ -101,6 +101,8 @@ export default function BookingChat() {
         id={`b:${id}`}
         name={title || t('Message')}
         subtitle={sub}
+        avatar={avatar || null}
+        member={member === '1'}
         channel="booking"
         banner={crew}
         messages={messages}

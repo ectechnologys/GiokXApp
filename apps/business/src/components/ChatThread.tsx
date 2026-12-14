@@ -4,7 +4,7 @@
 // composer, or a warm note in its place when the chat is read-only.
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { ChevronDown, ChevronLeft, Clock, Copy, CornerUpLeft, Pencil, Pin, PinOff, Trash2, X, type LucideIcon } from 'lucide-react-native';
+import { ChevronDown, ChevronLeft, Clock, Copy, Crown, CornerUpLeft, Pencil, Pin, PinOff, Trash2, X, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, BackHandler, Easing, FlatList, Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { KeyboardAvoidingView, KeyboardController } from 'react-native-keyboard-controller';
@@ -32,13 +32,17 @@ const isPinned = (m: Msg) => !!m.pinned_until && !m.deleted_at && new Date(m.pin
 const stamp = () => Date.now();
 const sent = (m: Msg) => !m.pending && !m.failed;
 
-export function ChatThread({ id, name, backUnread = 0, subtitle, channel, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat, onEdit, onDelete, onPin, mentionables, myMentionNames }: {
+export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar, member, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat, onEdit, onDelete, onPin, mentionables, myMentionNames }: {
   id: string;
   name: string;
   /** Other chats with unread messages, shown on the back arrow. */
   backUnread?: number;
   subtitle?: string;
   channel: 'web' | 'booking' | 'group' | 'person';
+  /** The customer's photo (booking chats). */
+  avatar?: string | null;
+  /** Active member: the crown before the name. */
+  member?: boolean;
   /** Strip under the header (the booking's crew, a "request sent" note). */
   banner?: ReactNode;
   messages: ChatMessage[];
@@ -258,9 +262,12 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, banner
             <View style={styles.backBadge}><Text style={styles.backBadgeText}>{backUnread > 99 ? '99+' : backUnread}</Text></View>
           )}
         </Pressable>
-        <ChatAvatar id={id} name={name} channel={channel} size={40} />
+        <ChatAvatar id={id} name={name} channel={channel} size={40} uri={avatar} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.name} numberOfLines={1}>{name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            {member && <Crown size={15} color="#fbbf24" strokeWidth={2.2} />}
+            <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>{name}</Text>
+          </View>
           {subtitle ? <Text style={styles.sub} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
       </View>

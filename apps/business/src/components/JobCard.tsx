@@ -1,11 +1,13 @@
 // One job, drawn like the staff web page's card: always open, number + leg +
 // status at the top, the details with small icons, grey blocks for the team,
 // and the next step as a centred coloured button.
-import { Briefcase, CalendarDays, Camera, Car, CircleCheck, Clock, Map as MapIcon, MapPin, MessageCircle, Navigation, Phone, Play, StickyNote, Sparkles, User, Users } from 'lucide-react-native';
+import { Briefcase, CalendarDays, Camera, Car, CircleCheck, Clock, Crown, Map as MapIcon, MapPin, MessageCircle, Navigation, Phone, Play, StickyNote, Sparkles, User, Users } from 'lucide-react-native';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DriverMap, DriverPill } from '@/components/DriverMap';
+import { Lightbox } from '@/components/chat/Lightbox';
+import { Image } from 'expo-image';
 import type { StaffJob } from '@/lib/api';
 import type { Fleet } from '@/lib/fleet';
 import { dateLocale, useT, type StaffTKey } from '@/lib/i18n';
@@ -113,6 +115,8 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
   const sendDrivers = job.send_drivers ?? [];
   const pickupDrivers = job.pickup_drivers ?? [];
   const dim = done ? s.dim : null;
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const [avatarBroken, setAvatarBroken] = useState(false);
   // A leg's map opens by itself when its driver taps On The Way; the pill
   // hides / shows it, and a hidden one stays hidden (keyed leg:driver, so the
   // pickup leg later opens fresh) — web mapOpen.
@@ -155,8 +159,18 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
         {!driver && (
           // Name with the number under it; round Call and WhatsApp on the right.
           <View style={s.customer}>
+            {/* The customer's photo (tap for bigger), as the web. */}
+            {!!b.customer_avatar_url && !avatarBroken && (
+              <Pressable onPress={() => setAvatarOpen(true)} accessibilityLabel={b.customer_name || 'Customer photo'}>
+                <Image source={{ uri: b.customer_avatar_url }} onError={() => setAvatarBroken(true)} contentFit="cover" style={s.avatar} />
+              </Pressable>
+            )}
             <View style={s.flex}>
-              <Text style={s.big} numberOfLines={1}>{b.customer_name}</Text>
+              <View style={s.inline}>
+                {/* Active member (C-Coins): the yellow crown, as the web and admin. */}
+                {!!b.is_member && <Crown size={15} color="#fbbf24" strokeWidth={2.2} />}
+                <Text style={[s.big, s.flex]} numberOfLines={1}>{b.customer_name}</Text>
+              </View>
               {!!b.customer_phone && <Text style={s.phone}>{b.customer_phone}</Text>}
             </View>
             {!!b.customer_phone && (
@@ -317,6 +331,7 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
           </View>
         );
       })()}
+      <Lightbox urls={avatarOpen && b.customer_avatar_url ? [b.customer_avatar_url] : null} index={0} onClose={() => setAvatarOpen(false)} />
     </View>
   );
 }
@@ -398,6 +413,7 @@ const s = StyleSheet.create({
   status: { flexShrink: 0 },
   small: { fontSize: 11, paddingHorizontal: 7 },
   byCard: { alignSelf: 'flex-start', fontSize: 14, fontWeight: '700', color: '#0369a1', backgroundColor: '#f0f9ff', borderWidth: 1, borderColor: '#bae6fd', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, overflow: 'hidden' },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#f3f4f6' },
   customer: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   contact: { flexDirection: 'row', alignItems: 'center', gap: 10 },

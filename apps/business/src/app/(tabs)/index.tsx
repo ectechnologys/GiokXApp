@@ -435,6 +435,8 @@ export default function Schedule() {
       team: j.team_members.map((m) => m.name).join('|'),
       drivers: [...(j.send_drivers ?? []), ...(j.pickup_drivers ?? [])].map((x) => x.name).filter((n, i, a) => a.indexOf(n) === i).join('|'),
       h24: h24 ? '1' : '0',
+      avatar: j.booking.customer_avatar_url ?? '',
+      member: j.booking.is_member ? '1' : '',
     } });
   };
 

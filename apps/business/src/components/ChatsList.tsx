@@ -3,7 +3,7 @@
 // — the Team group pinned on top, my pins, then newest first. Team chats are
 // the Team group, groups, the office and a private chat with each teammate;
 // booking chats are the jobs whose chat is open.
-import { Pin, Plus, Search, Users, X } from 'lucide-react-native';
+import { Crown, Pin, Plus, Search, Users, X } from 'lucide-react-native';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { ActionSheetIOS, Alert, type AlertButton, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChatAvatar, cw } from '@/components/chatUi';
@@ -18,7 +18,7 @@ import {
 } from '@/lib/teamChat';
 
 type Channel = 'group' | 'person' | 'booking';
-export interface Conv { id: string; name: string; channel: Channel; preview: string; at: string; unread: boolean; tags?: string[]; sub?: string }
+export interface Conv { id: string; name: string; channel: Channel; preview: string; at: string; unread: boolean; tags?: string[]; sub?: string; avatar?: string | null; member?: boolean }
 type Filter = 'all' | 'unread' | 'team' | 'booking';
 
 const daysAgo = (d: Date) => {
@@ -98,6 +98,8 @@ export function ChatsList({ token, me, h24, jobs, onOpenBooking, onOpenTeam }: {
       at: last?.created_at ?? '',
       unread: !!real && !isMine(real) && real.created_at > (reads[b.id] ?? ''),
       tags: [when],
+      avatar: b.customer_avatar_url ?? null,
+      member: !!b.is_member,
     });
   }
 
@@ -192,9 +194,10 @@ export function ChatsList({ token, me, h24, jobs, onOpenBooking, onOpenTeam }: {
         ) : shown.map((c) => (
           <Pressable key={c.id} onPress={() => open(c)} onLongPress={() => menu(c)} delayLongPress={450}
             style={({ pressed }) => [s.row, pressed && { backgroundColor: '#f5f8fc' }]}>
-            <ChatAvatar id={c.id} name={c.name} channel={c.channel} size={44} />
+            <ChatAvatar id={c.id} name={c.name} channel={c.channel} size={44} uri={c.avatar} />
             <View style={s.mid}>
               <View style={s.line}>
+                {c.member && <Crown size={14} color="#fbbf24" strokeWidth={2.2} />}
                 <Text style={[s.name, c.unread && s.nameOn]} numberOfLines={1}>{c.name}</Text>
                 <Text style={[s.when, c.unread && s.whenOn]}>{listTime(c.at)}</Text>
               </View>

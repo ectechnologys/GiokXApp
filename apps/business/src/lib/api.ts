@@ -58,6 +58,10 @@ export interface StaffJob {
   booking: {
     id: string;
     customer_name: string;
+    /** The customer's profile photo, when they set one. */
+    customer_avatar_url?: string | null;
+    /** An active member (C-Coins): the yellow crown before the name. */
+    is_member?: boolean;
     customer_phone?: string;
     service_name?: string;
     booking_date: string;
