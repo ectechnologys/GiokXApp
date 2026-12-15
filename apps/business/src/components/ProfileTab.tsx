@@ -1,6 +1,6 @@
 // The Profile tab (2026-12-15): the only place to change the profile photo,
-// the ID / passport and work permit pictures the office added (view only, tap
-// for full screen), the EN | BM switch and Logout.
+// the ID / passport and work permit pictures or PDFs the office added (view
+// only, tap for full screen, pinch to zoom), the EN | BM switch and Logout.
 import { Image } from 'expo-image';
 import { FileText, IdCard, Languages, LogOut } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -8,8 +8,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { LangSwitch } from '@/components/LangSwitch';
 import { ProfilePhotoButton } from '@/components/ProfilePhoto';
-import { Lightbox } from '@/components/chat/Lightbox';
-import { PdfViewer } from '@/components/PdfViewer';
+import { DocViewer, type DocShow } from '@/components/DocViewer';
 import { isPdfDoc, staffDocuments, type StaffDoc } from '@/lib/documents';
 import { useT } from '@/lib/i18n';
 import { c } from '@/lib/theme';
@@ -33,14 +32,13 @@ function DocsCard({ token }: { token: string }) {
   const { t } = useT();
   const [docs, setDocs] = useState<StaffDoc[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState<{ urls: string[]; index: number } | null>(null);
-  const [pdf, setPdf] = useState<{ url: string; title: string } | null>(null);
-  // A picture opens in the photo viewer (swipe between that kind's pictures);
-  // a PDF in the PDF viewer.
+  const [open, setOpen] = useState<{ show: DocShow; title: string } | null>(null);
+  // A PDF opens on its own; a picture with that kind's other pictures
+  // (front and back) below it. Both pinch-zoom (DocViewer).
   const show = (mine: StaffDoc[], d: StaffDoc, title: string) => {
-    if (isPdfDoc(d)) { setPdf({ url: d.url, title }); return; }
+    if (isPdfDoc(d)) { setOpen({ show: { kind: 'pdf', url: d.url }, title }); return; }
     const pics = mine.filter((m) => !isPdfDoc(m));
-    setOpen({ urls: pics.map((m) => m.url), index: Math.max(0, pics.indexOf(d)) });
+    setOpen({ show: { kind: 'pictures', urls: pics.map((m) => m.url), index: Math.max(0, pics.indexOf(d)) }, title });
   };
   useEffect(() => {
     let live = true;
@@ -77,8 +75,7 @@ function DocsCard({ token }: { token: string }) {
           );
         })
       )}
-      <Lightbox key={open ? `${open.index}:${open.urls.join('|')}` : 'none'} urls={open?.urls ?? null} index={open?.index ?? 0} onClose={() => setOpen(null)} />
-      <PdfViewer url={pdf?.url ?? null} title={pdf?.title ?? ''} loading={t('profile.pdfLoading')} failed={t('profile.pdfFailed')} onClose={() => setPdf(null)} />
+      <DocViewer show={open?.show ?? null} title={open?.title ?? ''} loading={t('profile.pdfLoading')} failed={t('profile.pdfFailed')} onClose={() => setOpen(null)} />
     </View>
   );
 }
