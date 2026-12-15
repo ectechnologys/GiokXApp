@@ -1,5 +1,6 @@
-// The staff member's own picture at the top of the Jobs tab (2026-12-14):
-// tap to take, choose or remove a profile photo (web StaffPhotoButton).
+// The staff member's own picture (2026-12-14). Since 2026-12-15 the Jobs
+// header only shows it (MyPhoto); it is changed on the Profile tab
+// (ProfilePhotoButton: take, choose or remove; web StaffPhotoButton).
 import { Image } from 'expo-image';
 import { Camera, ImageIcon, Trash2, UserRound } from 'lucide-react-native';
 import { useState } from 'react';
@@ -10,7 +11,22 @@ import { pickAvatar, removeAvatar, setMyAvatar, uploadAvatar, useMyAvatar } from
 import { useT } from '@/lib/i18n';
 import { c } from '@/lib/theme';
 
-export function ProfilePhotoButton({ token }: { token: string }) {
+/** My photo, view only (Jobs header). */
+export function MyPhoto({ token, size = 36 }: { token: string; size?: number }) {
+  const url = useMyAvatar(token) ?? null;
+  const [broken, setBroken] = useState<string | null>(null);
+  const photo = url && url !== broken ? url : null;
+  return (
+    <View style={[st.av, { width: size, height: size, borderRadius: size / 2 }]}>
+      {photo
+        ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" onError={() => setBroken(photo)} />
+        : <UserRound size={Math.round(size * 0.47)} color={c.sub} />}
+    </View>
+  );
+}
+
+/** My photo with a camera badge; tap to take, choose or remove (Profile tab). */
+export function ProfilePhotoButton({ token, size = 36 }: { token: string; size?: number }) {
   const { t } = useT();
   const url = useMyAvatar(token) ?? null;
   const insets = useSafeAreaInsets();
@@ -39,13 +55,13 @@ export function ProfilePhotoButton({ token }: { token: string }) {
 
   return (
     <>
-      <Pressable onPress={() => { setErr(null); setOpen(true); }} hitSlop={6} accessibilityLabel={t('photo.title')} style={st.btn}>
-        <View style={st.av}>
+      <Pressable onPress={() => { setErr(null); setOpen(true); }} hitSlop={6} accessibilityLabel={t('photo.title')} style={{ width: size, height: size }}>
+        <View style={[st.av, { width: size, height: size, borderRadius: size / 2 }]}>
           {photo
             ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" onError={() => setBroken(photo)} />
-            : <UserRound size={17} color={c.sub} />}
+            : <UserRound size={Math.round(size * 0.47)} color={c.sub} />}
         </View>
-        <View style={st.cam}><Camera size={10} color={c.sub} strokeWidth={2.4} /></View>
+        <View style={[st.cam, size > 50 && st.camBig]}><Camera size={size > 50 ? 15 : 10} color={c.sub} strokeWidth={2.4} /></View>
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => { if (!busy) setOpen(false); }}>
         <Pressable style={st.back} onPress={() => { if (!busy) setOpen(false); }}>
@@ -83,9 +99,9 @@ export function ProfilePhotoButton({ token }: { token: string }) {
 }
 
 const st = StyleSheet.create({
-  btn: { width: 36, height: 36 },
   av: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   cam: { position: 'absolute', right: -3, bottom: -3, width: 17, height: 17, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' },
+  camBig: { right: 0, bottom: 0, width: 28, height: 28, borderRadius: 14 },
   back: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 20, gap: 8 },
   head: { alignItems: 'center', gap: 6, marginBottom: 8 },

@@ -1,6 +1,6 @@
 // The staff dashboard, laid out like the staff web page: header, three counts,
 // the week strip, the day's job cards, and a Jobs / Chats bar at the bottom.
-import { Briefcase, ChevronLeft, ChevronRight, LogOut, MessageCircle } from 'lucide-react-native';
+import { Briefcase, ChevronLeft, ChevronRight, MessageCircle, UserRound } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -9,8 +9,8 @@ import { onShowChats, onShowJobs } from '@/lib/push';
 import { ChatsList } from '@/components/ChatsList';
 import { isAuto, isMine, lastReal, setMineRule } from '@/components/chat/format';
 import { JobCard } from '@/components/JobCard';
-import { ProfilePhotoButton } from '@/components/ProfilePhoto';
-import { LangSwitch } from '@/components/LangSwitch';
+import { MyPhoto } from '@/components/ProfilePhoto';
+import { ProfileTab } from '@/components/ProfileTab';
 import { isNoConnection, staffJobs, staffUpdateStatus, type JobsReply, type StaffJob } from '@/lib/api';
 import { chatSendFile, readsSnapshot, readsSubscribe, shrinkPhoto, uuid, type RawPhoto } from '@/lib/chat';
 import { putOutgoing, refreshChat, useChatStore, useKeepChats } from '@/lib/chatStore';
@@ -64,7 +64,7 @@ export default function Schedule() {
   const { session, authed, signOut } = useSession();
   const { t, lang } = useT();
   const loc = dateLocale(lang);
-  const [tab, setTab] = useState<'jobs' | 'chats'>('jobs');
+  const [tab, setTab] = useState<'jobs' | 'chats' | 'profile'>('jobs');
   // A tapped message notification opens its chat over the chat list (lib/push).
   useEffect(() => { onShowChats(() => setTab('chats')); return () => onShowChats(null); }, []);
   const [day, setDay] = useState(() => new Date());
@@ -554,19 +554,17 @@ export default function Schedule() {
     <SafeAreaView edges={['top']} style={s.root}>
       {tab === 'jobs' && (
         <View style={s.bar}>
-          <ProfilePhotoButton token={session!.token} />
+          <MyPhoto token={session!.token} />
           <View style={s.flex}>
             <Text style={s.who} numberOfLines={1}>{session?.staff.name}</Text>
             <Text style={s.role} numberOfLines={1}>{role} · {session?.company}</Text>
           </View>
-          <LangSwitch />
-          <Pressable onPress={out} hitSlop={8} style={s.logout}>
-            <LogOut size={14} color={c.sub} /><Text style={s.logoutText}>{t('dashboard.logout')}</Text>
-          </Pressable>
         </View>
       )}
 
-      {tab === 'chats' ? (
+      {tab === 'profile' ? (
+        <ProfileTab token={session!.token} name={session?.staff.name ?? ''} role={role} company={session?.company ?? ''} onLogout={out} />
+      ) : tab === 'chats' ? (
         <ChatsList token={session!.token} me={{ id: me!.id, name: me!.name }} h24={h24} jobs={chatJobs} onOpenBooking={openChat} onOpenTeam={openTeam} />
       ) : (
       <ScrollView
@@ -660,7 +658,7 @@ export default function Schedule() {
       {!pickupJobs.length && <DriverArrived items={driverItems} h24={h24} onOk={viewDriver} />}
 
       <SafeAreaView edges={['bottom']} style={s.tabBar}>
-        {([['jobs', t('nav.jobs'), Briefcase], ['chats', t('nav.chats'), MessageCircle]] as const).map(([id, label, Icon]) => {
+        {([['jobs', t('nav.jobs'), Briefcase], ['chats', t('nav.chats'), MessageCircle], ['profile', t('nav.profile'), UserRound]] as const).map(([id, label, Icon]) => {
           const on = tab === id;
           return (
             <Pressable key={id} onPress={() => setTab(id)} style={({ pressed }) => [s.tabBtn, pressed && { opacity: 0.7 }]}>
@@ -703,8 +701,6 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
   who: { fontSize: 16, fontWeight: '700', color: '#111827' },
   role: { fontSize: 13, fontWeight: '600', color: '#6b7280' },
-  logout: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4, paddingVertical: 4 },
-  logoutText: { fontSize: 14, fontWeight: '600', color: '#6b7280' },
   banner: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12 },
   amberBanner: { backgroundColor: '#fffbeb', borderColor: '#fde68a' },
   amberText: { color: '#92400e', fontSize: 14, fontWeight: '600' },
