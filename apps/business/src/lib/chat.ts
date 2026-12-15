@@ -35,29 +35,28 @@ export interface ChatMessage {
 /** Who is in a booking chat, for @mentions. */
 export interface BookingChatPeople { crew: { id: string; name: string; role: string; legs?: string[] }[]; office_name: string; customer_name?: string }
 
-/** "edward (Send & Pick-up)" for each driver on a booking, for the chat
- *  header (2026-12-15; web staffApi driverLine). From the chat's people list,
- *  which every role gets (a driver's own job has no driver lists); else from
- *  the job's lists, passed as "name|name" per leg. */
-export function driverLine(
+/** The drivers on a booking by run, for the chat header (2026-12-15; web
+ *  staffApi driverLegs), shown as the customer chat does: [car] SEND edward.
+ *  From the chat's people list, which every role gets (a driver's own job has
+ *  no driver lists); else from the job's lists. `other`: run not known. */
+export function driverLegs(
   people: BookingChatPeople | null | undefined,
   fallback: { send: string[]; pickup: string[] },
-  label: (leg: 'send' | 'pickup') => string,
-): string[] {
-  const legs = new Map<string, string[]>();
-  const add = (name: string, leg: string) => {
-    const l = legs.get(name) ?? [];
-    if (leg && !l.includes(leg)) l.push(leg);
-    legs.set(name, l);
-  };
+): { send: string[]; pickup: string[]; other: string[] } {
+  const out = { send: [] as string[], pickup: [] as string[], other: [] as string[] };
+  const add = (l: string[], n: string) => { if (!l.includes(n)) l.push(n); };
   const fromChat = (people?.crew ?? []).filter((c) => c.role === 'Driver');
-  if (fromChat.length) fromChat.forEach((d) => { add(d.name, ''); (d.legs ?? []).forEach((l) => add(d.name, l)); });
+  if (fromChat.length) fromChat.forEach((d) => {
+    const legs = d.legs ?? [];
+    if (legs.includes('send')) add(out.send, d.name);
+    if (legs.includes('pickup')) add(out.pickup, d.name);
+    if (!legs.includes('send') && !legs.includes('pickup')) add(out.other, d.name);
+  });
   else {
-    fallback.send.forEach((n) => add(n, 'send'));
-    fallback.pickup.forEach((n) => add(n, 'pickup'));
+    fallback.send.forEach((n) => add(out.send, n));
+    fallback.pickup.forEach((n) => add(out.pickup, n));
   }
-  const order = (l: string[]) => [...l].sort((a, b) => (a === 'send' ? -1 : b === 'send' ? 1 : 0));
-  return [...legs].map(([name, l]) => (l.length ? `${name} (${order(l).map((x) => label(x as 'send' | 'pickup')).join(' & ')})` : name));
+  return out;
 }
 export interface ChatReply { enabled: boolean; open: boolean; role_allowed: boolean; messages: ChatMessage[]; people?: BookingChatPeople | null }
 

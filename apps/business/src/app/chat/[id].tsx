@@ -9,7 +9,7 @@ import { ChatThread, CrewStrip } from '@/components/ChatThread';
 import { setMineRule } from '@/components/chat/format';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import { isNoConnection } from '@/lib/api';
-import { announce, changeChatMessage, chatSend, chatSendFile, driverLine, markRead, uuid, type ChatMessage } from '@/lib/chat';
+import { announce, changeChatMessage, chatSend, chatSendFile, driverLegs, markRead, uuid, type ChatMessage } from '@/lib/chat';
 import { applyBookingEdit, putOutgoing, useChatStore, useKeepChats } from '@/lib/chatStore';
 import type { Mentionable } from '@/lib/mentions';
 import { useT } from '@/lib/chatText';
@@ -65,18 +65,23 @@ export default function BookingChat() {
   const sendFile = (m: ChatMessage, f: { uri: string; name: string }) => { files.set(m.id, f); void send(m, f); };
 
   const teamNames = (team ?? '').split('|').filter(Boolean);
-  // Every driver with the runs they drive: "edward (Send & Pick-up)".
+  // Drivers by run, as the customer chat shows them: [car] SEND edward.
   const split = (v?: string) => (v ?? '').split('|').filter(Boolean);
-  const driverNames = driverLine(e?.reply?.people, { send: split(sendDrivers), pickup: split(pickupDrivers) }, (leg) => st(leg === 'send' ? 'card.legSend' : 'card.legPickup'));
-  const crew = teamNames.length || driverNames.length ? (
+  const legs = driverLegs(e?.reply?.people, { send: split(sendDrivers), pickup: split(pickupDrivers) });
+  const driverRows = ([['send', legs.send], ['pickup', legs.pickup], ['', legs.other]] as const).filter(([, l]) => l.length > 0);
+  const crew = teamNames.length || driverRows.length ? (
     <CrewStrip>
       <View style={styles.crew}>
         {teamNames.length ? (
           <View style={styles.crewItem}><Users size={12} color="#9ca3af" strokeWidth={2} /><Text style={styles.crewText} numberOfLines={1}>{teamNames.join(', ')}</Text></View>
         ) : null}
-        {driverNames.length ? (
-          <View style={styles.crewItem}><Car size={12} color="#9ca3af" strokeWidth={2} /><Text style={styles.crewText} numberOfLines={1}>{driverNames.join(', ')}</Text></View>
-        ) : null}
+        {driverRows.map(([leg, names]) => (
+          <View key={leg || 'driver'} style={styles.crewItem}>
+            <Car size={12} color="#9ca3af" strokeWidth={2} />
+            {leg ? <Text style={styles.legTag}>{st(leg === 'send' ? 'card.legSend' : 'card.legPickup')}</Text> : null}
+            <Text style={styles.crewText} numberOfLines={1}>{names.join(', ')}</Text>
+          </View>
+        ))}
       </View>
     </CrewStrip>
   ) : null;
@@ -143,4 +148,5 @@ const styles = StyleSheet.create({
   crew: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 },
   crewItem: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, flexShrink: 1 },
   crewText: { fontSize: 12.5, color: '#6b7280', flexShrink: 1 },
+  legTag: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.5, color: '#9ca3af', textTransform: 'uppercase' },
 });
