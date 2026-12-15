@@ -9,7 +9,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { LangSwitch } from '@/components/LangSwitch';
 import { ProfilePhotoButton } from '@/components/ProfilePhoto';
 import { DocViewer, type DocShow } from '@/components/DocViewer';
-import { isPdfDoc, staffDocuments, type StaffDoc } from '@/lib/documents';
+import { isPdfDoc, keptDocuments, refreshDocuments, type StaffDoc } from '@/lib/documents';
 import { useT } from '@/lib/i18n';
 import { c } from '@/lib/theme';
 
@@ -30,7 +30,8 @@ function DocThumb({ doc, onPress }: { doc: StaffDoc; onPress: () => void }) {
 
 function DocsCard({ token }: { token: string }) {
   const { t } = useT();
-  const [docs, setDocs] = useState<StaffDoc[] | null>(null);
+  // Shown at once from the last visit, then refreshed quietly.
+  const [docs, setDocs] = useState<StaffDoc[] | null>(() => keptDocuments(token));
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<{ show: DocShow; title: string } | null>(null);
   // A PDF opens on its own; a picture with that kind's other pictures
@@ -42,7 +43,7 @@ function DocsCard({ token }: { token: string }) {
   };
   useEffect(() => {
     let live = true;
-    staffDocuments(token).then((d) => { if (live) setDocs(d); }).catch(() => { if (live) setFailed(true); });
+    refreshDocuments(token).then((d) => { if (live) { setDocs(d); setFailed(false); } }).catch(() => { if (live && !keptDocuments(token)) setFailed(true); });
     return () => { live = false; };
   }, [token]);
   const label = (k: typeof KINDS[number]) => (k === 'id' ? t('profile.docId') : t('profile.docPermit'));
