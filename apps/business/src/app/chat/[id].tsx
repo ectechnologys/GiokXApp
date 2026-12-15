@@ -9,16 +9,18 @@ import { ChatThread, CrewStrip } from '@/components/ChatThread';
 import { setMineRule } from '@/components/chat/format';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import { isNoConnection } from '@/lib/api';
-import { announce, changeChatMessage, chatSend, chatSendFile, markRead, uuid, type ChatMessage } from '@/lib/chat';
+import { announce, changeChatMessage, chatSend, chatSendFile, driverLine, markRead, uuid, type ChatMessage } from '@/lib/chat';
 import { applyBookingEdit, putOutgoing, useChatStore, useKeepChats } from '@/lib/chatStore';
 import type { Mentionable } from '@/lib/mentions';
 import { useT } from '@/lib/chatText';
+import { useT as useStaffT } from '@/lib/i18n';
 import { setViewingChat } from '@/lib/sounds';
 import { useSession } from '@/lib/session';
 
 export default function BookingChat() {
-  const { id, title, sub, team, drivers, h24, avatar, member } = useLocalSearchParams<{ id: string; title?: string; sub?: string; team?: string; drivers?: string; h24?: string; avatar?: string; member?: string }>();
+  const { id, title, sub, team, sendDrivers, pickupDrivers, h24, avatar, member } = useLocalSearchParams<{ id: string; title?: string; sub?: string; team?: string; sendDrivers?: string; pickupDrivers?: string; h24?: string; avatar?: string; member?: string }>();
   const { t } = useT();
+  const { t: st } = useStaffT();
   const { session } = useSession();
   const me = session!.staff;
   const token = session!.token;
@@ -63,7 +65,9 @@ export default function BookingChat() {
   const sendFile = (m: ChatMessage, f: { uri: string; name: string }) => { files.set(m.id, f); void send(m, f); };
 
   const teamNames = (team ?? '').split('|').filter(Boolean);
-  const driverNames = (drivers ?? '').split('|').filter(Boolean);
+  // Every driver with the runs they drive: "edward (Send & Pick-up)".
+  const split = (v?: string) => (v ?? '').split('|').filter(Boolean);
+  const driverNames = driverLine(e?.reply?.people, { send: split(sendDrivers), pickup: split(pickupDrivers) }, (leg) => st(leg === 'send' ? 'card.legSend' : 'card.legPickup'));
   const crew = teamNames.length || driverNames.length ? (
     <CrewStrip>
       <View style={styles.crew}>

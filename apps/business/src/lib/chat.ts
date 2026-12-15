@@ -33,7 +33,32 @@ export interface ChatMessage {
 }
 
 /** Who is in a booking chat, for @mentions. */
-export interface BookingChatPeople { crew: { id: string; name: string; role: string }[]; office_name: string; customer_name?: string }
+export interface BookingChatPeople { crew: { id: string; name: string; role: string; legs?: string[] }[]; office_name: string; customer_name?: string }
+
+/** "edward (Send & Pick-up)" for each driver on a booking, for the chat
+ *  header (2026-12-15; web staffApi driverLine). From the chat's people list,
+ *  which every role gets (a driver's own job has no driver lists); else from
+ *  the job's lists, passed as "name|name" per leg. */
+export function driverLine(
+  people: BookingChatPeople | null | undefined,
+  fallback: { send: string[]; pickup: string[] },
+  label: (leg: 'send' | 'pickup') => string,
+): string[] {
+  const legs = new Map<string, string[]>();
+  const add = (name: string, leg: string) => {
+    const l = legs.get(name) ?? [];
+    if (leg && !l.includes(leg)) l.push(leg);
+    legs.set(name, l);
+  };
+  const fromChat = (people?.crew ?? []).filter((c) => c.role === 'Driver');
+  if (fromChat.length) fromChat.forEach((d) => { add(d.name, ''); (d.legs ?? []).forEach((l) => add(d.name, l)); });
+  else {
+    fallback.send.forEach((n) => add(n, 'send'));
+    fallback.pickup.forEach((n) => add(n, 'pickup'));
+  }
+  const order = (l: string[]) => [...l].sort((a, b) => (a === 'send' ? -1 : b === 'send' ? 1 : 0));
+  return [...legs].map(([name, l]) => (l.length ? `${name} (${order(l).map((x) => label(x as 'send' | 'pickup')).join(' & ')})` : name));
+}
 export interface ChatReply { enabled: boolean; open: boolean; role_allowed: boolean; messages: ChatMessage[]; people?: BookingChatPeople | null }
 
 export const uuid = () =>
