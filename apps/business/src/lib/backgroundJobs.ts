@@ -14,7 +14,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as TaskManager from 'expo-task-manager';
 
 import { ApiError, staffAlertAck, staffJobs, staffLogin, type JobsReply } from '@/lib/api';
-import { staffText, type StaffLang } from '@/lib/i18n';
+import { isStaffLang, staffText, type StaffLang } from '@/lib/i18n';
 import { writeCacheNow } from '@/lib/cache';
 import { dismissDriverAlarm, jobAlarmsSettled, pickupIdsDue, pickupRinging, ringJobAlarm, stopPickupAlarms, syncJobAlarms } from '@/lib/jobAlarms';
 import { jobsCacheName, jobsWeek, ymd } from '@/lib/jobs';
@@ -99,7 +99,8 @@ export async function refreshJobAlarms() {
 }
 
 async function alarmTitles() {
-  const lang = ((await SecureStore.getItemAsync('giokx.business.lang')) === 'ms' ? 'ms' : 'en') as StaffLang;
+  const saved = await SecureStore.getItemAsync('giokx.business.lang');
+  const lang: StaffLang = isStaffLang(saved) ? saved : 'en';
   return { start: staffText(lang, 'remind.start'), finish: staffText(lang, 'remind.finish'), pickup: staffText(lang, 'remind.pickup'), driver: staffText(lang, 'remind.driver') };
 }
 

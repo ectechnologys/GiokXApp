@@ -18,7 +18,7 @@ import { useFleet } from '@/lib/fleet';
 import { useLiveTopics } from '@/lib/live';
 import { playIncoming } from '@/lib/sounds';
 import { teamUnread, useKeepTeam, useTeamStore } from '@/lib/teamChat';
-import { dateLocale, useT } from '@/lib/i18n';
+import { fmtDate, useT } from '@/lib/i18n';
 import { jobsCacheName, jobsWeek, legMinutes, parseTime, stepIndex, stepsFor, ymd } from '@/lib/jobs';
 import * as outbox from '@/lib/outbox';
 import { readCache, writeCache } from '@/lib/cache';
@@ -63,7 +63,6 @@ function isLate(j: StaffJob, now: number, alerts: { start?: boolean; finish?: bo
 export default function Schedule() {
   const { session, authed, signOut } = useSession();
   const { t, lang } = useT();
-  const loc = dateLocale(lang);
   const [tab, setTab] = useState<'jobs' | 'chats' | 'profile'>('jobs');
   // A tapped message notification opens its chat over the chat list (lib/push).
   useEffect(() => { onShowChats(() => setTab('chats')); return () => onShowChats(null); }, []);
@@ -432,7 +431,7 @@ export default function Schedule() {
     router.push({ pathname: '/chat/[id]', params: {
       id: j.booking.id,
       title: j.booking.customer_name || j.booking.service_name || '',
-      sub: [j.booking.service_name, `${d.toLocaleDateString(loc, { day: 'numeric', month: 'short' })}${time ? ` · ${time}` : ''}`].filter(Boolean).join(' · '),
+      sub: [j.booking.service_name, `${fmtDate(lang, d, 'dayMonth')}${time ? ` · ${time}` : ''}`].filter(Boolean).join(' · '),
       team: j.team_members.map((m) => m.name).join('|'),
       drivers: [...(j.send_drivers ?? []), ...(j.pickup_drivers ?? [])].map((x) => x.name).filter((n, i, a) => a.indexOf(n) === i).join('|'),
       h24: h24 ? '1' : '0',
@@ -443,7 +442,7 @@ export default function Schedule() {
 
   const holiday = data?.holidays.find((h) => h.holiday_date === key);
   const off = data?.offDays.find((o) => o.off_date === key);
-  const short = (d: Date) => d.toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' });
+  const short = (d: Date) => fmtDate(lang, d, 'dayMonthYear');
 
   // Settings → Team → Arrival photo: Arrived on a team card opens the photo
   // pop-up instead; Arrived goes through with the photo (arriveWithPhoto).
@@ -547,7 +546,7 @@ export default function Schedule() {
     }
   };
 
-  const dateText = day.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateText = fmtDate(lang, day, 'weekdayDayMonth');
   const blockDate = blocking ? new Date(`${blocking.booking.booking_date}T00:00:00`) : null;
 
   return (
@@ -585,7 +584,7 @@ export default function Schedule() {
         <View style={s.weekCard}>
           <View style={s.weekHead}>
             <Pressable hitSlop={10} onPress={() => goTo(new Date(day.getTime() - 7 * DAY))}><ChevronLeft size={18} color={c.faint} /></Pressable>
-            <Text style={s.month}>{week[3].toLocaleDateString(loc, { month: 'long', year: 'numeric' })}</Text>
+            <Text style={s.month}>{fmtDate(lang, week[3], 'monthYear')}</Text>
             <Pressable hitSlop={10} onPress={() => goTo(new Date(day.getTime() + 7 * DAY))}><ChevronRight size={18} color={c.faint} /></Pressable>
           </View>
           <View style={s.days}>
@@ -598,7 +597,7 @@ export default function Schedule() {
               return (
                 <Pressable key={ds} onPress={() => goTo(d)} style={({ pressed }) => [s.day, sel && s.daySel, pressed && !sel && s.dayDown]}>
                   <Text style={[s.dayNum, !sel && offd && s.dayOff, !sel && !offd && hol && { color: '#ef4444' }, !sel && !offd && !hol && ds === todayKey && { color: BLUE }, sel && { color: '#fff' }]}>{d.getDate()}</Text>
-                  <Text style={[s.dayName, sel && { color: 'rgba(255,255,255,0.8)' }]}>{d.toLocaleDateString(loc, { weekday: 'short' })}</Text>
+                  <Text style={[s.dayName, sel && { color: 'rgba(255,255,255,0.8)' }]}>{fmtDate(lang, d, 'weekdayShort')}</Text>
                   <View style={[s.dayDot, dot ? { backgroundColor: sel ? '#fff' : dot } : null]} />
                 </Pressable>
               );
@@ -625,7 +624,7 @@ export default function Schedule() {
           <ActivityIndicator style={{ marginTop: 30 }} color={c.sub} />
         ) : jobs.length === 0 ? (
           holiday || off
-            ? <DayHero holiday={holiday} off={off} dateText={day.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' })} />
+            ? <DayHero holiday={holiday} off={off} dateText={fmtDate(lang, day, 'weekdayDayMonth')} />
             : <View style={s.empty}><Text style={s.emptyText}>{t('dashboard.noJobs', { date: short(day) })}</Text></View>
         ) : (
           jobs.map((j, i) => (

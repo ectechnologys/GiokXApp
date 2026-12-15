@@ -75,7 +75,7 @@ export interface StaffJob {
     address_lng?: number | null;
     city?: string;
     lobby_note?: string;
-    addons?: { name: string; name_ms: string | null; price: number }[];
+    addons?: { name: string; name_ms: string | null; name_zh?: string | null; price: number }[];
     payment_status?: string;
     total_amount?: number;
     balance_due?: number;

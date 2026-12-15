@@ -10,7 +10,7 @@ import { Lightbox } from '@/components/chat/Lightbox';
 import { Image } from 'expo-image';
 import type { StaffJob } from '@/lib/api';
 import type { Fleet } from '@/lib/fleet';
-import { dateLocale, useT, type StaffTKey } from '@/lib/i18n';
+import { fmtDate, useT, type StaffLang, type StaffTKey } from '@/lib/i18n';
 import { addressOf, clock, completeOpensAt, nextStep, parseTime, startOf, ymd } from '@/lib/jobs';
 
 // Status badge colours and labels, as on the web page. Drivers read
@@ -55,9 +55,9 @@ const PAY: Record<string, { label: StaffTKey; bg: string; fg: string; ring: stri
   refund: { label: 'payment.refunded', bg: '#f3f4f6', fg: '#4b5563', ring: '#e5e7eb' },
 };
 
-const stamp = (v: string | null | undefined, h24: boolean, loc: string) => {
+const stamp = (v: string | null | undefined, h24: boolean, lang: StaffLang) => {
   const d = parseTime(v);
-  return d ? `${d.getDate()} ${d.toLocaleDateString(loc, { month: 'short' })} ${clock(d, h24)}` : '';
+  return d ? `${fmtDate(lang, d, 'dayMonth')} ${clock(d, h24)}` : '';
 };
 
 export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, gateLeft, onOpenChat, chatUnread, fleet, mapHost, heldBy, onTakeOver }: {
@@ -87,7 +87,6 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
   onTakeOver?: () => void;
 }) {
   const { t, lang } = useT();
-  const loc = dateLocale(lang);
   const b = job.booking;
   const driver = job.kind === 'driver';
   const done = job.job_status === 'done';
@@ -192,7 +191,7 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
         <View style={s.dateRow}>
           <View style={s.inline}>
             <CalendarDays size={14} color="#9ca3af" />
-            <Text style={s.text}>{date.toLocaleDateString(loc, { day: '2-digit', month: 'short', year: 'numeric' })}</Text>
+            <Text style={s.text}>{fmtDate(lang, date, 'dayMonthYear')}</Text>
             {isToday && <Text style={s.today}>{t('dashboard.today')}</Text>}
           </View>
           <View style={s.inline}>
@@ -226,7 +225,7 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
 
         {!driver && (b.addons?.length ?? 0) > 0 && (
           <Block icon={Sparkles} title={t('card.addons')}>
-            <View style={s.chips}>{b.addons!.map((a, i) => <Text key={i} style={s.chip}>{a.name}</Text>)}</View>
+            <View style={s.chips}>{b.addons!.map((a, i) => <Text key={i} style={s.chip}>{(lang === 'ms' && a.name_ms?.trim()) || (lang === 'zh' && a.name_zh?.trim()) || a.name}</Text>)}</View>
           </Block>
         )}
 
@@ -283,9 +282,9 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
 
         {(job.arrived_at || job.started_at || job.completed_at) && (
           <View style={s.stamps}>
-            {!!job.arrived_at && <View style={s.inline}><MapPin size={12} color="#6b7280" /><Text style={s.stamp}>{t('card.arrived')}: {stamp(job.arrived_at, h24, loc)}</Text></View>}
-            {!!job.started_at && <View style={s.inline}><Play size={12} color="#6b7280" /><Text style={s.stamp}>{t(driver ? 'status.onTheWay' : 'card.started')}: {stamp(job.started_at, h24, loc)}</Text></View>}
-            {!!job.completed_at && <View style={s.inline}><CircleCheck size={12} color="#6b7280" /><Text style={s.stamp}>{t(driver ? 'status.arrived' : 'card.completed')}: {stamp(job.completed_at, h24, loc)}</Text></View>}
+            {!!job.arrived_at && <View style={s.inline}><MapPin size={12} color="#6b7280" /><Text style={s.stamp}>{t('card.arrived')}: {stamp(job.arrived_at, h24, lang)}</Text></View>}
+            {!!job.started_at && <View style={s.inline}><Play size={12} color="#6b7280" /><Text style={s.stamp}>{t(driver ? 'status.onTheWay' : 'card.started')}: {stamp(job.started_at, h24, lang)}</Text></View>}
+            {!!job.completed_at && <View style={s.inline}><CircleCheck size={12} color="#6b7280" /><Text style={s.stamp}>{t(driver ? 'status.arrived' : 'card.completed')}: {stamp(job.completed_at, h24, lang)}</Text></View>}
           </View>
         )}
         {waiting && <Text style={s.waiting}>{t('app.waitingCard')}</Text>}

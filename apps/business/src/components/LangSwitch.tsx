@@ -1,8 +1,8 @@
-// EN | BM pill, the same switch the staff web page has.
+// EN | BM | 中文 pill, the same switch the staff web page has.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useT, type StaffLang } from '@/lib/i18n';
 
-const OPTS: { v: StaffLang; label: string }[] = [{ v: 'en', label: 'EN' }, { v: 'ms', label: 'BM' }];
+const OPTS: { v: StaffLang; label: string }[] = [{ v: 'en', label: 'EN' }, { v: 'ms', label: 'BM' }, { v: 'zh', label: '中文' }];
 
 export function LangSwitch() {
   const { lang, setLang } = useT();

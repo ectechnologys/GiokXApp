@@ -1,11 +1,12 @@
-// English and Bahasa Melayu for the staff screens. The table is the staff web
+// English, Bahasa Melayu and Chinese (中文, added 2026-12-15) for the staff screens. The table is the staff web
 // page's own (web repo: src/lib/staffI18n.ts), copied as is so both say the
 // same words; app-only lines are added at the end of each language.
 import * as SecureStore from 'expo-secure-store';
 import { setChatLang } from '@/lib/chatText';
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-export type StaffLang = 'en' | 'ms';
+export type StaffLang = 'en' | 'ms' | 'zh';
+export const isStaffLang = (v: unknown): v is StaffLang => v === 'en' || v === 'ms' || v === 'zh';
 const LANG_KEY = 'giokx.business.lang';
 
 
@@ -390,6 +391,187 @@ const DICT = {
     'app.holiday':            'Cuti Umum',
     'app.chatsSoon':          'Sembang akan datang ke aplikasi tidak lama lagi. Buat masa ini, gunakan sembang di halaman web staf.',
   },
+  zh: {
+    'login.title':             '员工登录',
+    'login.subtitle':          '请输入 {n} 位数 PIN 码继续',
+    'login.signingIn':         '正在登录…',
+    'login.delete':            '删除',
+    'login.wrongUrlTitle':     '请使用公司网址',
+    'login.wrongUrlBody':      '请在公司的网址打开员工页面（例如 yourbusiness.com/staff）再登录。',
+    'login.expiredTitle':      '员工应用暂不可用',
+    'login.expiredBody':       '公司的订阅已到期，员工应用已关闭。请联系您的经理。',
+    'dashboard.jobs':          '工作',
+    'dashboard.inProgress':    '进行中',
+    'dashboard.completed':     '已完成',
+    'setup.title':             '两个简单步骤',
+    'setup.installTitle':      '添加到主屏幕',
+    'setup.installWhy':        '一键打开，全屏使用，和其他应用一样。',
+    'setup.installIos':        '点击 Safari 底部的“分享”按钮，然后选“添加到主屏幕”。',
+    'setup.installAndr':       '打开浏览器菜单 (⋮)，然后选“安装应用”或“添加到主屏幕”。',
+    'setup.installDone':       '已安装',
+    'setup.alertsTitle':       '开启工作提醒',
+    'setup.alertsWhy':         '客户发消息给您时会收到通知，即使手机已锁屏。',
+    'setup.alertsIos':         '请先从主屏幕图标打开应用 — iPhone 只允许在那里开启提醒。',
+    'setup.alertsBtn':         '开启提醒',
+    'setup.alertsBusy':        '正在开启…',
+    'setup.alertsDone':        '提醒已开启',
+    'setup.alertsDenied':      '此应用的提醒已被阻止。请在手机设置中允许通知，然后再回来。',
+    'setup.alertsFailed':      '无法开启提醒，请稍后再试。',
+    'dashboard.logout':        '退出登录',
+    'nav.jobs':                '工作',
+    'nav.chats':               '聊天',
+    'nav.profile':             '我的',
+    'profile.language':        '语言',
+    'profile.photoHint':       '点击您的头像即可更换',
+    'profile.documents':       '证件',
+    'profile.docId':           '身份证 / 护照',
+    'profile.docPermit':       '工作准证',
+    'profile.docNone':         '暂无。由办公室添加。',
+    'profile.docsFailed':      '无法加载您的证件，请再试一次。',
+    'profile.pdfLoading':      '正在打开 PDF…',
+    'profile.pdfFailed':       '无法打开此 PDF，请再试一次。',
+    'dashboard.noJobs':        '{date} 没有工作。',
+    'dashboard.today':         '今天',
+    'dashboard.publicHoliday': '公共假期',
+    'dashboard.holidayTagline': '好好享受假期',
+    'dashboard.dayOff':        '休息日',
+    'dashboard.dayOffTagline': '您今天休息',
+    'dashboard.blockedTitle':  '请先完成之前的工作',
+    'dashboard.blockedBody':   '您在 {date} 的工作还没标记完成。完成后今天的工作就会解锁。',
+    'dashboard.blockedGo':     '前往',
+    'dashboard.futureLocked':  '即将到来的工作 — 您可以在 {date} 开始。',
+    'card.addons':             '附加服务',
+    'card.notes':              '备注',
+    'card.attachments':        '附件',
+    'card.teamMembers':        '团队成员',
+    'card.drivers':            '司机',
+    'card.send':               '送',
+    'card.pickup':             '接',
+    'card.lobbyNote':          '大堂 / 保安备注',
+    'card.payment':            '付款',
+    'card.balanceDue':         '应付余额',
+    'card.arrived':            '已到达',
+    'card.started':            '已开始',
+    'card.completed':          '已完成',
+    'card.teamTime':           '团队时间',
+    'card.estDone':            '预计完成',
+    'card.jobLength':          '（工作 {d}）',
+    'card.overEstimate':       '超出预计 {m}',
+    'card.earlierThanEst':     '比预计早 {m}',
+    'card.laterThanEst':       '比预计晚 {m}',
+    'card.onEstimate':         '刚好符合预计',
+    'card.uploadPhoto':        '上传照片',
+    'card.uploading':          '正在上传…',
+    'card.viewAttachment':     '查看附件 {n}',
+    'card.close':              '关闭',
+    'card.previous':           '上一张',
+    'card.next':               '下一张',
+    'card.legSend':            '送',
+    'card.legPickup':          '接',
+    'card.bookingAt':          '预约 {time}',
+    'status.pending':          '待处理',
+    'status.onTheWay':         '在路上',
+    'status.arrived':          '已到达',
+    'status.inProgress':       '进行中',
+    'status.done':             '已完成',
+    'action.arrived':          '已到达',
+    'action.startJob':         '开始工作',
+    'action.complete':         '完成',
+    'action.completeAt':       '{time} 后可以完成',
+    'action.teamAhead':        '您的队友已更新了这项工作 — 现在显示最新状态。',
+    'action.onTheWay':         '在路上',
+    'action.driverArrived':    '已到达',
+    'remind.start':            '工作应该已经开始了',
+    'remind.finish':           '工作应该已经完成了',
+    'remind.pickup':           '团队已完成 – 该去接了',
+    'remind.driver':           '您的司机已到达',
+    'hold.note':               '{name} 正在拍到达照片…',
+    'hold.hint':               '长按按钮即可接手',
+    'hold.title':              '要接手 {name} 的工作吗？',
+    'hold.body':               '改由您来拍到达照片。',
+    'hold.take':               '接手',
+    'arrivePop.title':         '确认到达',
+    'arrivePop.body':          '在门口拍一张照片，会发送到预约聊天里。',
+    'arrivePop.take':          '拍照',
+    'arrivePop.cancel':        '取消',
+    'arrivePop.send':          '发送并到达',
+    'arrivePop.retake':        '重拍',
+    'arrivePop.sending':       '正在发送…',
+    'arrivePop.already':       '您的团队已经到达，所以这张照片没有发送。',
+    'arrivePop.noNet':         '没有网络。请检查信号后再试。',
+    'arrivePop.photoFailed':   '已到达，但照片没有发送。请在聊天里发送。',
+    'pickupPop.title':         '可以接了',
+    'pickupPop.sub':           '团队已完成',
+    'pickupPop.completed':     '{time} 完成',
+    'pickupPop.ok':            '好的',
+    'pickupPop.view':          '查看工作',
+    'photo.title':             '头像',
+    'photo.sub':               '办公室和团队会在聊天里看到',
+    'photo.take':              '拍照',
+    'photo.choose':            '从相册选择',
+    'photo.remove':            '移除头像',
+    'photo.cancel':            '取消',
+    'photo.failed':            '无法保存您的头像，请再试一次。',
+    'driverPop.title':         '您的司机已到达',
+    'driverPop.sub':           '接您的司机正在等候',
+    'driverPop.arrived':       '{time} 到达',
+    'driverPop.ok':            '好的',
+    'payment.paid':            '已付款',
+    'payment.cash':            '现金',
+    'payment.unpaid':          '未付款',
+    'payment.partial':         '部分付款',
+    'payment.refunded':        '已退款',
+    'payment.redemption':      '兑换',
+    'payment.package':         '配套',
+    'collect.button':          '收款 · RM{amt}',
+    'collect.byCard':          '已存银行卡 · 工作完成后自动扣款',
+    'collect.title':           '收款 · RM{amt}',
+    'collect.howPaying':       '客户用什么方式付款？',
+    'collect.cash':            '现金',
+    'collect.bank':            '银行转账',
+    'collect.cancel':          '取消',
+    'collect.back':            '返回',
+    'collect.cashTitle':       '现金付款 · RM{amt}',
+    'collect.cashHint':        '拍一张现金的照片 — 会记录为已付款（现金）。',
+    'collect.takePhoto':       '拍照并确认',
+    'collect.recording':       '正在记录…',
+    'collect.bankTitle':       '银行转账 · RM{amt}',
+    'collect.qrLoading':       '正在生成二维码…',
+    'collect.qrHint':          '请客户用银行应用扫描这个 DuitNow 二维码，支付 RM{amt}。',
+    'collect.staticHint':      '请客户扫描这个二维码 / 转账 RM{amt}，然后拍下付款凭证。',
+    'collect.qrWaiting':       '等待付款…',
+    'collect.qrPaid':          '已收到付款',
+    'collect.qrSandbox':       '测试模式：点击模拟付款',
+    'collect.loadingBank':     '正在加载银行资料…',
+    'collect.bankLabelBank':   '银行',
+    'collect.bankLabelName':   '户名',
+    'collect.bankLabelAccount': '账号',
+    'collect.noBank':          '还没设置银行资料 — 请在 设置 → 团队 中添加。',
+    'collect.bankHint':        '请客户转账 RM{amt}，然后拍下付款凭证。',
+    'collect.proofPhoto':      '拍凭证并确认',
+    'collect.errRecord':       '无法记录付款',
+    'collect.errBank':         '无法加载银行资料',
+    'misc.failedUpdate':       '更新失败',
+    'misc.uploadFailed':       '上传失败',
+    'app.tagline':             '今天的工作，一目了然。',
+    'app.company':             '公司',
+    'app.companyHint':         '您公司员工页面的网址。',
+    'app.continue':            '继续',
+    'app.enterCompany':        '请输入您公司的 GiokX 网址',
+    'app.noCompany':           '这个网址找不到公司，请向您的经理确认。',
+    'app.offline':             '没有网络。请在恢复网络后再试。',
+    'app.offlineList':         '没有网络。显示的是最后加载的内容。',
+    'app.wrongPin':            'PIN 码错误',
+    'app.logoutAsk':           '退出登录？',
+    'app.logoutBody':          '再次登录需要您的 PIN 码。',
+    'app.cancel':              '取消',
+    'app.waiting':             '{n} 项更新等待发送 — 恢复网络后会自动发送。',
+    'app.waitingCard':         '等待信号：会自动发送。',
+    'app.roleCleaner':         '团队成员',
+    'app.roleDriver':          '司机',
+    'app.holiday':             '公共假期',
+    'app.chatsSoon':           '聊天功能即将加入应用。目前请使用员工网页上的聊天。',
+  },
 } as const;
 
 export type StaffTKey = keyof (typeof DICT)['en'];
@@ -401,7 +583,7 @@ const Ctx = createContext<LangCtx | null>(null);
 export function LangProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<StaffLang>('en');
   useEffect(() => {
-    SecureStore.getItemAsync(LANG_KEY).then((v) => { if (v === 'ms' || v === 'en') setLangState(v); }).catch(() => {});
+    SecureStore.getItemAsync(LANG_KEY).then((v) => { if (isStaffLang(v)) setLangState(v); }).catch(() => {});
   }, []);
   const setLang = useCallback((l: StaffLang) => {
     setLangState(l);
@@ -430,4 +612,44 @@ export function useT() {
 export const staffText = (lang: StaffLang, key: StaffTKey): string =>
   (DICT[lang] as Record<string, string>)[key] ?? DICT.en[key] ?? key;
 
-export const dateLocale = (lang: StaffLang) => (lang === 'ms' ? 'ms-MY' : 'en-MY');
+export const dateLocale = (lang: StaffLang) => (lang === 'ms' ? 'ms-MY' : lang === 'zh' ? 'zh-CN' : 'en-MY');
+
+// Dates in the chosen language (2026-12-15). The phone's JavaScript engine
+// only writes English dates whatever locale it is given, so BM and 中文 are
+// spelled out here; English keeps the engine's own wording.
+const MS_MONTHS = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+const MS_MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+const MS_DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+const MS_DY = ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'];
+const ZH_DAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+const ZH_DY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export type DateStyle = 'dayMonth' | 'dayMonthYear' | 'weekdayDayMonth' | 'monthYear' | 'weekdayShort';
+const EN_OPTS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
+  dayMonth: { day: 'numeric', month: 'short' },
+  dayMonthYear: { day: 'numeric', month: 'short', year: 'numeric' },
+  weekdayDayMonth: { weekday: 'long', day: 'numeric', month: 'long' },
+  monthYear: { month: 'long', year: 'numeric' },
+  weekdayShort: { weekday: 'short' },
+};
+export function fmtDate(lang: StaffLang, d: Date, style: DateStyle): string {
+  const day = d.getDate(), m = d.getMonth(), y = d.getFullYear(), w = d.getDay();
+  if (lang === 'zh') {
+    switch (style) {
+      case 'dayMonth': return `${m + 1}月${day}日`;
+      case 'dayMonthYear': return `${y}年${m + 1}月${day}日`;
+      case 'weekdayDayMonth': return `${m + 1}月${day}日 ${ZH_DAYS[w]}`;
+      case 'monthYear': return `${y}年${m + 1}月`;
+      case 'weekdayShort': return ZH_DY[w];
+    }
+  }
+  if (lang === 'ms') {
+    switch (style) {
+      case 'dayMonth': return `${day} ${MS_MON[m]}`;
+      case 'dayMonthYear': return `${day} ${MS_MON[m]} ${y}`;
+      case 'weekdayDayMonth': return `${MS_DAYS[w]}, ${day} ${MS_MONTHS[m]}`;
+      case 'monthYear': return `${MS_MONTHS[m]} ${y}`;
+      case 'weekdayShort': return MS_DY[w];
+    }
+  }
+  return d.toLocaleDateString('en-MY', EN_OPTS[style]);
+}
