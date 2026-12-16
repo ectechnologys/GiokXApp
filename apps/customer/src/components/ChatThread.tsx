@@ -7,11 +7,12 @@ import * as Clipboard from 'expo-clipboard';
 import { ChevronDown, ChevronLeft, Clock, Copy, CornerUpLeft, Pencil, Pin, PinOff, Trash2, X, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, BackHandler, Easing, FlatList, Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
-import { KeyboardAvoidingView, KeyboardController } from 'react-native-keyboard-controller';
+import { KeyboardController } from 'react-native-keyboard-controller';
+import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlbumBubble, DayPill, MessageBubble, type BubbleRect } from '@/components/chat/Bubble';
-import { chatNavGap, Composer } from '@/components/chat/Composer';
+import { Composer, liftOf, type ChatLift } from '@/components/chat/Composer';
 import type { Recording } from '@/components/chat/Voice';
 import { buildRows, fmtMsgTime, isMine, nameSlots, quoteSnippet, senderName, type Msg, type Row } from '@/components/chat/format';
 import { Lightbox } from '@/components/chat/Lightbox';
@@ -69,6 +70,25 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
 }) {
   const { t } = useT();
   const insets = useSafeAreaInsets();
+  // Room for the keyboard / emoji panel (Composer ChatLift): the body slides
+  // up as one piece and is resized only at rest.
+  const room: ChatLift = {
+    progress: useSharedValue(0), kbFull: useSharedValue(0), emojiOn: useSharedValue(0), panelFull: useSharedValue(0),
+    navGap: useSharedValue(0), pad: useSharedValue(0), panel: useSharedValue(0),
+  };
+  // Taller than the screen by the panel, which waits under the bar.
+  const reachStyle = useAnimatedStyle(() => ({ marginBottom: -room.panel.get() }));
+  const slideStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -liftOf(room) }] }));
+  // While it slides, Android keeps the message list as one ready-drawn
+  // picture and only moves it (2026-12-16: redrawing every bubble on each
+  // frame of the slide dropped frames on slower phones). Off at rest, so
+  // scrolling draws as usual.
+  const layerProps = useAnimatedProps(() => {
+    const p = room.progress.get(), e = room.emojiOn.get();
+    return { renderToHardwareTextureAndroid: (p > 0.001 && p < 0.999) || (e > 0.001 && e < 0.999) };
+  });
+  const padStyle = useAnimatedStyle(() => ({ height: room.pad.get() }));
+  const pinStyle = useAnimatedStyle(() => ({ transform: [{ translateY: liftOf(room) }] }));
   // Other chats with unread messages, on the back arrow (web, 2026-11-30).
   const backUnread = useOtherUnread(useSession().session!.token, id);
   const list = useRef<FlatList<Row>>(null);
@@ -268,11 +288,15 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
           </View>
         </Pressable>
       ) : null}
-      {/* Lifts by the keyboard less the gap the bar keeps for the nav bar
-          (Composer chatNavGap): one smooth movement, nothing else animates. */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={-chatNavGap(insets.bottom)}>
-        <View style={{ flex: 1 }}>
-          <Wallpaper />
+      {/* Slides up for the keyboard or the emoji panel as one piece and is
+          never resized (resizing the list stuttered on slower phones); the
+          clip keeps the slid-up top from covering the header. The wallpaper
+          stays put behind it. */}
+      <View style={styles.bodyClip}>
+      <Wallpaper />
+      <Reanimated.View style={[{ flex: 1 }, reachStyle]}>
+      <Reanimated.View style={[{ flex: 1 }, slideStyle]}>
+        <Reanimated.View style={{ flex: 1 }} animatedProps={layerProps}>
           {loading ? (
             <View style={styles.loading}>
               <ActivityIndicator size="small" color={cw.sub} />
@@ -306,6 +330,9 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
                 list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
                 setTimeout(() => list.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 120);
               }}
+              // The far (oldest) end gets the lifted height, so the first
+              // messages can still be scrolled clear of the header.
+              ListFooterComponent={<Reanimated.View style={padStyle} />}
               ListEmptyComponent={(
                 <View style={styles.emptyRow}>
                   <View style={styles.emptyPill}><Text style={styles.emptyText}>{emptyHint ?? t('No messages yet.')}</Text></View>
@@ -322,16 +349,20 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
                       onJump={jumpTo} flash={flashId === String(r.m.id)} />)}
             />
           )}
-          {!loading && pinned ? <DayPill label={pinned} floating /> : null}
+          {!loading && pinned ? (
+            // Kept under the header while the chat is slid up.
+            <Reanimated.View style={[styles.pinnedDay, pinStyle]} pointerEvents="none"><DayPill label={pinned} floating /></Reanimated.View>
+          ) : null}
           {showJump && !loading ? (
             <Pressable onPress={() => toEnd(true)} style={styles.jump} accessibilityLabel={t('Jump to latest')}>
               <ChevronDown size={20} color={cw.sub} strokeWidth={2.2} />
             </Pressable>
           ) : null}
-        </View>
+        </Reanimated.View>
         {error ? <Text style={styles.err}>{error}</Text> : null}
         {canSend ? (
           <Composer
+            room={room}
             placeholder={placeholder}
             onFocus={() => { setTimeout(() => toEnd(true), 300); }}
             onSendText={sendText}
@@ -345,7 +376,9 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
         ) : closedNote ? (
           <Text style={[styles.closed, { paddingBottom: 12 + insets.bottom }]}>{closedNote}</Text>
         ) : <View style={{ height: insets.bottom, backgroundColor: '#fff' }} />}
-      </KeyboardAvoidingView>
+      </Reanimated.View>
+      </Reanimated.View>
+      </View>
       {menu ? (() => {
         // WhatsApp: the screen dims, the held bubble stays lit where it was
         // (lifted just enough when it sits low) and a small menu drops down
@@ -438,6 +471,8 @@ const PIN_HEAD_H = 36;
 const HEAD = '#fbfaf5';
 
 const styles = StyleSheet.create({
+  bodyClip: { flex: 1, overflow: 'hidden' },
+  pinnedDay: { position: 'absolute', top: 0, left: 0, right: 0, height: 56, zIndex: 5 },
   head: {
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingBottom: 8, minHeight: 60,
     borderBottomWidth: 1, borderBottomColor: cw.line, backgroundColor: HEAD,
