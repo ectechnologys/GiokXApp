@@ -50,10 +50,16 @@ const changed = () => { version++; subs.forEach((f) => f()); };
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 const arr = <T,>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
+let seenThreads = '';
 export async function refreshThreads(token: string) {
   try {
     const r = await call<TeamThreads>(token, { action: 'threads' });
     if (!r || !Array.isArray(r.threads)) throw new Error('Team chat list came back incomplete');
+    // Nothing new (the usual case for a check): don't redraw anything (a
+    // redraw of the home underneath an open chat made the keyboard stutter).
+    const text = JSON.stringify(r);
+    if (text === seenThreads && !error) { void warmThreads(token); return; }
+    seenThreads = text;
     threads = { ...r, members: arr(r.members), groups: arr(r.groups), threads: arr(r.threads), reads: r.reads && typeof r.reads === 'object' ? r.reads : {} };
     writeCache('team-threads', threads);
     error = null;

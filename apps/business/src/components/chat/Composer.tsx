@@ -4,9 +4,10 @@
 // throws the recording away and its arrow sends it.
 import { Camera, Image as ImageIcon, Loader2, Mic, Plus, Send, Smile, Trash2 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { Animated, BackHandler, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardEvents, useKeyboardHandler } from 'react-native-keyboard-controller';
-import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeyboardBackingColor } from '@/components/KeyboardBacking';
@@ -24,8 +25,66 @@ export const chatNavGap = (bottomInset: number) => Math.max(bottomInset, 8) - 8;
 
 /** Emoji panel height before the keyboard has been seen (then: the keyboard's). */
 const EMOJI_H = 300;
+/** The panel's own slide when no keyboard is moving (opened or closed with the
+ *  keyboard down): about the keyboard's own pace and curve. */
+const SLIDE = { duration: 280, easing: Easing.bezier(0.4, 0, 0.2, 1) };
+// The keyboard's height, remembered on the phone (2026-12-16, as the customer
+// app): the panel opened before typing in a chat used EMOJI_H, shorter than
+// the keyboard, so swapping to the keyboard later moved the bar. This file
+// loads with the first chat, so the read can still be on its way when that
+// chat's bar first draws: the bar picks it up when it lands.
+const KB_KEY = 'chat_keyboard_height';
+let knownKb = 0;
+const kbRead = SecureStore.getItemAsync(KB_KEY)
+  .then(v => { const n = Number(v); if (n > 150 && !knownKb) knownKb = n; })
+  .catch(() => {});
+function rememberKb(h: number) {
+  const n = Math.round(h);
+  if (Math.abs(n - knownKb) <= 1) return;
+  knownKb = n;
+  SecureStore.setItemAsync(KB_KEY, String(n)).catch(() => {});
+}
 
-export function Composer({ placeholder, onSendText, onSendVoice, onError, onAttach, onFocus, topBar, fill, editing, mentionables }: {
+/** What the chat screen needs to make room under the bar (ChatThread,
+ *  2026-12-16, as the customer app): the screen slides up by liftOf() as the
+ *  keyboard or the emoji panel opens, without resizing (resizing the message
+ *  list on every frame of the slide stuttered on slower phones), and the
+ *  list's far end gets `pad` once it's at rest. `panel`: the emoji panel's
+ *  height, laid out under the bar and only seen as the screen slides up. */
+export type ChatLift = {
+  /** The keyboard: how far open (0…1) and its full height. */
+  progress: SharedValue<number>; kbFull: SharedValue<number>;
+  /** The emoji panel's space (0…1) and its full height (the keyboard's, once seen). */
+  emojiOn: SharedValue<number>; panelFull: SharedValue<number>;
+  /** Searching emoji (0…1): the search and two rows sit above the search's own keyboard. */
+  searchOn: SharedValue<number>;
+  /** The gap the bar keeps for the nav bar (chatNavGap). */
+  navGap: SharedValue<number>;
+  pad: SharedValue<number>; panel: SharedValue<number>;
+};
+
+/** How far the chat is lifted now: the keyboard's part plus the panel's.
+ *  Swapping, the panel's space opens only as fast as the keyboard slides away
+ *  (and the other way round), so the sum and the bar stay put. Worked out
+ *  straight from the keyboard each frame, so the chat never lags it. */
+export function liftOf(r: ChatLift): number {
+  'worklet';
+  // (iPhone's keyboard slightly overshoots at either end of its slide, so
+  // "how far open" dips just below 0 for a frame: clamped.)
+  const open = Math.min(Math.max(r.progress.get(), 0), 1);
+  const gap = r.navGap.get();
+  const kbH = r.kbFull.get();
+  const kb = kbH > 0 ? Math.max(kbH - gap, 0) * open : 0;
+  const full = kbH > 0 ? kbH : r.panelFull.get();
+  const panel = Math.max(full - gap, 0) * (1 - open) * r.emojiOn.get();
+  // Searching: the search strip rides on the search's keyboard; the full panel
+  // holds the bar up until that keyboard is past it (no dip as it opens).
+  return Math.max(kb + panel, (kb + EMOJI_SEARCH_H) * r.searchOn.get());
+}
+
+export function Composer({ placeholder, onSendText, onSendVoice, onError, onAttach, onFocus, topBar, fill, editing, mentionables, room }: {
+  /** The chat screen's slide (see ChatLift). */
+  room: ChatLift;
   placeholder?: string;
   /** `mentions`: ids of the people the text @mentions (lib/mentions). */
   onSendText: (body: string, mentions: string[]) => void;
@@ -50,9 +109,34 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   useKeyboardBackingColor(styles.wrap.backgroundColor as string);
   const [text, setText] = useState('');
   const [emoji, setEmojiState] = useState(false);
-  // Shown or not, on the UI thread at once (the space below the bar reads it).
-  const emojiOn = useSharedValue(0);
-  const setEmoji = (on: boolean) => { emojiOn.value = on ? 1 : 0; setEmojiState(on); };
+  // How far the panel's space is open (0…1), on the UI thread. Swapping with
+  // the keyboard it's 1 at once and the keyboard's slide does the moving; with
+  // no keyboard up it slides by itself (2026-12-16: it used to appear and
+  // vanish in one frame, so the bar and the chat jumped).
+  const emojiOn = room.emojiOn;
+  // Where the panel is heading (1 = staying open), for the room at rest.
+  const emojiGoal = useSharedValue(0);
+  const kbUp = () => Keyboard.isVisible();
+  const showEmoji = () => {
+    setEmojiState(true);
+    emojiGoal.set(1);
+    if (kbUp()) { emojiOn.set(1); return; }
+    emojiOn.set(withTiming(1, SLIDE, done => { if (done) settle(); }));
+  };
+  /** Close the panel to nothing (Back, the mic): slides down. */
+  const hideEmoji = () => {
+    if (!emoji) return;
+    setEmojiState(false);
+    emojiGoal.set(0);
+    room.pad.set(0);
+    emojiOn.set(withTiming(0, SLIDE));
+  };
+  // Back closes the panel first, as WhatsApp does (it used to leave the chat).
+  useEffect(() => {
+    if (!emoji) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { hideEmoji(); return true; });
+    return () => sub.remove();
+  });
   // The panel (hundreds of emoji) is built on first use and then kept, hidden,
   // so opening it again has nothing to build. The first time, the keyboard is
   // put away only once the panel is on screen: on a slower phone the keyboard
@@ -66,17 +150,18 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   // other way round — so together they always fill the same height and the
   // chat above never jumps. Going back to typing, the panel stays until the
   // keyboard is fully up.
-  const [panelH, setPanelH] = useState(EMOJI_H);
+  const [panelH, setPanelH] = useState(() => knownKb || EMOJI_H);
   const [searching, setSearching] = useState(false);
   const [toKeyboard, setToKeyboard] = useState(false);
   // Searching emoji: the search and two rows sit above the search's own keyboard.
-  const searchOn = useSharedValue(0);
-  useEffect(() => { searchOn.value = searching ? 1 : 0; }, [searching, searchOn]);
+  const searchOn = room.searchOn;
+  // Ending a search eases the strip away rather than dropping the bar at once.
+  useEffect(() => { searchOn.set(searching ? 1 : withTiming(0, SLIDE)); }, [searching, searchOn]);
   useEffect(() => {
     if (!toKeyboard) return;
     // The keyboard library's own "shown": at the end of the slide (React
     // Native's keyboardDidShow comes as it starts, on Android).
-    const done = () => { emojiOn.value = 0; setEmojiState(false); setToKeyboard(false); };
+    const done = () => { emojiOn.set(0); emojiGoal.set(0); setEmojiState(false); setToKeyboard(false); };
     const sub = KeyboardEvents.addListener('keyboardDidShow', done);
     // A keyboard that never comes (hardware keyboard, focus lost): don't hold the panel.
     const t = setTimeout(done, 900);
@@ -88,36 +173,54 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   // space out of step on Samsung phones (the chat dipped, then came back).
   // The panel learns its height (the keyboard's) when an opening ends — an
   // event, not a watch, so nothing redraws while the keyboard moves.
-  const kbProgress = useSharedValue(0);
-  const kbFull = useSharedValue(0);
-  const learnPanel = (h: number) => setPanelH((cur) => (Math.abs(h - cur) > 1 ? h : cur));
+  const kbProgress = room.progress;
+  const kbFull = room.kbFull;
+  useEffect(() => { if (!kbFull.get() && knownKb) kbFull.set(knownKb); }, [kbFull]);
+  const learnPanel = (h: number) => { rememberKb(h); setPanelH((cur) => (Math.abs(h - cur) > 1 ? h : cur)); };
+  // The bar always keeps the nav bar's gap under it, and the screen lifts by
+  // that much less, so the keyboard and one smooth lift are all that move.
+  // (Animating the gap separately finished out of step with the keyboard on
+  // Samsung phones: the bar stopped, then dropped.)
+  const navGap = chatNavGap(insets.bottom);
+  useEffect(() => { room.navGap.set(navGap); }, [navGap, room.navGap]);
+  const panelFull = room.panelFull;
+  useEffect(() => { panelFull.set(panelH); }, [panelH, panelFull]);
+  /** At rest: the list's far end gets the lifted height. */
+  const settle = () => { 'worklet'; room.pad.set(liftOf(room)); };
   useKeyboardHandler({
-    onStart: (e) => { 'worklet'; if (e.height > 0) kbFull.value = e.height; },
-    onMove: (e) => { 'worklet'; kbProgress.value = e.progress; },
+    onStart: (e) => {
+      'worklet';
+      if (e.height > 0) kbFull.set(e.height);
+      // Coming down: give the list its room back first, then slide.
+      const full = kbFull.get() > 0 ? kbFull.get() : panelFull.get();
+      const kbGoal = e.height > 0 ? e.height - navGap : 0;
+      const goal = Math.max(kbGoal + (searchOn.get() ? EMOJI_SEARCH_H : 0), emojiGoal.get() ? full - navGap : 0, 0);
+      if (goal < room.pad.get()) room.pad.set(goal);
+    },
+    onMove: (e) => { 'worklet'; kbProgress.set(e.progress); },
+    onInteractive: (e) => { 'worklet'; room.pad.set(0); kbProgress.set(e.progress); },
     onEnd: (e) => {
       'worklet';
-      kbProgress.value = e.progress;
-      if (e.height > 150 && !searchOn.value) runOnJS(learnPanel)(e.height);
+      kbProgress.set(e.progress);
+      settle();
+      if (e.height > 150 && !searchOn.get()) runOnJS(learnPanel)(e.height);
     },
-  }, []);
-  // The bar always keeps the nav bar's gap under it; the chat screen lifts
-  // for the keyboard by that much less (CHAT_NAV_GAP in ChatThread), so the
-  // keyboard and one smooth lift are all that move. (Animating the gap
-  // separately finished out of step with the keyboard on Samsung phones: the
-  // bar stopped, then dropped.) The emoji panel's space follows the same lift:
-  // the lift is (keyboard − gap) scaled by how far open the keyboard is.
-  const navGap = chatNavGap(insets.bottom);
-  const spaceStyle = useAnimatedStyle(() => {
-    if (!emojiOn.value) return { height: 0 };
-    if (searchOn.value) return { height: EMOJI_SEARCH_H };
-    const full = kbFull.value > 0 ? kbFull.value : panelH;
-    // (iPhone's keyboard slightly overshoots at either end of its slide, so
-    // "how far open" dips just below 0 for a frame; unclamped, the panel's
-    // space grew past full and the chat hopped up.)
-    const open = Math.min(Math.max(kbProgress.value, 0), 1);
-    return { height: Math.max((full - navGap) * (1 - open), 0) };
-  });
-  const showKeyboard = () => { setToKeyboard(true); input.current?.focus(); };
+  }, [navGap]);
+  useEffect(() => {
+    let live = true;
+    void kbRead.then(() => {
+      if (!live || !knownKb) return;
+      if (!kbFull.get()) kbFull.set(knownKb);
+      setPanelH(cur => (cur === EMOJI_H ? knownKb : cur));
+    });
+    return () => { live = false; };
+  }, [kbFull]);
+  const P = Math.max(panelH - navGap, 0);
+  useEffect(() => { room.panel.set(P); }, [P, room.panel]);
+  // The panel shows only while it's open or opening, so the strip under the
+  // bar never flashes emoji as the keyboard comes and goes.
+  const panelStyle = useAnimatedStyle(() => ({ opacity: emojiOn.get() > 0 ? 1 : 0 }));
+  const showKeyboard = () => { emojiGoal.set(0); setToKeyboard(true); input.current?.focus(); };
   const [menu, setMenu] = useState(false);
   const [barH, setBarH] = useState(56);
   const sel = useRef({ start: 0, end: 0 });
@@ -184,7 +287,7 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   const voice = useVoiceRecorder(() => { void finishRef.current(); });
   const startVoice = async () => {
     Keyboard.dismiss();
-    setEmoji(false);
+    hideEmoji();
     try { await voice.start(); } catch (e) {
       onError?.((e as Error).message === 'mic'
         ? t('Microphone not allowed — turn it on for this app in the phone’s Settings, then try again.')
@@ -195,7 +298,7 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   const toggleEmoji = () => {
     if (emoji) { showKeyboard(); return; }
     setToKeyboard(false);
-    setEmoji(true);
+    showEmoji();
     if (panelBuilt) { Keyboard.dismiss(); return; }
     // First time: build it, and put the keyboard away once it's laid out.
     dismissWhenBuilt.current = true;
@@ -263,7 +366,7 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
           value={text}
           onChangeText={v => { setText(v); setCaret(c => (v.length > text.length ? c + (v.length - text.length) : Math.min(c, v.length))); }}
           onSelectionChange={e => { sel.current = e.nativeEvent.selection; setCaret(e.nativeEvent.selection.end); }}
-          onFocus={() => { if (emoji) setToKeyboard(true); onFocus?.(); }}
+          onFocus={() => { if (emoji) { emojiGoal.set(0); setToKeyboard(true); } onFocus?.(); }}
           placeholder={placeholder ?? t('Type a message')}
           placeholderTextColor={cw.muted}
           multiline
@@ -279,15 +382,17 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
         </KeepKeyboard>
         </>)}
       </Reanimated.View>
-      {panelBuilt ? (
-        // One element throughout (hidden = no height; searching only changes
-        // heights), so it is never rebuilt and the search box keeps its focus.
-        <Reanimated.View style={[styles.panelSpace, spaceStyle]} pointerEvents={emoji ? 'auto' : 'none'}>
-          <View onLayout={panelReady} style={[styles.panelBg, searching ? { height: EMOJI_SEARCH_H } : { height: panelH - navGap, paddingBottom: insets.bottom }]}>
-            <EmojiPanel onPick={insertEmoji} height={panelH - navGap - insets.bottom} onSearching={setSearching} />
+      {/* Under the bar, always laid out at full height; the screen slides up
+          to show it (ChatLift). One element throughout (searching only
+          changes heights), so it is never rebuilt and the search box keeps
+          its focus. */}
+      <Reanimated.View style={[{ height: P }, styles.panelBg, panelStyle]} pointerEvents={emoji ? 'auto' : 'none'}>
+        {panelBuilt ? (
+          <View onLayout={panelReady} style={[styles.panelBg, searching ? { height: EMOJI_SEARCH_H } : { height: P, paddingBottom: insets.bottom }]}>
+            <EmojiPanel onPick={insertEmoji} height={P - insets.bottom} onSearching={setSearching} />
           </View>
-        </Reanimated.View>
-      ) : null}
+        ) : null}
+      </Reanimated.View>
       <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(false)}>
           <View style={[styles.pop, { bottom: barH + (emoji ? (searching ? EMOJI_SEARCH_H : panelH) : 0) + 6 }]}>
@@ -319,7 +424,6 @@ function RecDot() {
 }
 
 const styles = StyleSheet.create({
-  panelSpace: { overflow: 'hidden', backgroundColor: '#fff' },
   panelBg: { backgroundColor: '#fff' },
   wrap: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: cw.line },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 8, paddingTop: 8 },

@@ -18,7 +18,9 @@ export const Wallpaper = memo(function Wallpaper() {
   const cols = Math.ceil(width / SIZE);
   const rows = Math.ceil(height / SIZE);
   return (
-    <View style={[StyleSheet.absoluteFill, styles.wrap]}>
+    // Kept as one ready-drawn picture (it never changes): the chat slides
+    // over it, and redrawing every tile on each frame cost slower phones frames.
+    <View style={[StyleSheet.absoluteFill, styles.wrap]} renderToHardwareTextureAndroid>
       {Array.from({ length: rows }, (_, r) => (
         <View key={r} style={styles.row}>
           {Array.from({ length: cols }, (_, c) => <Image key={c} source={TILE} style={styles.tile} fadeDuration={0} />)}

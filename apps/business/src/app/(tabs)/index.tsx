@@ -1,7 +1,7 @@
 // The staff dashboard, laid out like the staff web page: header, three counts,
 // the week strip, the day's job cards, and a Jobs / Chats bar at the bottom.
 import { Briefcase, ChevronLeft, ChevronRight, MessageCircle, UserRound } from 'lucide-react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -200,16 +200,24 @@ export default function Schedule() {
 
   // Changes arrive live (below); this is the backstop for a dropped
   // connection: every 15 s, and on coming back to the app.
+  // Only while this screen is in front (2026-12-16): with a chat open on top,
+  // each reload redrew the whole home underneath and the chat's keyboard
+  // stuttered whenever one landed mid-slide. Coming back catches up at once.
+  const focused = useIsFocused();
+  const wasAway = useRef(false);
   useEffect(() => {
+    if (!focused) { wasAway.current = true; return; }
+    if (wasAway.current) { wasAway.current = false; setNow(Date.now()); void load(); }
     const id = setInterval(() => { setNow(Date.now()); load(); }, 15_000);
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') { setNow(Date.now()); load(); } });
     return () => { clearInterval(id); sub.remove(); };
-  }, [load, waiting.size]);
+  }, [load, waiting.size, focused]);
   // Re-check late jobs every 15 s, like the web page.
   useEffect(() => {
+    if (!focused) return;
     const id = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(id);
-  }, []);
+  }, [focused]);
 
   const all = useMemo(() => data?.jobs ?? [], [data]);
   // Late-job alarms on the phone (lib/jobAlarms): worked out again whenever
@@ -408,7 +416,7 @@ export default function Schedule() {
   // Live vans: only while a driver on one of today's jobs is On The Way.
   const driversEnRoute = all.some((j) => j.booking.booking_date === todayKey
     && [...(j.send_drivers ?? []), ...(j.pickup_drivers ?? [])].some((d) => d.status === 'in_progress'));
-  const fleet = useFleet(session?.token, driversEnRoute);
+  const fleet = useFleet(session?.token, driversEnRoute && focused);
   const chats = useChatStore();
   const reads = useSyncExternalStore(readsSubscribe, readsSnapshot);
   const unreadChat = (bookingId: string) => {
