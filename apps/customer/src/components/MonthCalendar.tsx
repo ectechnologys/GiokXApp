@@ -4,7 +4,7 @@
 // (multi-date checkout) every picked date is filled, and a green dot marks the
 // dates whose visit is already complete (web is-multi-done / is-multi-working).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Lock } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -15,7 +15,10 @@ import { bf } from '@/lib/theme';
 
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays, allowHoliday, token, slotMatches, disabled, multi }: {
+export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays, allowHoliday, token, slotMatches, disabled, multi, restrictedDays = 0 }: {
+  /** A restricted account's booking limit (0 = not restricted): tapping a
+   *  day past it says why instead of doing nothing. */
+  restrictedDays?: number;
   value: string | null;
   /** Multi-select: the picked dates, the ones with a finished visit, and the
    *  date being configured now. */
@@ -32,7 +35,8 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
   slotMatches: (s: ServerSlot) => boolean;
   disabled?: boolean;
 }) {
-  const { lang } = useT();
+  const { lang, t } = useT();
+  const [restrictedTap, setRestrictedTap] = useState(false);
   const start = value ?? multi?.dates[0] ?? (minDate > today ? minDate : today);
   const [cursor, setCursor] = useState(() => { const d = new Date(`${start}T00:00:00`); return { y: d.getFullYear(), m: d.getMonth() }; });
 
@@ -93,12 +97,14 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
           const holBlocked = !past && !beyond && !!hol && !allowHoliday;
           const unavail = !past && !beyond && !holBlocked && unavailable.has(k);
           const blocked = past || beyond || holBlocked || unavail || !!disabled || checking;
+          const restrictedBeyond = restrictedDays > 0 && !past && k > maxDate && !disabled && !checking;
           const on = multi ? multi.dates.includes(k) : value === k;
           const multiDone = !!multi && multi.done.includes(k);
           const multiWorking = !!multi && multi.working === k;
           return (
             <View key={i} style={styles.cell}>
-              <Pressable disabled={blocked} onPress={() => onPick(k)}
+              <Pressable disabled={blocked && !restrictedBeyond}
+                onPress={() => { if (restrictedBeyond) { setRestrictedTap(true); return; } setRestrictedTap(false); onPick(k); }}
                 style={[styles.day, on && styles.dayOn, k === today && !on && styles.today, multiWorking && !on && styles.working]}>
                 <Text style={[
                   styles.dayText,
@@ -119,11 +125,19 @@ export function MonthCalendar({ value, onPick, minDate, maxDate, today, holidays
           </View>
         ) : null}
       </View>
+      {restrictedTap && restrictedDays > 0 ? (
+        <View style={styles.rHint} accessibilityLiveRegion="polite">
+          <Lock size={14} color="#8a5a1c" strokeWidth={2.2} />
+          <Text style={styles.rHintText}>{t('Restricted accounts can book up to {n} days ahead.', { n: restrictedDays })}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  rHint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, backgroundColor: '#fdf3e1', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  rHintText: { fontSize: 13, color: '#8a5a1c', flexShrink: 1 },
   panel: { backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 14, marginTop: 4 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   nav: { width: 32, height: 32, borderWidth: 1, borderColor: bf.line, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },

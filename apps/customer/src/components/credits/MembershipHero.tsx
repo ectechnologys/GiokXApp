@@ -4,7 +4,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Camera, Coins, Crown, Download, Zap } from 'lucide-react-native';
+import { Camera, Coins, Crown, Download, ShieldAlert, TriangleAlert, Zap } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -41,6 +41,9 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
   const expMs = p.member_expires ? new Date(p.member_expires).getTime() : null;
   const memberActive = p.is_member && (expMs == null || expMs >= startOfToday());
   const memberLapsed = p.is_member && expMs != null && expMs < startOfToday();
+  // Restricted until the release date, that day included (web AccountHero).
+  const relMs = p.restricted_release ? new Date(`${p.restricted_release.slice(0, 10)}T00:00:00`).getTime() : null;
+  const restrictActive = p.is_restricted && (relMs == null || relMs >= startOfToday());
   const pointsName = coins?.points_name ?? '';
   // Self sign-up / extend (web AccountHero): Sign up whenever not an active
   // member (never joined, or lapsed); Extend while active and inside the
@@ -78,7 +81,7 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
         </View>
         {editPhoto && !photo ? <Text style={styles.photoHint}>{t('Tap your photo to add one. It helps our crew recognise you at the door.')}</Text> : null}
 
-        {(p.is_member || p.is_restricted) && (
+        {(p.is_member || restrictActive) && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 20 }}>
             {p.is_member && (
               <View style={[styles.pill, memberActive ? styles.pillGold : styles.pillMute]}>
@@ -100,6 +103,18 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
                     <Download size={14} color={memberActive ? '#f5d27e' : 'rgba(255,255,255,0.75)'} strokeWidth={2.25} />
                   </Pressable>
                 )}
+              </View>
+            )}
+            {restrictActive && (
+              <View style={[styles.pill, styles.pillOrange]}>
+                <ShieldAlert size={12} color="#ffb27a" strokeWidth={2.5} />
+                <Text style={[styles.pillLabel, { color: '#ffb27a' }]}>{t('Restricted').toUpperCase()}</Text>
+                <View style={styles.pillStatus}>
+                  <Text style={[styles.pillStatusText, { color: '#ffb27a' }]}>{t('Active').toUpperCase()}</Text>
+                </View>
+                <Text style={[styles.pillDates, { color: 'rgba(255,220,195,0.85)' }]}>
+                  {`${p.restricted_from ? fmtShortDate(p.restricted_from) : '—'} → ${p.restricted_release ? fmtShortDate(p.restricted_release) : '—'}`}
+                </Text>
               </View>
             )}
           </View>
@@ -140,6 +155,13 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
           </View>
         )}
       </View>
+      {/* Restricted: slim strip along the bottom edge (web AccountHero). */}
+      {showMember && restrictActive && (
+        <View style={styles.restrictStrip}>
+          <TriangleAlert size={14} color="#fdba74" strokeWidth={2.5} />
+          <Text style={styles.restrictText}>{t('A restricted period is in effect on this account. Contact us if you have questions.')}</Text>
+        </View>
+      )}
       {editPhoto ? <ProfilePhotoSheet open={photoSheet} onClose={() => setPhotoSheet(false)} /> : null}
     </View>
   );
@@ -164,6 +186,9 @@ const styles = StyleSheet.create({
   phone: { color: 'rgba(255,255,255,0.55)', fontSize: 12.5, marginTop: 4, letterSpacing: 1.6, fontFamily: 'monospace' },
   pill: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4, borderRadius: 16, paddingLeft: 10, paddingRight: 12, paddingVertical: 6, borderWidth: 1, maxWidth: '100%' },
   pillGold: { backgroundColor: 'rgba(245,192,90,0.14)', borderColor: 'rgba(245,192,90,0.35)' },
+  pillOrange: { backgroundColor: 'rgba(251,146,60,0.16)', borderColor: 'rgba(251,146,60,0.4)' },
+  restrictStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingVertical: 10, backgroundColor: 'rgba(234,88,12,0.18)', borderTopWidth: 1, borderTopColor: 'rgba(251,146,60,0.2)' },
+  restrictText: { flex: 1, fontSize: 12, color: '#fed7aa', lineHeight: 16 },
   pillMute: { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.12)' },
   pillLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8 },
   pillStatus: { backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },

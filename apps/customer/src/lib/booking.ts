@@ -43,6 +43,8 @@ export interface BookingConfig {
   restrictedWindowDays: number;
   /** Settings → Restricted Period → Pay Now Only. */
   restrictedPayNowOnly?: boolean;
+  /** Settings → Restricted Period → Notice Message (null = default wording). */
+  restrictedNotice?: string | null;
   requireSignin: boolean;
   bookingsPaused: boolean;
   bookingFrom: string | null;

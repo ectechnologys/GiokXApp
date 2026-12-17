@@ -104,6 +104,7 @@ export const getProfile = (token: string) =>
       member_start: string | null;
       member_expires: string | null;
       is_restricted: boolean;
+      restricted_from?: string | null;
       restricted_release?: string | null;
       has_special_discount?: boolean;
       special_discount_value?: number | string | null;

@@ -1,7 +1,7 @@
 // Web ServiceStep (service cards + "Add extras" pill) and the time column of
 // DateTimeStep (.bf-time-panel: times, "Your team" pills), plus the closed /
 // suspended panels.
-import { Check, Clock, Plus } from 'lucide-react-native';
+import { Calendar, Check, Clock, CreditCard, Plus, TriangleAlert } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { durationLabel, type ServiceRow } from '@/lib/booking';
@@ -223,7 +223,34 @@ export function SuspendedNote() {
   );
 }
 
+/** A restricted account (Settings → Restricted Period), at the top of
+ *  booking: until when, the admin's Notice Message, and what it changes. */
+export function RestrictedNote({ until, message, days, payNow }: { until: string | null; message: string | null; days: number; payNow: boolean }) {
+  const { t } = useT();
+  const amber = '#b7791f';
+  return (
+    <View style={st.rNote} accessibilityRole="summary">
+      <TriangleAlert size={18} color={amber} strokeWidth={2.2} style={{ marginTop: 1 }} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={st.rTitle}>{until ? t('Your account is restricted until {d}', { d: until }) : t('Your account is restricted')}</Text>
+        <Text style={st.rMsg}>{message || t('Your account is currently restricted. Please contact support for more information.')}</Text>
+        {days > 0 && (
+          <View style={st.rLine}><Calendar size={14} color={amber} strokeWidth={2.2} /><Text style={st.rLineText}>{t('You can book up to {n} days ahead', { n: days })}</Text></View>
+        )}
+        {payNow && (
+          <View style={st.rLine}><CreditCard size={14} color={amber} strokeWidth={2.2} /><Text style={st.rLineText}>{t('Payment is required when you book')}</Text></View>
+        )}
+      </View>
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
+  rNote: { flexDirection: 'row', gap: 10, backgroundColor: '#fdf3e1', borderWidth: 1, borderColor: '#f0d9a8', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 16 },
+  rTitle: { fontSize: 15, fontWeight: '700', color: '#7a4a0c' },
+  rMsg: { fontSize: 13.5, color: '#8a5a1c', lineHeight: 19, marginTop: 3, marginBottom: 6 },
+  rLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
+  rLineText: { fontSize: 13, color: '#8a5a1c', flexShrink: 1 },
   checking: { paddingVertical: 28, alignItems: 'center', justifyContent: 'center' },
   empty: { fontSize: 16, color: '#9ca3af', fontStyle: 'italic', marginTop: 32 },
   svc: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: bf.line, borderRadius: 14 },

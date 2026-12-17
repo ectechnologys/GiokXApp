@@ -21,7 +21,7 @@ import { AddonsPalette, AddonSkipConfirm, type PricedAddon } from '@/components/
 import { fmtDayShort, formatBookingId, redeemCap, redeemClamp, rm, StepHead } from '@/components/bookflow/atoms';
 import { DetailsStep, type AddrDraft } from '@/components/bookflow/DetailsStep';
 import { applyVisitAddons, MULTI_MAX, MultiAddonPrompt, type MultiPick } from '@/components/bookflow/multi';
-import { ClosedStep, ServiceStep, SuspendedNote, TimesPanel, type ServiceCard, type TimeRow } from '@/components/bookflow/pickers';
+import { ClosedStep, RestrictedNote, ServiceStep, SuspendedNote, TimesPanel, type ServiceCard, type TimeRow } from '@/components/bookflow/pickers';
 import { PayChoice, type PayPick } from '@/components/bookflow/PayChoice';
 import { ConfirmStep, PayingStep, PaymentFailedStep, SuccessStep } from '@/components/bookflow/ResultSteps';
 import { playBookingConfirmed } from '@/lib/push';
@@ -351,6 +351,9 @@ export default function Book() {
   const [payPickRaw, setPayPick] = useState<PayPick>('card');
   // Settings → Restricted Period → Pay Now Only: no paying after the job.
   const payAfterAllowed = !(cfg?.restrictedPayNowOnly && restrictedOn(cust, today));
+  // Restricted account: the booking limit that applies to them (0 = none).
+  const restrictedNow = restrictedOn(cust, today);
+  const restrictedDays = restrictedNow && (cfg?.restrictedWindowDays ?? 0) > 0 ? cfg!.restrictedWindowDays : 0;
   const payPick: PayPick = !defaultCard ? 'other' : payPickRaw === 'after' && !payAfterAllowed ? 'card' : payPickRaw;
   const payByCard = payPick === 'after';
   const [cardAsk, setCardAsk] = useState<{ amount: number; err: string | null; noRetry: boolean } | null>(null);
@@ -712,7 +715,7 @@ export default function Book() {
   // Every tap goes through tapDate (single pick, add / remove in a series).
   const calendar = (onPick: (d: string) => void, match: Parameters<typeof MonthCalendar>[0]['slotMatches']) => (
     <MonthCalendar value={multiOn ? null : date} today={today} minDate={minDate} maxDate={end} holidays={holidays}
-      allowHoliday={!!cfg?.allowHolidayBooking} token={token} slotMatches={match} disabled={paused}
+      allowHoliday={!!cfg?.allowHolidayBooking} token={token} slotMatches={match} disabled={paused} restrictedDays={restrictedDays}
       onPick={k => tapDate(k, onPick)}
       multi={multiOn ? { dates: multiDates, done: multiPicks.map(p => p.dateKey), working: workingDateKey } : undefined} />
   );
@@ -870,6 +873,11 @@ export default function Book() {
       <KeyboardAwareScrollView ref={scroller} bottomOffset={48} contentContainerStyle={[styles.main, { paddingBottom: showFoot ? 120 + insets.bottom : 32 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View>
           {suspended && <SuspendedNote />}
+          {restrictedNow && !suspended && step < 5 && !paying && (
+            <RestrictedNote until={cust?.restricted_release ? fmtDate(cust.restricted_release) : null}
+              message={cfg?.restrictedNotice ?? null} days={restrictedDays}
+              payNow={!!cfg?.restrictedPayNowOnly && !!cfg?.paymentEnabled} />
+          )}
           <View style={suspended ? { opacity: 0.45 } : null} pointerEvents={suspended ? 'none' : 'auto'}>
             {stepView}
             {step === 4 && !paying && !failed && cardsOn && (
