@@ -78,6 +78,11 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   }, [addable, b.id, token]);
   const photos = (b.attachment_urls ?? []).filter(u => u && isImageUrl(u));
   const paid = b.payment_status === 'paid' || b.payment_status === 'cash';
+  // The invoice, as the web account page: paid, paid in full by credit
+  // ('redemption' with nothing left to pay), or a settled booking cancelled
+  // since (its invoice stays) (2026-12-17).
+  const settled = paid || b.payment_status === 'redemption';
+  const hasInvoice = paid || (b.payment_status === 'redemption' && !(b.outstanding_amount > 0)) || (isCancelled && settled);
   const partialRedeem = b.payment_status === 'redemption' && b.outstanding_amount > 0;
   const showRedemptionTag = b.redeemed_amount > 0 && b.payment_status !== 'redemption';
   const addr = [[b.unit_number, b.address].filter(Boolean).join(', '), [b.postcode, b.city].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
@@ -220,14 +225,14 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
       )}
 
       {/* Quick actions */}
-      {(hasCrew || paid || upcoming) && (
+      {(hasCrew || hasInvoice || upcoming) && (
         <View style={styles.actions}>
           {hasCrew && (
             <Pressable onPress={() => setCrewOpen(true)} style={styles.action} accessibilityLabel={t('View assigned crew')}>
               <Users size={14} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.actionText}>{t('Crew')}</Text>
             </Pressable>
           )}
-          {paid && (
+          {hasInvoice && (
             <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: b.id } })} style={styles.action} accessibilityLabel={t('Download invoice')}>
               <Download size={14} color={bf.ink3} strokeWidth={2.2} /><Text style={styles.actionText}>{t('Invoice')}</Text>
             </Pressable>
