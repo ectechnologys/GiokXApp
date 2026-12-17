@@ -86,7 +86,10 @@ function Routes() {
       <Stack.Protected guard={!session}>
         {/* iPhone: light clock and battery on the charcoal sign-in ground
             (the app is light-only, so iOS would draw them dark). */}
-        <Stack.Screen name="sign-in" options={Platform.OS === 'ios' ? { statusBarStyle: 'light' } : undefined} />
+        {/* No slide: the app opens on the signed-in routes and switches here
+            when there's no session, and the slide carried the logo's
+            opening (zoom) in from the side, half hidden (2026-12-17). */}
+        <Stack.Screen name="sign-in" options={{ animation: 'none', ...(Platform.OS === 'ios' ? { statusBarStyle: 'light' as const } : {}) }} />
       </Stack.Protected>
     </Stack>
     {session && <InAppBanner />}
