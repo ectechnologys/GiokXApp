@@ -2,7 +2,7 @@
 // with a default saved card — pay now with it (pre-selected), pay now another
 // way, or charge it after the job; without one — Pay now plus a pointer to
 // Account → Payment methods. A restricted customer (Settings → Restricted
-// Period → Pay Now Only) gets no "after the job" option.
+// Period → Pay Now Only) sees the "after the job" option greyed out with the reason.
 import { StyleSheet, Text, View } from 'react-native';
 
 import { CardLogo } from '@/components/account/CardLogo';
@@ -28,10 +28,9 @@ export function PayChoice({ card, allowAfter = true, pick, onPick }: { card: Sav
             title={t('Pay now with {card}', { card: name })} sub={t('Charged now — no payment page.')} />
           <ChoiceRow on={pick === 'other'} onPress={() => onPick('other')}
             title={t('Pay now another way')} sub={t('Online banking, e-wallet or another card.')} />
-          {allowAfter && (
-            <ChoiceRow on={pick === 'after'} onPress={() => onPick('after')}
-              title={t('Charge my saved card after the job')} sub={t('{card} is charged automatically when the job is completed.', { card: name })} />
-          )}
+          <ChoiceRow on={pick === 'after'} onPress={() => onPick('after')}
+            title={t('Charge my saved card after the job')} sub={t('{card} is charged automatically when the job is completed.', { card: name })}
+            locked={allowAfter ? undefined : t('Not available while your account is restricted. Please pay now.')} />
         </>
       ) : (
         <>

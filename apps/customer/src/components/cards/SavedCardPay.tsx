@@ -16,13 +16,17 @@ import { accent, accentSoft, twGray as gray } from '@/lib/theme';
 
 const rm = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function ChoiceRow({ on, title, sub, onPress }: { on: boolean; title: string; sub: string; onPress: () => void }) {
+/** `locked`: shown greyed out with this reason, and can't be picked. */
+export function ChoiceRow({ on, title, sub, onPress, locked }: { on: boolean; title: string; sub: string; onPress: () => void; locked?: string }) {
   return (
-    <Pressable onPress={onPress} style={[st.row, on && { borderColor: accent, backgroundColor: accentSoft }]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
-      <View style={[st.radio, on && { borderColor: accent }]}>{on && <View style={st.dot} />}</View>
+    <Pressable onPress={locked ? undefined : onPress} disabled={!!locked}
+      style={[st.row, on && !locked && { borderColor: accent, backgroundColor: accentSoft }, !!locked && st.rowLocked]}
+      accessibilityRole="radio" accessibilityState={{ checked: on && !locked, disabled: !!locked }}>
+      <View style={[st.radio, on && !locked && { borderColor: accent }, !!locked && { opacity: 0.5 }]}>{on && !locked && <View style={st.dot} />}</View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={st.rowTitle}>{title}</Text>
-        <Text style={st.rowSub}>{sub}</Text>
+        <Text style={[st.rowTitle, !!locked && st.lockedText]}>{title}</Text>
+        <Text style={[st.rowSub, !!locked && st.lockedText]}>{sub}</Text>
+        {!!locked && <Text style={st.lockedNote}>{locked}</Text>}
       </View>
     </Pressable>
   );
@@ -94,6 +98,9 @@ export function CardChargeConfirm({ amount, card, busy, error, onConfirm, onCanc
 }
 
 const st = StyleSheet.create({
+  rowLocked: { backgroundColor: '#f6f5f2' },
+  lockedText: { color: '#a8a59d' },
+  lockedNote: { marginTop: 3, fontSize: 12.5, fontWeight: '600', color: '#b4553b', lineHeight: 17 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderRadius: 12, borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 10 },
   radio: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: gray[300], alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: accent },

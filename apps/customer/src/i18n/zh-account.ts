@@ -371,6 +371,7 @@ export const ZH_ACCOUNT: Record<string, string> = {
   "Pay now with {card}": "立即使用 {card} 支付",
   "Pay now another way": "立即使用其他方式支付",
   "Charge my saved card after the job": "服务完成后从我保存的卡扣款",
+  "Not available while your account is restricted. Please pay now.": "账户受限期间无法使用此选项，请立即付款。",
   "{card} is charged automatically when the job is completed.": "服务完成时会自动从 {card} 扣款。",
   "Pay now": "立即付款",
   "Pay online now to confirm your booking.": "现在在线付款以确认预约。",
