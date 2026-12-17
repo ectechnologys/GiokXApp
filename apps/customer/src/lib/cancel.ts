@@ -11,8 +11,9 @@ import type { DisplaySettings } from '@/lib/settings';
 export const isPaid = (b: CustomerBooking) => b.payment_status === 'paid' || b.payment_status === 'cash';
 
 /** Same rule as the web: not cancelled/completed, the crew hasn't started. */
+/** No cancelling once the team has arrived (2026-12-17), started or finished. */
 export const canCancel = (b: CustomerBooking) =>
-  b.status !== 'cancelled' && b.status !== 'completed' && !b.team_started_at && !b.team_completed_at;
+  b.status !== 'cancelled' && b.status !== 'completed' && !b.team_arrived_at && !b.team_started_at && !b.team_completed_at;
 
 /** Cancellation fee the server will apply (web: feePreview). */
 export function feePreview(b: CustomerBooking, fee: DisplaySettings['cancelFee'] | undefined, member?: { is_member: boolean; member_start: string | null; member_expires: string | null }) {
