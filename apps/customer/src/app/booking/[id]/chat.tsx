@@ -6,6 +6,7 @@ import { Car, Users } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { ArrivalChips } from '@/components/ArrivalReplies';
 import { ChatThread, CrewStrip } from '@/components/ChatThread';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import { isNoConnection } from '@/lib/api';
@@ -102,6 +103,9 @@ export default function BookingChat() {
   ) : null;
 
   const open = !!q.data?.open;
+  // A message of theirs since the team arrived hides the quick replies.
+  const arrivedAt = b?.team_arrived_at ? Date.parse(b.team_arrived_at) : 0;
+  const repliedSinceArrival = !!arrivedAt && messages.some(m => m.sender_type === 'customer' && Date.parse(m.created_at) >= arrivedAt - 5000);
 
   return (
     <>
@@ -112,6 +116,7 @@ export default function BookingChat() {
         subtitle={b ? `${fmtBookingDate(b.booking_date)} · ${fmtBookingTime(b.start_time, timeFormat)}` : undefined}
         channel="booking"
         banner={crew}
+        aboveComposer={<ArrivalChips bookingId={id} replied={repliedSinceArrival} />}
         messages={messages}
         loading={q.isPending}
         error={err ?? (q.isError && !isNoConnection(q.error) ? t((q.error as Error).message) : null)}

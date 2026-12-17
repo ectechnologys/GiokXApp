@@ -13,7 +13,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/config/backend';
-import { playIncoming } from '@/lib/push';
+import { BANNER_WAIT_MS, CHIME_LAG_MS, playElsewhere, playIncoming } from '@/lib/push';
 
 type Handler = (payload: any) => void;
 type Handlers = Record<string, Handler>;
@@ -193,11 +193,38 @@ let heldAll: ReadonlyMap<string, Held[]> = new Map();
 const heldChanged = () => { heldAll = new Map(held); heldSubs.forEach(f => f()); };
 const heldSub = (f: () => void) => { heldSubs.add(f); return () => { heldSubs.delete(f); }; };
 const holdTimes = new Map<string, number>();
+/** Messages kept off screen until their chime starts (holdLive). */
+const revealAt = new Map<string, number>();
+function reveal(chat: string, ids: string[]) {
+  let any = false;
+  for (const id of ids) any = revealAt.delete(id) || any;
+  if (!any) return;
+  held.set(chat, [...(held.get(chat) ?? [])]);
+  heldChanged();
+}
 
 /** Hold a live message for this chat (`b:<booking>` / `s:support`). */
 export function holdLive(chat: string, m: Held) {
   // From the team or customer service (not this customer): the in-app sound.
-  if ((m as { sender_type?: string }).sender_type && (m as { sender_type?: string }).sender_type !== 'customer') playIncoming(`${chat}|${m.id}`);
+  // It starts a moment late (a notification sound), so the message waits
+  // for it: the bubble and the chime come together (2026-12-17).
+  const theirs = (m as { sender_type?: string }).sender_type && (m as { sender_type?: string }).sender_type !== 'customer';
+  const id = String(m.id);
+  if (theirs && playIncoming(`${chat}|${m.id}`)) {
+    revealAt.set(id, Date.now() + CHIME_LAG_MS);
+    setTimeout(() => reveal(chat, [id]), CHIME_LAG_MS);
+  } else if (theirs && (m as { sender_id?: string | null }).sender_id && playElsewhere(chat, id, {
+    // The same words as its notification (customer-chat / staff-chat).
+    title: `New message from ${String((m as { sender_name?: string }).sender_name || 'Team')}`,
+    body: String((m as { body?: string }).body || '📷 Photo'),
+  })) {
+    // Anywhere else: the chime and the drop-down start now (playElsewhere),
+    // about 2 s before its notification would bring them; the message's
+    // line in the Chats list waits for the chime with them. (Automated
+    // notices, with no sender, keep their own alert from the server.)
+    revealAt.set(id, Date.now() + BANNER_WAIT_MS);
+    setTimeout(() => reveal(chat, [id]), BANNER_WAIT_MS);
+  }
   const list = held.get(chat) ?? [];
   held.set(chat, placeMessage(list, m));
   holdTimes.set(`${chat}|${m.id}`, Date.now());
@@ -219,7 +246,8 @@ export function editHeld(chat: string, m: Held) {
 }
 
 /** The server's messages plus the held live ones it doesn't have yet, by
- *  time. Held ones the server now has are let go. */
+ *  time. Held ones the server now has are let go. A message waiting for its
+ *  chime stays out until then. */
 export function useWithHeld<T extends Msg>(chat: string, server: T[]): T[] {
   const mine = useSyncExternalStore(heldSub, () => held.get(chat) ?? EMPTY);
   const ids = new Set(server.map(m => String(m.id)));
@@ -231,9 +259,8 @@ export function useWithHeld<T extends Msg>(chat: string, server: T[]): T[] {
     held.set(chat, keep);
     heldChanged();
   });
-  if (!extra.length) return server;
-  let out = server;
-  for (const m of extra) out = placeMessage(out, m as unknown as T);
+  let out = revealAt.size ? server.filter(m => !revealAt.has(String(m.id))) : server;
+  for (const m of extra) if (!revealAt.has(String(m.id))) out = placeMessage(out, m as unknown as T);
   return out;
 }
 
@@ -242,10 +269,12 @@ export const useHeldAll = () => useSyncExternalStore(heldSub, () => heldAll);
 
 /** A chat's server messages with its held live ones, by time (no hook). */
 export function withHeld<T extends Msg>(server: T[], extra: readonly Msg[] | undefined): T[] {
+  // A message waiting for its chime stays out of the list until then.
+  if (revealAt.size) server = server.filter(m => !revealAt.has(String(m.id)));
   if (!extra?.length) return server;
   const ids = new Set(server.map(m => String(m.id)));
   let out = server;
-  for (const m of extra) if (!ids.has(String(m.id))) out = placeMessage(out, m as unknown as T);
+  for (const m of extra) if (!ids.has(String(m.id)) && !revealAt.has(String(m.id))) out = placeMessage(out, m as unknown as T);
   return out;
 }
 

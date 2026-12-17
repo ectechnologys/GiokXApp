@@ -34,11 +34,13 @@ const isPinned = (m: Msg) => !!m.pinned_until && !m.deleted_at && new Date(m.pin
 const stamp = () => Date.now();
 const sent = (m: Msg) => !m.pending && !m.failed;
 
-export function ChatThread({ id, name, subtitle, channel, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat, onEdit, onDelete, onPin }: {
+export function ChatThread({ id, name, subtitle, channel, banner, aboveComposer, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat, onEdit, onDelete, onPin }: {
   id: string;
   name: string;
   subtitle?: string;
   channel: 'web' | 'booking';
+  /** Just above the message box while it can send (quick replies). */
+  aboveComposer?: ReactNode;
   /** Strip under the header (the booking's crew, a "request sent" note). */
   banner?: ReactNode;
   messages: ChatMessage[];
@@ -360,6 +362,7 @@ export function ChatThread({ id, name, subtitle, channel, banner, messages, load
           ) : null}
         </Reanimated.View>
         {error ? <Text style={styles.err}>{error}</Text> : null}
+        {canSend ? aboveComposer : null}
         {canSend ? (
           <Composer
             room={room}

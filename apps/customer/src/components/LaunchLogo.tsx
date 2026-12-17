@@ -5,7 +5,7 @@
 // data). The sign-in page has its own version that glides the logo into
 // place. Once per launch; skipped when the phone asks for less motion.
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet } from 'react-native';
 
 const night = '#1d1d22'; // launch screen colour (app.config.ts)
@@ -14,12 +14,19 @@ const W = 192, H = Math.round(192 * 50 / 164); // same size as the sign-in openi
 
 let shown = false;
 
+// Over when the logo has lifted (or never played): popups wait for it, as a
+// separate window would cover the logo (2026-12-17).
+let over = false;
+const overSubs = new Set<() => void>();
+const setOver = () => { if (over) return; over = true; overSubs.forEach(f => f()); };
+export const useLaunchOver = () => useSyncExternalStore(f => { overSubs.add(f); return () => { overSubs.delete(f); }; }, () => over);
+
 /** Mounted once the saved session has loaded; `active` = opened signed in.
  *  Opened signed out, the sign-in page shows its own opening instead, and
  *  signing in later in the run doesn't play this one. */
 export function LaunchLogo({ active }: { active: boolean }) {
   const [on, setOn] = useState(() => !shown && active);
-  useEffect(() => { shown = true; }, []);
+  useEffect(() => { shown = true; if (!on) setOver(); }, [on]);
   const [appear] = useState(() => new Animated.Value(0));
   const [veil] = useState(() => new Animated.Value(1));
   useEffect(() => {
@@ -28,12 +35,12 @@ export function LaunchLogo({ active }: { active: boolean }) {
     let off = false;
     AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
       if (off) return;
-      if (reduce) { setOn(false); return; }
+      if (reduce) { setOn(false); setOver(); return; }
       Animated.sequence([
         Animated.timing(appear, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
         Animated.delay(380),
         Animated.timing(veil, { toValue: 0, duration: 360, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-      ]).start(() => { if (!off) setOn(false); });
+      ]).start(() => { setOver(); if (!off) setOn(false); });
     });
     return () => { off = true; };
   }, [on, appear, veil]);

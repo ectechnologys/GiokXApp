@@ -109,6 +109,9 @@ export const ZH_APP: Record<string, string> = {
   "Good morning": "早上好",
   "Good to know": "实用信息",
   "HAPPENING NOW": "进行中",
+  "JOB COMPLETE": "服务已完成",
+  "Your service is complete — thank you for choosing us! ⭐": "您的服务已完成 — 感谢您的选择！⭐",
+  "Thank you!": "谢谢您！",
   "Home": "首页",
   "If you cancel less than {h} hours before your booking": "如果您在预约前不到 {h} 小时取消",
   "Invoice": "发票",
@@ -299,4 +302,8 @@ export const ZH_APP: Record<string, string> = {
   "Could not pin the message.": "无法置顶这条消息。",
   "Could not unpin the message.": "无法取消置顶。",
   "Could not edit the message.": "无法编辑这条消息。",
+  "Your team has arrived": "您的团队已到达",
+  "Tap a reply to send it to your team": "点一下回复，直接发送给团队",
+  "Write my own message": "自己写消息",
+  "Sent to your team": "已发送给团队",
 };

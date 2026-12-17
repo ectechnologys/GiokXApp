@@ -5,11 +5,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
-  Camera, ChevronRight, Coins, Crown, MapPin, MapPinned, RotateCcw, ShieldCheck, Star, Tag, Truck, Users,
+  Camera, ChevronRight, Coins, Crown, FileText, MapPin, MapPinned, RotateCcw, ShieldCheck, Star, Tag, Truck, Users,
 } from 'lucide-react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GOLD_TEXT, goldGlass } from '@/components/GoldFill';
@@ -21,7 +22,7 @@ import { ReloadSheet, type ReloadResult } from '@/components/credits/ReloadSheet
 import { Notice } from '@/components/ui';
 import type { CustomerBooking } from '@/lib/api';
 import { getServices, type ServiceRow } from '@/lib/booking';
-import { isImageUrl, pickPhoto, uploadBookingPhoto, vanEta, type VanEta } from '@/lib/extras';
+import { isImageUrl, myReviews, pickPhoto, submitReview, uploadBookingPhoto, vanEta, type VanEta } from '@/lib/extras';
 import { fmtTime, todayIso } from '@/lib/format';
 import { fmtBookingDate, fmtShortDate, useT } from '@/lib/i18n';
 import { queryClient, useBookings, useCoins, useProfile, useAvatar } from '@/lib/queries';
@@ -51,8 +52,8 @@ const clock = (iso: string | null | undefined, f: '12h' | '24h') => {
   return fmtTime(`${d.getHours()}:${d.getMinutes()}`, f);
 };
 
-/** The job to lead with: one under way, else the crew is there, else the next
- *  one. A past day's job the crew never marked finished isn't "under way":
+/** The job to lead with: one under way, else the crew is there, else one
+ *  finished today, else the next one. A past day's job the crew never marked finished isn't "under way":
  *  it only counts if it's today's or started in the last 12 hours (a job
  *  running past midnight). With nothing current or ahead: null, the
  *  "No visit booked" card. */
@@ -62,6 +63,12 @@ function pickFeatured(all: CustomerBooking[], today: string, now: number) {
     !!at && (b.booking_date >= today || now - Date.parse(at) < 12 * 3_600_000);
   const going = open.find(b => current(b, b.team_started_at)) ?? open.find(b => current(b, b.team_arrived_at));
   if (going) return going;
+  // Finished today: its card stays, ticked, for the rest of the day (2026-12-17).
+  const day = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const done = all
+    .filter(b => b.status !== 'cancelled' && b.team_completed_at && day(b.team_completed_at) === today)
+    .sort((a, b) => Date.parse(b.team_completed_at!) - Date.parse(a.team_completed_at!))[0];
+  if (done) return done;
   return open
     .filter(b => b.booking_date >= today)
     .sort((a, b) => (a.booking_date + a.start_time).localeCompare(b.booking_date + b.start_time))[0] ?? null;
@@ -141,7 +148,9 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: bf.ground }}>
-      <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}
+      {/* Typing a review on the finished job's card: it scrolls up so the
+          comment and Submit review sit just above the keyboard. */}
+      <KeyboardAwareScrollView bottomOffset={REVIEW_SUBMIT_ROOM} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}
         refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} colors={[accent]} />}>
         <View style={styles.head}>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -154,7 +163,8 @@ export default function Home() {
           </Pressable>
         </View>
 
-        {job && session ? <JobCard b={job} now={now} today={today} timeFormat={timeFormat} token={session.token} /> : <EmptyCard onBook={() => book()} />}
+        {job && session ? <JobCard b={job} now={now} today={today} timeFormat={timeFormat} token={session.token}
+            onBookAgain={() => book(services.find(x => x.name === job.service_name))} /> : <EmptyCard onBook={() => book()} />}
 
         <View style={{ gap: 12 }}>
           <Text style={styles.secTitle}>{t('Good to know')}</Text>
@@ -212,7 +222,7 @@ export default function Home() {
           </Pressable>
         </View>
         <AdCards ads={ads} onPress={setAdOpen} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <AdDetail ad={adOpen} onClose={() => setAdOpen(null)} onAction={openAd} />
       {reload && coins?.reload && (
         <ReloadSheet cfg={coins.reload} pointsName={coins.points_name} balance={coins.balance} onClose={() => setReload(false)} onResult={setMsg} />
@@ -344,7 +354,7 @@ const PILL = {
   plain: { bg: 'rgba(245,242,234,0.08)', ring: 'rgba(245,242,234,0.2)', text: 'rgba(245,242,234,0.8)' },
 };
 
-function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now: number; today: string; timeFormat: '12h' | '24h'; token: string }) {
+function JobCard({ b, now, today, timeFormat, token, onBookAgain }: { b: CustomerBooking; now: number; today: string; timeFormat: '12h' | '24h'; token: string; onBookAgain: () => void }) {
   const { t, name: sName } = useT();
   const [crewOpen, setCrewOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -375,8 +385,8 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
   };
   const started = b.team_started_at ? Date.parse(b.team_started_at) : null;
   const crew = (b.assignees ?? []).filter(a => !/driver/i.test(a.role)).map(a => a.nickname || a.name).filter(Boolean);
-  const state = started ? 'now' : b.team_arrived_at ? 'arrived' : 'next';
-  const label = state === 'now' ? t('HAPPENING NOW') : state === 'arrived' ? t('CREW HAS ARRIVED') : b.booking_date === today ? t('LATER TODAY') : t('NEXT VISIT');
+  const state = b.team_completed_at ? 'done' : started ? 'now' : b.team_arrived_at ? 'arrived' : 'next';
+  const label = state === 'done' ? t('JOB COMPLETE') : state === 'now' ? t('HAPPENING NOW') : state === 'arrived' ? t('CREW HAS ARRIVED') : b.booking_date === today ? t('LATER TODAY') : t('NEXT VISIT');
   const s = minutes(b.start_time);
   const e = minutes(b.end_time);
   const length = s != null && e != null && e > s ? (e - s) * 60_000 : null;
@@ -415,8 +425,24 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
         <Step done={!!b.team_arrived_at} label={t('Arrived')} at={clock(b.team_arrived_at, timeFormat)} />
         <Step done={!!started} label={t('Started')} at={clock(b.team_started_at, timeFormat)} />
         <Step done={!!b.team_completed_at} label={t('Completed')} at={b.team_completed_at ? clock(b.team_completed_at, timeFormat) : started && ends ? `~${ends}` : '—'} />
-        {started ? <View style={styles.bar}><View style={[styles.fill, { width: `${pct * 100}%` }]} /></View> : null}
+        {started && state !== 'done' ? <View style={styles.bar}><View style={[styles.fill, { width: `${pct * 100}%` }]} /></View> : null}
       </View>
+      {state === 'done' ? (
+        <>
+          <RateJob b={b} token={token} />
+          <View style={styles.btns}>
+            <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: b.id } })}
+              style={({ pressed }) => [styles.btnGhost, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+              <FileText size={17} color={cream} strokeWidth={2.2} />
+              <Text style={styles.btnGhostText}>{t('Invoice')}</Text>
+            </Pressable>
+            <Pressable onPress={onBookAgain} style={({ pressed }) => [styles.btnGold, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+              <RotateCcw size={17} color={GOLD_TEXT} strokeWidth={2.2} />
+              <Text style={styles.btnGoldText}>{t('Book again')}</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : (
       <View style={styles.btns}>
         {b.chat_open ? (
           <CrewChatButton bookingId={b.id} token={token} />
@@ -429,12 +455,78 @@ function JobCard({ b, now, today, timeFormat, token }: { b: CustomerBooking; now
           </Text>
         </Pressable>
       </View>
+      )}
       {photoErr && <Text style={styles.photoErr}>{photoErr}</Text>}
       <CrewModal assignees={b.assignees ?? []} visible={crewOpen} onClose={() => setCrewOpen(false)}
         sub={`${sName(b.service_name)} · ${fmtBookingDate(b.booking_date)}`} />
     </View>
   );
 }
+
+/** "How was your service?" on the finished job's card: stars, then an
+ *  optional comment and Submit (the same review as on Appointments). Once
+ *  rated, the stars it was given. Hidden when the company has reviews off. */
+function RateJob({ b, token }: { b: CustomerBooking; token: string }) {
+  const { t } = useT();
+  const reviewsOn = useDisplaySettings().data?.reviews?.enabled !== false;
+  const mine = useQuery({ queryKey: ['my-reviews'], queryFn: () => myReviews(token), enabled: reviewsOn });
+  const [rating, setRating] = useState(0);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!reviewsOn || !mine.data) return null;
+  const given = mine.data.find(r => r.appointment_id === b.id);
+  const stars = (n: number, size: number) => [1, 2, 3, 4, 5].map(i => (
+    <Star key={i} size={size} strokeWidth={1.8} color={i <= n ? STAR : 'rgba(245,242,234,0.45)'} fill={i <= n ? STAR : 'none'} />
+  ));
+  if (given) {
+    return (
+      <View style={styles.rate}>
+        <Text style={styles.rateHead}>{t('Your rating')}</Text>
+        <View style={styles.rateStars}>{stars(given.rating, 18)}</View>
+        <Text style={styles.rateThanks}>{t('Thank you!')}</Text>
+      </View>
+    );
+  }
+  const send = async () => {
+    if (busy) return;
+    setBusy(true); setErr(null);
+    try {
+      await submitReview(token, b.id, rating, text.trim());
+      await queryClient.invalidateQueries({ queryKey: ['my-reviews'] });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t('Could not submit review'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={[styles.rate, styles.rateCol]}>
+      <Text style={styles.rateHead}>{t('How was your service?')}</Text>
+      <View style={[styles.rateStars, { gap: 14, alignSelf: 'center' }]}>
+        {[1, 2, 3, 4, 5].map(i => (
+          <Pressable key={i} onPress={() => setRating(i)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${i}★`}>
+            <Star size={32} strokeWidth={1.8} color={i <= rating ? STAR : 'rgba(245,242,234,0.45)'} fill={i <= rating ? STAR : 'none'} />
+          </Pressable>
+        ))}
+      </View>
+      {rating > 0 && (
+        <>
+          <TextInput value={text} onChangeText={v => setText(v.slice(0, 1000))} multiline
+            placeholder={t('Tell others about your experience (optional)')} placeholderTextColor="rgba(245,242,234,0.45)" style={styles.rateInput} />
+          <Pressable onPress={send} disabled={busy} style={({ pressed }) => [styles.btnGold, { flex: 0 }, (busy || pressed) && { opacity: 0.8 }]}>
+            {busy ? <ActivityIndicator size="small" color={GOLD_TEXT} /> : null}
+            <Text style={styles.btnGoldText}>{t('Submit review')}</Text>
+          </Pressable>
+          {err ? <Text style={styles.photoErr}>{err}</Text> : null}
+        </>
+      )}
+    </View>
+  );
+}
+const STAR = '#f5b301';
+/** Under the comment box: the Submit review button and a little air. */
+const REVIEW_SUBMIT_ROOM = 76;
 
 function Step({ done, label, at }: { done: boolean; label: string; at: string }) {
   return (
@@ -505,6 +597,12 @@ const styles = StyleSheet.create({
   bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3, backgroundColor: accent },
   btns: { flexDirection: 'row', gap: 8 },
+  rate: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: 12, gap: 8, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  rateCol: { flexDirection: 'column', alignItems: 'stretch', flexWrap: 'nowrap' },
+  rateHead: { fontSize: 14.5, fontWeight: '800', color: cream },
+  rateStars: { flexDirection: 'row', gap: 3 },
+  rateThanks: { fontSize: 13.5, color: '#8fdcb6', fontWeight: '700' },
+  rateInput: { borderWidth: 1, borderColor: 'rgba(245,242,234,0.2)', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, minHeight: 64, textAlignVertical: 'top', color: cream },
   btnGold: { flex: 1, height: 46, borderRadius: 14, ...goldGlass, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   btnGoldText: { color: GOLD_TEXT, fontWeight: '800', fontSize: 15, letterSpacing: 0.2 },
   btnGhost: { flex: 1, height: 46, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(245,242,234,0.2)', backgroundColor: 'rgba(255,255,255,0.05)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

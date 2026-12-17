@@ -166,10 +166,11 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
     onStart: e => {
       'worklet';
       if (e.height > 0) kbFull.set(e.height);
-      // Coming down: give the list its room back first, then slide.
-      const full = kbFull.get() > 0 ? kbFull.get() : panelFull.get();
-      const goal = Math.max(e.height > 0 ? e.height - navGap : 0, emojiGoal.get() ? full - navGap : 0, 0);
-      if (goal < room.pad.get()) room.pad.set(goal);
+      // Coming down, the list keeps its room until the slide is over
+      // (settle, onEnd). Giving it back here resized the list on the slide's
+      // first frame, which stalled it: the bar jumped ahead of the keyboard,
+      // stood still, then caught up, a flicker (2026-12-17). The room is
+      // only at the far (oldest) end, so nothing on screen shows it.
     },
     onMove: e => { 'worklet'; kbProgress.set(e.progress); },
     onInteractive: e => { 'worklet'; room.pad.set(0); kbProgress.set(e.progress); },

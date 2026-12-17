@@ -8,6 +8,7 @@ import { Platform, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DismissKeyboard } from '@/components/DismissKeyboard';
+import { ArrivalReplies } from '@/components/ArrivalReplies';
 import { InAppBanner } from '@/components/InAppBanner';
 import { KeyboardBacking } from '@/components/KeyboardBacking';
 import { LaunchLogo } from '@/components/LaunchLogo';
@@ -85,6 +86,8 @@ function Routes() {
       </Stack.Protected>
     </Stack>
     {session && <InAppBanner />}
+    {/* Team arrived: one-tap replies into the booking chat. */}
+    {session && <ArrivalReplies />}
     <LaunchLogo active={!!session} />
     </>
   );

@@ -12,7 +12,8 @@ import { inOutbox, useOutboxEntries } from '@/lib/chatOutbox';
 import { useChatReads } from '@/lib/chatReads';
 import type { CustomerBooking } from '@/lib/api';
 import { chatList, supportList, type ChatMessage, type VanEta } from '@/lib/extras';
-import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
+import { fmtBookingDate, fmtBookingTime, t as tr, useT } from '@/lib/i18n';
+import { alertEarly } from '@/lib/push';
 import { holdLive, useHeldAll, useLiveTopics, withHeld } from '@/lib/live';
 import { queryClient, useBookings } from '@/lib/queries';
 
@@ -131,6 +132,34 @@ const FAST = { support: 5_000, chats: 5_000 };
 function applyStatusTap(p: any) {
   const id = p?.appointmentId;
   if (!id || p?.source !== 'staff-status') return;
+  // One of this customer's bookings, a fresh team tap: chime now (the push
+  // follows a few seconds later and passes quietly).
+  if (p.kind === 'team') {
+    const mine = queryClient.getQueriesData<CustomerBooking[]>({ queryKey: ['bookings'] }).some(([, l]) => l?.some(b => b.id === id));
+    const fresh = (iso: unknown) => typeof iso === 'string' && Math.abs(Date.now() - Date.parse(iso)) < 60_000;
+    let chimed = false;
+    if (mine && p.job_status === 'arrived' && fresh(p.arrived_at)) {
+      chimed = alertEarly('arrived', id, p.arrived_at, tenant.name, tr('Your team has arrived and will begin shortly. 👋'));
+    } else if (mine && p.job_status === 'in_progress' && fresh(p.started_at)) {
+      chimed = alertEarly('started', id, p.started_at, tenant.name, tr("Your service has started — we'll let you know once it's complete. 🧹"));
+    } else if (mine && p.job_status === 'done' && fresh(p.completed_at)) {
+      // Completed: the same chime as Started (2026-12-17).
+      chimed = alertEarly('completed', id, p.completed_at, tenant.name, tr('Your service is complete — thank you for choosing us! ⭐'));
+    }
+    // The phone takes ~0.3 s to start the chime: the tick waits for it, so
+    // the two land together (2026-12-17). Copies of the same tap that come in
+    // meanwhile wait too.
+    if (chimed) tickHeldUntil.set(id, Date.now() + TICK_WAIT_MS);
+  }
+  const wait = (tickHeldUntil.get(id) ?? 0) - Date.now();
+  if (wait > 0) { setTimeout(() => patchBooking(id, p), wait); return; }
+  patchBooking(id, p);
+}
+
+const TICK_WAIT_MS = 300;
+const tickHeldUntil = new Map<string, number>();
+
+function patchBooking(id: string, p: any) {
   if (p.kind === 'driver') {
     // The crew's driver tapped Arrived (or past it): drop their van from the
     // ETA now, so Home's "Crew arrives at" line goes at once; the refetch

@@ -140,6 +140,8 @@ const config: ExpoConfig = {
           './assets/sounds/arrived_ios.wav',
           './assets/sounds/status_progress.wav',
           './assets/sounds/booking_confirmed.wav',
+          // The short sound for a message in the chat on screen (2026-12-17).
+          './assets/sounds/msg_inapp.wav',
         ],
       },
     ],
