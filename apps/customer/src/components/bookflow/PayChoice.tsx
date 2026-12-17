@@ -1,7 +1,8 @@
 // Checkout "How would you like to pay?" (web BookingFlowPage PayChoice):
 // with a default saved card — pay now with it (pre-selected), pay now another
 // way, or charge it after the job; without one — Pay now plus a pointer to
-// Account → Payment methods.
+// Account → Payment methods. A restricted customer (Settings → Restricted
+// Period → Pay Now Only) gets no "after the job" option.
 import { StyleSheet, Text, View } from 'react-native';
 
 import { CardLogo } from '@/components/account/CardLogo';
@@ -12,7 +13,7 @@ import { bf, gray } from '@/lib/theme';
 
 export type PayPick = 'card' | 'other' | 'after';
 
-export function PayChoice({ card, pick, onPick }: { card: SavedCard | null; pick: PayPick; onPick: (p: PayPick) => void }) {
+export function PayChoice({ card, allowAfter = true, pick, onPick }: { card: SavedCard | null; allowAfter?: boolean; pick: PayPick; onPick: (p: PayPick) => void }) {
   const { t } = useT();
   const name = card ? cardLabel(card) : '';
   return (
@@ -27,13 +28,15 @@ export function PayChoice({ card, pick, onPick }: { card: SavedCard | null; pick
             title={t('Pay now with {card}', { card: name })} sub={t('Charged now — no payment page.')} />
           <ChoiceRow on={pick === 'other'} onPress={() => onPick('other')}
             title={t('Pay now another way')} sub={t('Online banking, e-wallet or another card.')} />
-          <ChoiceRow on={pick === 'after'} onPress={() => onPick('after')}
-            title={t('Charge my saved card after the job')} sub={t('{card} is charged automatically when the job is completed.', { card: name })} />
+          {allowAfter && (
+            <ChoiceRow on={pick === 'after'} onPress={() => onPick('after')}
+              title={t('Charge my saved card after the job')} sub={t('{card} is charged automatically when the job is completed.', { card: name })} />
+          )}
         </>
       ) : (
         <>
           <ChoiceRow on onPress={() => onPick('other')} title={t('Pay now')} sub={t('Pay online now to confirm your booking.')} />
-          <Text style={st.note}>{t('Want to pay after the job instead? Add a card under My account → Payment methods.')}</Text>
+          {allowAfter && <Text style={st.note}>{t('Want to pay after the job instead? Add a card under My account → Payment methods.')}</Text>}
         </>
       )}
     </View>

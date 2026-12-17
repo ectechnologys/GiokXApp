@@ -34,7 +34,7 @@ import { tenant } from '@/config/tenant';
 import { ApiError } from '@/lib/api';
 import {
   type ServerSlot, createBooking, getAddons, getBookingConfig, getCoins, getHolidays, getPeakRules, getServices, getSlots,
-  memberOn, paymentStatus, priceAddons, serviceSlotKeys, serviceTimes, slotKey, slotMinutes, startPayment,
+  memberOn, paymentStatus, priceAddons, restrictedOn, serviceSlotKeys, serviceTimes, slotKey, slotMinutes, startPayment,
   windowDays, type AddonRow, type BookingSuccess, type CreateBookingPayload, type MultiBookingItem, type ServiceRow,
 } from '@/lib/booking';
 import { CARD_MIN, cardLabel, useCards } from '@/lib/cards';
@@ -349,7 +349,9 @@ export default function Book() {
   const cardsOn = !!cfg?.paymentEnabled && !!cardsQ.data?.enabled;
   const defaultCard = cardsOn ? (cardsQ.data!.cards.find(c => c.is_default) ?? null) : null;
   const [payPickRaw, setPayPick] = useState<PayPick>('card');
-  const payPick: PayPick = defaultCard ? payPickRaw : 'other';
+  // Settings → Restricted Period → Pay Now Only: no paying after the job.
+  const payAfterAllowed = !(cfg?.restrictedPayNowOnly && restrictedOn(cust, today));
+  const payPick: PayPick = !defaultCard ? 'other' : payPickRaw === 'after' && !payAfterAllowed ? 'card' : payPickRaw;
   const payByCard = payPick === 'after';
   const [cardAsk, setCardAsk] = useState<{ amount: number; err: string | null; noRetry: boolean } | null>(null);
   const [cardBusy, setCardBusy] = useState(false);
@@ -871,7 +873,7 @@ export default function Book() {
           <View style={suspended ? { opacity: 0.45 } : null} pointerEvents={suspended ? 'none' : 'auto'}>
             {stepView}
             {step === 4 && !paying && !failed && cardsOn && (
-              <PayChoice card={defaultCard} pick={payPick} onPick={setPayPick} />
+              <PayChoice card={defaultCard} allowAfter={payAfterAllowed} pick={payPick} onPick={setPayPick} />
             )}
           </View>
           {err && !failed && (

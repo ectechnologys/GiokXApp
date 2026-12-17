@@ -41,6 +41,8 @@ export interface BookingConfig {
   memberWindowDays: number;
   guestWindowDays: number;
   restrictedWindowDays: number;
+  /** Settings → Restricted Period → Pay Now Only. */
+  restrictedPayNowOnly?: boolean;
   requireSignin: boolean;
   bookingsPaused: boolean;
   bookingFrom: string | null;
@@ -252,6 +254,13 @@ export function memberOn(cust: PricingCustomer | undefined, day: string): boolea
   if (!cust?.is_member) return false;
   const s = cust.member_start?.slice(0, 10), e = cust.member_expires?.slice(0, 10);
   return !!s && !!e && day >= s && day <= e;
+}
+
+/** Restricted right now (until the release date, inclusive). */
+export function restrictedOn(cust: PricingCustomer | undefined, today: string): boolean {
+  if (!cust?.is_restricted) return false;
+  const rel = cust.restricted_release?.slice(0, 10);
+  return !rel || today <= rel;
 }
 
 /** How many days ahead the calendar opens (web: effectiveWindowDays). 0 = no limit. */
