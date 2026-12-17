@@ -167,12 +167,14 @@ Notifications.setNotificationHandler({
     // arrived keeps the early ring sounding (posting this one over it, even
     // silently, would cut it); Started still shows its banner.
     const early = /^\/booking\/([^/]+)/.exec(url)?.[1];
+    // (Still waiting for its chat notice: the push goes first, so it all goes now.)
     if (early && channel === 'arrived_ring_v2' && chimedEarly('arrived', early)) {
+      fireStatus(early, content.title ?? undefined, content.body ?? undefined);
       ringFor(url);
       return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
     }
     if (early && channel === 'progress_v1' && (chimedEarly('started', early) || chimedEarly('completed', early))) {
-      showBanner?.({ id: n.request.identifier + ':' + n.date, title: content.title ?? '', body: content.body ?? '', url });
+      fireStatus(early, content.title ?? undefined, content.body ?? undefined);
       return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
     }
     // Not on screen (in the background, or woken by the hidden update after
@@ -392,24 +394,85 @@ export function usePush(sessionToken: string | undefined) {
 const earlyAt = new Map<string, number>();
 const earlyDone = new Set<string>();
 const chimedEarly = (kind: 'arrived' | 'started' | 'completed', booking: string) => Date.now() - (earlyAt.get(`${kind}:${booking}`) ?? 0) < 45_000;
-export function alertEarly(kind: 'arrived' | 'started' | 'completed', booking: string, tapAt: string, title: string, body: string): boolean {
+type StatusKind = 'arrived' | 'started' | 'completed';
+/** Status taps waiting for their chat notice, by booking. */
+const pendingStatus = new Map<string, { kind: StatusKind; title: string; body: string; timer: ReturnType<typeof setTimeout> }>();
+/** Bookings whose chime is on its way: when it's heard (Home's step waits). */
+const statusShowAt = new Map<string, number>();
+const statusSubs = new Set<(booking: string) => void>();
+/** The server posts the step's chat notice (Your team has arrived…) a moment
+ *  after the tap reaches the app: the chime waits for it, up to this long, so
+ *  the chime, the drop-down, the chat message, its line in the Chats list and
+ *  Home's tick all come together (2026-12-17). No notice (switched off, chat
+ *  closed): the chime goes alone after this. */
+const NOTICE_WAIT_MS = 2500;
+/** The phone takes about 0.3 s to start a status chime. */
+export const STATUS_LAG_MS = 300;
+
+/** A fresh team tap on one of this customer's bookings (Arrived, Started,
+ *  Completed): its chime and drop-down, with its chat notice. Returns true
+ *  when the app takes the alert (its push then passes quietly). */
+export function alertEarly(kind: StatusKind, booking: string, tapAt: string, title: string, body: string): boolean {
   if (Platform.OS !== 'android' || AppState.currentState !== 'active') return false;
   const once = `${kind}:${booking}:${tapAt}`;
   if (earlyDone.has(once)) return false;
   earlyDone.add(once);
   earlyAt.set(`${kind}:${booking}`, Date.now());
   if (kind !== 'arrived') stopRinging(booking);
-  const arrived = kind === 'arrived';
+  const old = pendingStatus.get(booking);
+  if (old) clearTimeout(old.timer);
+  pendingStatus.set(booking, { kind, title, body, timer: setTimeout(() => fireStatus(booking), NOTICE_WAIT_MS) });
+  // Its notice already came (it overtook the tap): the chime goes now.
+  const n = noticeSeen.get(booking);
+  if (n && Date.now() - n.at < 5000 && fitsNotice(kind, n.notice)) {
+    noticeSeen.delete(booking);
+    fireStatus(booking, n.title, n.body);
+  }
+  return true;
+}
+const fitsNotice = (kind: StatusKind, notice: string) => notice === '*' || notice === kind || (kind === 'completed' && notice === 'review');
+/** Step notices that came in with no tap waiting yet, by booking. */
+const noticeSeen = new Map<string, { notice: string; at: number; title: string; body: string }>();
+
+/** Still waiting for this booking's chime (Home's step holds its tick). */
+export const statusHeld = (booking: string) => pendingStatus.has(booking) || (statusShowAt.get(booking) ?? 0) > Date.now();
+/** Called with the booking when its status chime is heard. */
+export function onStatusShown(f: (booking: string) => void) { statusSubs.add(f); return () => { statusSubs.delete(f); }; }
+
+/** The step's chat notice came in live (lib/live): the chime and drop-down go
+ *  now, with the notice's own words. Returns how long the notice should stay
+ *  off screen (until the chime is heard), or null when nothing was waiting. */
+export function statusNoticeArrived(booking: string, notice: string, title: string, body: string): number | null {
+  const p = pendingStatus.get(booking);
+  if (!p) { noticeSeen.set(booking, { notice, at: Date.now(), title, body }); return null; }
+  if (!fitsNotice(p.kind, notice)) return null;
+  fireStatus(booking, title || p.title, body || p.body);
+  return STATUS_LAG_MS;
+}
+
+function fireStatus(booking: string, title?: string, body?: string) {
+  const p = pendingStatus.get(booking);
+  if (!p) return;
+  clearTimeout(p.timer);
+  pendingStatus.delete(booking);
+  const arrived = p.kind === 'arrived';
+  const url = `/booking/${booking}`;
+  const b = { id: `status:${booking}:${Date.now()}`, title: title || p.title, body: body || p.body, url };
+  statusShowAt.set(booking, Date.now() + STATUS_LAG_MS);
   void Notifications.scheduleNotificationAsync({
     identifier: arrived ? `arrived-${booking}` : `status-${booking}`,
     content: {
-      title, body,
-      data: { channel: arrived ? 'arrived_ring_v2' : 'progress_v1', url: `/booking/${booking}`, early: '1' },
+      title: b.title, body: b.body,
+      data: { channel: arrived ? 'arrived_ring_v2' : 'progress_v1', url, early: '1' },
       sound: arrived ? 'arrived_loop.wav' : 'status_progress.wav',
     },
     trigger: { channelId: arrived ? 'arrived_ring_v2' : 'progress_v1' },
   }).catch(() => {});
-  return true;
+  setTimeout(() => {
+    statusShowAt.delete(booking);
+    showBanner?.(b);
+    statusSubs.forEach(f => f(booking));
+  }, STATUS_LAG_MS);
 }
 
 export function stopRinging(bookingId: string) {

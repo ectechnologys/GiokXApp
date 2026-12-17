@@ -13,7 +13,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/config/backend';
-import { BANNER_WAIT_MS, CHIME_LAG_MS, playElsewhere, playIncoming } from '@/lib/push';
+import { BANNER_WAIT_MS, CHIME_LAG_MS, playElsewhere, playIncoming, statusNoticeArrived } from '@/lib/push';
 
 type Handler = (payload: any) => void;
 type Handlers = Record<string, Handler>;
@@ -210,7 +210,20 @@ export function holdLive(chat: string, m: Held) {
   // for it: the bubble and the chime come together (2026-12-17).
   const theirs = (m as { sender_type?: string }).sender_type && (m as { sender_type?: string }).sender_type !== 'customer';
   const id = String(m.id);
-  if (theirs && playIncoming(`${chat}|${m.id}`)) {
+  // The chat notice for a team tap (Arrived, Started, Completed): it brings
+  // the step's chime and drop-down (lib/push statusNoticeArrived) and shows
+  // with them; that chime stands for it, so no message sound too.
+  // (Its live copy doesn't name the notice: an automated message, with no
+  // sender, that comes while a tap's chime is waiting is taken as it.)
+  const auto = (m as { sender_type?: string }).sender_type === 'admin' && !(m as { sender_id?: string | null }).sender_id;
+  const notice = (m as { auto_notice?: string | null }).auto_notice ?? (auto ? '*' : null);
+  const statusWait = notice && chat.startsWith('b:')
+    ? statusNoticeArrived(chat.slice(2), notice, String((m as { sender_name?: string }).sender_name ?? ''), String((m as { body?: string }).body ?? ''))
+    : null;
+  if (statusWait !== null) {
+    revealAt.set(id, Date.now() + statusWait);
+    setTimeout(() => reveal(chat, [id]), statusWait);
+  } else if (theirs && playIncoming(`${chat}|${m.id}`)) {
     revealAt.set(id, Date.now() + CHIME_LAG_MS);
     setTimeout(() => reveal(chat, [id]), CHIME_LAG_MS);
   } else if (theirs && (m as { sender_id?: string | null }).sender_id && playElsewhere(chat, id, {
