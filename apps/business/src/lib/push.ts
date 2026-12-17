@@ -17,7 +17,7 @@ import { AppState, Platform } from 'react-native';
 import { call } from '@/lib/api';
 import { payload, ringFromPush, showPickupPopup } from '@/lib/backgroundJobs';
 import { notePickupRinging } from '@/lib/jobAlarms';
-import { isViewing, playIncoming } from '@/lib/sounds';
+import { chimeDueIn, isViewing, playIncoming, setBannerSink, SOUND_ONLY } from '@/lib/sounds';
 
 /** Channel ids are permanent on a phone once made (sound included): a new
  *  sound needs a new id. The server uses the same. */
@@ -73,7 +73,7 @@ function target(url: string): { chat: string; open: () => void } | null {
  *  (components/InAppBanner). */
 export type Banner = { id: string; title: string; body: string; url: string };
 let showBanner: ((b: Banner) => void) | null = null;
-export function onBanner(f: ((b: Banner) => void) | null) { showBanner = f; }
+export function onBanner(f: ((b: Banner) => void) | null) { showBanner = f; setBannerSink(f); }
 /** A tapped banner: open its chat, as a tapped notification does. */
 export function openFromNotification(url: string) { target(url)?.open(); }
 
@@ -84,6 +84,8 @@ Notifications.setNotificationHandler({
     // The hidden update after a teammate's status tap (lib/backgroundJobs):
     // nothing to show.
     if (data.jobs === '1') return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+    // Our own chat chime (lib/sounds): its sound only, at the notification volume.
+    if (data[SOUND_ONLY] === '1') return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
     // The server's on-time late-job alert: the app rings it as its own alert.
     if (payload(data).ring === '1') {
       void ringFromPush(data);
@@ -104,16 +106,25 @@ Notifications.setNotificationHandler({
     const to = target(url);
     // Open: the app plays the sound (once per message, with the live copy).
     // (The notification id is one per chat, so its time makes each message's own.)
-    if (to) playIncoming(to.chat, `n:${n.request.identifier}:${n.date}`, true);
+    const first = to ? playIncoming(to.chat, `n:${n.request.identifier}:${n.date}`, true) : true;
     // Already reading that chat: the message is right there.
     if (to && isViewing(to.chat)) {
       return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
     }
+    // Its live copy came first and already chimed and dropped down: this one
+    // only goes in the notification list.
+    if (!first) return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
     // Open on another screen: the app's own drop-down (Android doesn't drop
     // down a notification that comes without a sound, and the app plays the
     // sound itself), and the notification goes in the list.
     const content = n.request.content;
-    showBanner?.({ id: `${n.request.identifier}:${n.date}`, title: content.title ?? '', body: content.body ?? '', url });
+    // Android plays the chime as a notification (lib/sounds), which starts
+    // about 0.65 s later (lib/sounds chimeDueIn): the drop-down waits for it so the two land together
+    // (as the customer app, 2026-12-17).
+    const banner = { id: `${n.request.identifier}:${n.date}`, title: content.title ?? '', body: content.body ?? '', url };
+    const wait = chimeDueIn();
+    if (wait > 0) setTimeout(() => showBanner?.(banner), wait);
+    else showBanner?.(banner);
     return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
   },
 });

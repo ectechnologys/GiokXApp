@@ -6,7 +6,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { chatList, type ChatMessage, type ChatReply } from '@/lib/chat';
 import { editMessage, placeMessage, useLiveTopics } from '@/lib/live';
 import { isAuto, isMine, type Msg } from '@/components/chat/format';
-import { playIncoming } from '@/lib/sounds';
+import { bookingBanner, isHidden, onReveal, playIncoming } from '@/lib/sounds';
 import { readCache, writeCache } from '@/lib/cache';
 
 type Entry = { reply: ChatReply | null; error: string | null; outgoing: ChatMessage[]; live: ChatMessage[] };
@@ -16,6 +16,7 @@ const subs = new Set<() => void>();
 let version = 0;
 const changed = () => { version++; subs.forEach((f) => f()); };
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+onReveal(() => changed());
 // A chat not loaded yet this launch starts from the copy saved last time.
 const entry = (id: string) => {
   let e = store.get(id);
@@ -58,7 +59,7 @@ function onLive(id: string, event: string, m: ChatMessage) {
     if (e.outgoing.some((x) => x.id === m.id)) return;
     // Already on screen from the server list: not new, no sound.
     const known = e.live.some((x) => x.id === m.id) || !!e.reply?.messages.some((x) => x.id === m.id);
-    if (!known && !isMine(m as Msg) && !isAuto(m)) playIncoming(`b:${id}`, String(m.id));
+    if (!known && !isMine(m as Msg) && !isAuto(m)) playIncoming(`b:${id}`, String(m.id), false, bookingBanner(id, m.sender_name, String(m.body || '')));
     e.live = placeMessage(e.live, m);
   } else if (event === 'edit') {
     e.live = editMessage(e.live, m);
@@ -82,7 +83,8 @@ export function messagesOf(id: string): ChatMessage[] {
   let out = e.reply?.messages ?? [];
   const have = new Set(out.map((m) => String(m.id)));
   for (const m of [...e.live, ...e.outgoing]) if (!have.has(String(m.id))) { out = placeMessage(out, m); have.add(String(m.id)); }
-  return out;
+  // One waiting for its chime (lib/sounds) shows with it.
+  return out.some((m) => isHidden(String(m.id))) ? out.filter((m) => !isHidden(String(m.id))) : out;
 }
 
 export function useChatStore() {

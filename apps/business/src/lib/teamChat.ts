@@ -6,7 +6,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { filePart, postEarly, type ChatMessage } from '@/lib/chat';
 import { placeMessage, editMessage, useLive } from '@/lib/live';
 import type { Mentionable } from '@/lib/mentions';
-import { playIncoming } from '@/lib/sounds';
+import { isHidden, onReveal, playIncoming, whenShown, type LiveBanner } from '@/lib/sounds';
 import { readCache, writeCache } from '@/lib/cache';
 
 export interface TeamMember { id: string; name: string; role: string | null; avatar?: string | null }
@@ -28,6 +28,18 @@ export interface TeamThreads {
 }
 export type TeamMessage = ChatMessage & { thread_key: string };
 
+/** A team message's drop-down: the same title and text as its push
+ *  (team-chat on the server). */
+function teamBanner(m: TeamMessage): LiveBanner {
+  const office = threads?.office_name || 'Office';
+  const sender = (m.sender_type === 'admin' ? office : m.sender_name) || office;
+  const key = m.thread_key;
+  const group = key.startsWith('grp:') ? threads?.groups.find((g) => groupKey(g.id) === key)?.name ?? 'Group' : null;
+  const title = key === TEAM_GROUP_KEY ? `${sender} · ${office} Team` : group ? `${sender} · ${group}` : sender;
+  const body = m.image_url && !m.body ? '📷 Photo' : String(m.body || '📎 Attachment');
+  return { title, body, url: `/chat/team?key=${encodeURIComponent(key)}` };
+}
+
 export const TEAM_GROUP_KEY = 'group';
 export const groupKey = (id: string) => `grp:${id.toLowerCase()}`;
 export const officeKey = (staffId: string) => `office:${staffId.toLowerCase()}`;
@@ -47,6 +59,7 @@ const seenMsgs = new Map<string, string>();
 const subs = new Set<() => void>();
 let version = 0;
 const changed = () => { version++; subs.forEach((f) => f()); };
+onReveal(() => changed());
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 const arr = <T,>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
@@ -224,7 +237,13 @@ export function teamUnread(key: string, myId: string) {
 
 export function useTeamStore() {
   useSyncExternalStore(subscribe, () => version);
-  return { threads, error, messagesOf: savedMessages };
+  return { threads, error, messagesOf: shownMessages };
+}
+
+/** What the screen shows: one waiting for its chime (lib/sounds) shows with it. */
+function shownMessages(key: string): TeamMessage[] | null {
+  const m = savedMessages(key);
+  return m && m.some((x) => isHidden(String(x.id))) ? m.filter((x) => !isHidden(String(x.id))) : m;
 }
 
 /** A conversation's messages: this launch's, else the ones saved last time. */
@@ -250,10 +269,12 @@ export function useKeepTeam(token: string | undefined, openKey: string | null, m
   const topic = useSyncExternalStore(subscribe, () => threads?.topic ?? null);
   useLive(topic, {
     message: (m: TeamMessage) => {
-      applyTeamMessage({ ...m, pending: false, failed: null });
       const mine = String(m?.sender_id ?? '').toLowerCase() === String(myId ?? '').toLowerCase();
       // Only a team member's id is checked: the office's messages are never mine.
-      if (m?.id && m.thread_key && !(mine && m.sender_type === 'staff')) playIncoming(`t:${m.thread_key}`, String(m.id));
+      // (The sound first: a message waiting for its chime is kept off screen.)
+      if (m?.id && m.thread_key && !(mine && m.sender_type === 'staff')) playIncoming(`t:${m.thread_key}`, String(m.id), false, teamBanner(m));
+      // The thread and its line in the list show with the chime.
+      whenShown(String(m?.id ?? ''), () => applyTeamMessage({ ...m, pending: false, failed: null }));
       if (!mine && token && openKey && m.thread_key === openKey) markTeamRead(token, openKey, m.created_at);
     },
     edit: (m: TeamMessage) => { if (m?.id && m.thread_key) applyEdit(m); },

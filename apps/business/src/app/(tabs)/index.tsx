@@ -16,7 +16,7 @@ import { chatSendFile, readsSnapshot, readsSubscribe, shrinkPhoto, uuid, type Ra
 import { putOutgoing, refreshChat, useChatStore, useKeepChats } from '@/lib/chatStore';
 import { useFleet } from '@/lib/fleet';
 import { useLiveTopics } from '@/lib/live';
-import { playIncoming } from '@/lib/sounds';
+import { bookingBanner, playIncoming } from '@/lib/sounds';
 import { teamUnread, useKeepTeam, useTeamStore } from '@/lib/teamChat';
 import { fmtDate, useT } from '@/lib/i18n';
 import { jobsCacheName, jobsWeek, legMinutes, parseTime, stepIndex, stepsFor, ymd } from '@/lib/jobs';
@@ -334,7 +334,7 @@ export default function Schedule() {
     if (event === 'chat_message') {
       if (!p?.appointmentId) return;
       if (session?.token) void refreshChat(session.token, String(p.appointmentId));
-      if (p.sender_id !== me?.id && p.id && !isAuto(p)) playIncoming(`b:${p.appointmentId}`, String(p.id));
+      if (p.sender_id !== me?.id && p.id && !isAuto(p)) playIncoming(`b:${p.appointmentId}`, String(p.id), false, bookingBanner(String(p.appointmentId), String(p.preview?.name ?? ''), String(p.preview?.text ?? '')));
       return;
     }
     if (event === 'step_hold') {
