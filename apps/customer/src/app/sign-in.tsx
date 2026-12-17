@@ -29,6 +29,7 @@ import { useHomeCountry } from '@/lib/homeCountry';
 import { useDisplaySettings } from '@/lib/settings';
 import { avgRating, useReviews } from '@/lib/siteInfo';
 import { accent, accentDeep, bf } from '@/lib/theme';
+import { ZOOM_EASE, ZOOM_FROM } from '@/components/LaunchLogo';
 
 /** The SMS fallback stays shut this long after a WhatsApp code goes out, so
  *  a slow WhatsApp message doesn't get a second, paid SMS (web: same rule). */
@@ -120,7 +121,15 @@ export default function SignIn() {
   const [glide] = useState(() => new Animated.Value(0));
   const [veil] = useState(() => new Animated.Value(1));
   const [appear] = useState(() => new Animated.Value(0));
+  // The zoom waits for the logo to be drawn (see LaunchLogo), with a fallback.
+  const [drawn, setDrawn] = useState(false);
   useEffect(() => {
+    if (!intro || drawn) return;
+    const t = setTimeout(() => setDrawn(true), 1200);
+    return () => clearTimeout(t);
+  }, [intro, drawn]);
+  useEffect(() => {
+    if (intro && !drawn) return;
     let off = false;
     introShown = true;
     const enter = () => Animated.stagger(140, [
@@ -132,7 +141,7 @@ export default function SignIn() {
       if (reduce) { rise.setValue(1); panel.setValue(1); setIntro(false); return; }
       if (!intro) { enter().start(); return; }
       Animated.sequence([
-        Animated.timing(appear, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(appear, { toValue: 1, duration: 600, easing: ZOOM_EASE, useNativeDriver: true }),
         Animated.delay(500),
         Animated.parallel([
           Animated.timing(glide, { toValue: 1, duration: 760, easing: Easing.bezier(0.65, 0, 0.25, 1), useNativeDriver: true }),
@@ -143,7 +152,7 @@ export default function SignIn() {
     }).catch(() => { rise.setValue(1); panel.setValue(1); setIntro(false); });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rise, panel]);
+  }, [rise, panel, drawn]);
 
   // Countdown until "Send by SMS instead" opens.
   useEffect(() => {
@@ -391,15 +400,15 @@ export default function SignIn() {
 
       <CoverageCheck open={areaOpen} onClose={() => setAreaOpen(false)}
         onSignIn={() => { setAreaOpen(false); setTimeout(() => phoneInput.current?.focus(), 650); }} />
-      {intro && <Intro glide={glide} veil={veil} appear={appear} top={insets.top + 44} />}
+      {intro && <Intro glide={glide} veil={veil} appear={appear} top={insets.top + 44} onShown={() => requestAnimationFrame(() => setDrawn(true))} />}
     </View>
   );
 }
 
-/** The opening: the logo fades in alone in the middle on the launch screen's
+/** The opening: the logo zooms in (shrinking into place from large) alone in the middle on the launch screen's
  *  charcoal, then glides to where the sign-in page shows it (top left) as the
  *  charcoal lifts. */
-function Intro({ glide, veil, appear, top }: { glide: Animated.Value; veil: Animated.Value; appear: Animated.Value; top: number }) {
+function Intro({ glide, veil, appear, top, onShown }: { glide: Animated.Value; veil: Animated.Value; appear: Animated.Value; top: number; onShown: () => void }) {
   const { width, height } = useWindowDimensions();
   const w = styles.wordmark.width, h = styles.wordmark.height;
   const fromX = (width - w) / 2, fromY = (height - h) / 2;
@@ -408,7 +417,7 @@ function Intro({ glide, veil, appear, top }: { glide: Animated.Value; veil: Anim
     transform: [
       { translateX: glide.interpolate({ inputRange: [0, 1], outputRange: [fromX, toX] }) },
       { translateY: glide.interpolate({ inputRange: [0, 1], outputRange: [fromY, toY] }) },
-      { scale: Animated.multiply(glide.interpolate({ inputRange: [0, 1], outputRange: [INTRO_SCALE, 1] }), appear.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] })) },
+      { scale: Animated.multiply(glide.interpolate({ inputRange: [0, 1], outputRange: [INTRO_SCALE, 1] }), appear.interpolate({ inputRange: [0, 1], outputRange: [ZOOM_FROM, 1] })) },
     ],
     opacity: appear,
   };
@@ -416,7 +425,7 @@ function Intro({ glide, veil, appear, top }: { glide: Animated.Value; veil: Anim
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: night, opacity: veil }]} />
       <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: w, height: h }, logo]}>
-        <Image source={require('@/assets/tenant/wordmark.png')} style={{ width: w, height: h }} contentFit="contain" tintColor={cream} />
+        <Image source={require('@/assets/tenant/wordmark.png')} style={{ width: w, height: h }} contentFit="contain" tintColor={cream} onDisplay={onShown} />
       </Animated.View>
     </View>
   );

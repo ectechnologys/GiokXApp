@@ -21,6 +21,10 @@ import { useT } from '@/lib/i18n';
 import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
+// The launch screen is plain charcoal, the same as the opening's ground, so
+// drop it at once: its 400 ms fade-out otherwise hid the logo's zoom-in,
+// which plays underneath it (2026-12-17).
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 function Routes() {
   const { session, loading } = useSession();

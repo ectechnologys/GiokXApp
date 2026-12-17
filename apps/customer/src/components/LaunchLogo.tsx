@@ -1,6 +1,6 @@
 // The opening for a signed-in launch: the launch screen is plain charcoal (see
 // app.config.ts, no logo there to avoid Android's doubled-logo flash), so the
-// app fades the company logo in at the centre itself, holds it a moment, then
+// app zooms the company logo in at the centre itself (shrinking into place from large), holds it a moment, then
 // lifts the charcoal to show Home (already drawn underneath from the saved
 // data). The sign-in page has its own version that glides the logo into
 // place. Once per launch; skipped when the phone asks for less motion.
@@ -11,6 +11,10 @@ import { AccessibilityInfo, Animated, Easing, StyleSheet } from 'react-native';
 const night = '#1d1d22'; // launch screen colour (app.config.ts)
 const cream = '#f5f2ea';
 const W = 192, H = Math.round(192 * 50 / 164); // same size as the sign-in opening
+
+// "Zoom in": the logo shrinks into place from large as it fades in (2026-12-17).
+export const ZOOM_FROM = 1.8;
+export const ZOOM_EASE = Easing.bezier(0.22, 1, 0.36, 1);
 
 let shown = false;
 
@@ -29,26 +33,35 @@ export function LaunchLogo({ active }: { active: boolean }) {
   useEffect(() => { shown = true; if (!on) setOver(); }, [on]);
   const [appear] = useState(() => new Animated.Value(0));
   const [veil] = useState(() => new Animated.Value(1));
+  // Start only once the logo is drawn: begun earlier, the zoom ran out while
+  // the picture was still loading and the logo just appeared at full size.
+  const [drawn, setDrawn] = useState(false);
   useEffect(() => {
-    if (!on) return;
+    if (!on || drawn) return;
+    const t = setTimeout(() => setDrawn(true), 1200);
+    return () => clearTimeout(t);
+  }, [on, drawn]);
+  useEffect(() => {
+    if (!on || !drawn) return;
     shown = true;
     let off = false;
     AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
       if (off) return;
       if (reduce) { setOn(false); setOver(); return; }
       Animated.sequence([
-        Animated.timing(appear, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(appear, { toValue: 1, duration: 600, easing: ZOOM_EASE, useNativeDriver: true }),
         Animated.delay(380),
         Animated.timing(veil, { toValue: 0, duration: 360, easing: Easing.in(Easing.quad), useNativeDriver: true }),
       ]).start(() => { setOver(); if (!off) setOn(false); });
     });
     return () => { off = true; };
-  }, [on, appear, veil]);
+  }, [on, drawn, appear, veil]);
   if (!on) return null;
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.veil, { opacity: veil }]}>
-      <Animated.View style={{ opacity: appear, transform: [{ scale: appear.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}>
-        <Image source={require('@/assets/tenant/wordmark.png')} style={{ width: W, height: H }} contentFit="contain" tintColor={cream} />
+      <Animated.View style={{ opacity: appear, transform: [{ scale: appear.interpolate({ inputRange: [0, 1], outputRange: [ZOOM_FROM, 1] }) }] }}>
+        <Image source={require('@/assets/tenant/wordmark.png')} style={{ width: W, height: H }} contentFit="contain" tintColor={cream}
+          onDisplay={() => requestAnimationFrame(() => setDrawn(true))} />
       </Animated.View>
     </Animated.View>
   );
