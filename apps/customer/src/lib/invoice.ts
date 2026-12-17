@@ -171,7 +171,10 @@ export function buildInvoiceView(
   const taxRate = d.tax_rate != null ? num(d.tax_rate) : num(s.tax_rate);
   const subtotal = d.subtotal != null ? num(d.subtotal) : items.reduce((a, i) => a + num(i.amount), 0);
   const taxAmount = d.tax_amount != null ? num(d.tax_amount) : subtotal * (taxRate / 100);
-  const total = num(d.total_amount) || subtotal + taxAmount;
+  // A saved total of 0 is real (a bill paid in full by credit): only a
+  // missing one is worked out from the subtotal (2026-12-17, as the web).
+  const total = d.total_amount != null && d.total_amount !== '' && !Number.isNaN(Number(d.total_amount))
+    ? Number(d.total_amount) : subtotal + taxAmount;
   const roundAdj = Math.round((total - subtotal - taxAmount) * 100) / 100;
   const discountAmt = Math.max(0, num(d.discount_amount));
   const discountRate = Math.max(0, num(d.discount_rate));
