@@ -111,6 +111,8 @@ export const getProfile = (token: string) =>
       special_discount_type?: string | null;
       special_discount_applies_to?: string | null;
       suspended?: boolean;
+      /** Declined automatic after-job card charges, all time. */
+      card_declines?: number;
     };
     addresses: SavedAddress[];
   }>({ action: 'get-profile' }, token);
@@ -151,6 +153,8 @@ export interface CustomerBooking {
   outstanding_amount: number;
   /** "Charge my saved card after the job" booking (web pay_by_card). */
   pay_by_card?: boolean;
+  /** The automatic after-job charge was declined: tries and which card. */
+  card_declined?: { tries: number; brand: string | null; last4: string | null } | null;
   unit_number: string;
   address: string;
   postcode: string;

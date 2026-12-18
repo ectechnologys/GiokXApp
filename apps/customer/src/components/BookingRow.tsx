@@ -3,7 +3,7 @@
 // inside the row, with no separate detail page.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { CalendarPlus, Camera, CheckCircle2, Clock, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
+import { CalendarPlus, Camera, CheckCircle2, Clock, CreditCard, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
 import { memo, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CrewModal } from '@/components/booking/Crew';
 import { AddonPickerSheet, BookingPaySheet } from '@/components/booking/BookingSheets';
 import { VanPills, usePayment } from '@/components/booking/Extras';
-import { CARD_MIN } from '@/lib/cards';
+import { CARD_MIN, cardLabel } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
 import { deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
@@ -246,6 +246,20 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
         </View>
       )}
 
+      {/* The automatic after-job charge was declined: say so above Pay (web). */}
+      {!isCancelled && b.outstanding_amount > 0 && !!b.card_declined && (() => {
+        const card = b.card_declined.last4 ? cardLabel({ brand: b.card_declined.brand ?? '', last4: b.card_declined.last4 }) : t('Your card');
+        return (
+          <View style={styles.declined}>
+            <CreditCard size={15} color="#b91c1c" strokeWidth={2.3} style={{ marginTop: 1 }} />
+            <Text style={styles.declinedText}>
+              {b.card_declined.tries > 1
+                ? t('{card} was declined ({n} tries). Please pay now.', { card, n: b.card_declined.tries })
+                : t('{card} was declined. Please pay now.', { card })}
+            </Text>
+          </View>
+        );
+      })()}
       {!isCancelled && b.outstanding_amount > 0 && (
         <View style={styles.due}>
           <View style={{ flex: 1 }}>
@@ -432,6 +446,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   action: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: bf.hover, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   actionText: { fontSize: 13, fontWeight: '700', color: bf.ink3 },
+  declined: { flexDirection: 'row', gap: 8, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  declinedText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: '#991b1b' },
   due: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(234,88,12,0.07)', borderWidth: 1, borderColor: 'rgba(234,88,12,0.18)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
   dueLabel: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.6, color: '#c2410c', textTransform: 'uppercase' },
   dueAmt: { fontSize: 19, fontWeight: '800', color: bf.ink, fontVariant: ['tabular-nums'] },

@@ -4,7 +4,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Camera, Coins, Crown, Download, ShieldAlert, TriangleAlert, Zap } from 'lucide-react-native';
+import { Camera, Coins, CreditCard, Crown, Download, ShieldAlert, TriangleAlert, Zap } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -44,6 +44,7 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
   // Restricted until the release date, that day included (web AccountHero).
   const relMs = p.restricted_release ? new Date(`${p.restricted_release.slice(0, 10)}T00:00:00`).getTime() : null;
   const restrictActive = p.is_restricted && (relMs == null || relMs >= startOfToday());
+  const declines = p.card_declines ?? 0;
   const pointsName = coins?.points_name ?? '';
   // Self sign-up / extend (web AccountHero): Sign up whenever not an active
   // member (never joined, or lapsed); Extend while active and inside the
@@ -162,6 +163,24 @@ export function MembershipHero({ onReload, onMembership, showBalance = true, sho
           <Text style={styles.restrictText}>{t('A restricted period is in effect on this account. Contact us if you have questions.')}</Text>
         </View>
       )}
+      {/* Declined automatic after-job card charges: the count, then the
+          warning, in one red strip along the bottom edge (web). */}
+      {showMember && declines > 0 && (
+        <View style={[styles.restrictStrip, styles.declineStrip]}>
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={[styles.pill, styles.pillRed, { alignSelf: 'flex-start' }]}>
+              <CreditCard size={12} color="#fca5a5" strokeWidth={2.5} />
+              <Text style={[styles.pillLabel, { color: '#fca5a5' }]}>
+                {(declines === 1 ? t('1 time declined') : t('{n} times declined', { n: declines })).toUpperCase()}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TriangleAlert size={14} color="#fca5a5" strokeWidth={2.5} />
+              <Text style={[styles.restrictText, { color: '#fecaca' }]}>{t('Declined payments may lead to account restrictions.')}</Text>
+            </View>
+          </View>
+        </View>
+      )}
       {editPhoto ? <ProfilePhotoSheet open={photoSheet} onClose={() => setPhotoSheet(false)} /> : null}
     </View>
   );
@@ -189,6 +208,8 @@ const styles = StyleSheet.create({
   pillOrange: { backgroundColor: 'rgba(251,146,60,0.16)', borderColor: 'rgba(251,146,60,0.4)' },
   restrictStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingVertical: 10, backgroundColor: 'rgba(234,88,12,0.18)', borderTopWidth: 1, borderTopColor: 'rgba(251,146,60,0.2)' },
   restrictText: { flex: 1, fontSize: 12, color: '#fed7aa', lineHeight: 16 },
+  pillRed: { backgroundColor: 'rgba(239,68,68,0.15)', borderColor: 'rgba(248,113,113,0.45)' },
+  declineStrip: { backgroundColor: 'rgba(239,68,68,0.16)', borderTopColor: 'rgba(248,113,113,0.2)' },
   pillMute: { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.12)' },
   pillLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8 },
   pillStatus: { backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
