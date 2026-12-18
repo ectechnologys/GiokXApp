@@ -8,7 +8,7 @@
 // Remove rules are the server's (customer-cards): the default card goes only
 // when it is the only card and no booking is unpaid.
 import * as Linking from 'expo-linking';
-import { Check, Clock, CreditCard, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { Check, Clock, CreditCard, Plus, RotateCcw, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -123,6 +123,15 @@ export function PaymentMethods({ token }: { token: string }) {
         )}
       </View>
 
+      {/* Stand-out warning: a declined after-the-job charge can restrict the account (web). */}
+      <View style={st.warn} accessibilityRole="summary">
+        <TriangleAlert size={18} color="#b7791f" strokeWidth={2.3} style={{ marginTop: 1 }} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={st.warnTitle}>{t('Important: automatic payments')}</Text>
+          <Text style={st.warnText}>{t('Please ensure your saved card is valid and has sufficient funds or available credit. If the automatic charge after a completed service is declined (for example, due to insufficient funds), restrictions may be placed on your account.')}</Text>
+        </View>
+      </View>
+
       {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
       {!!note && !err && (
         <View style={st.ok}><Check size={14} color="#086048" strokeWidth={3} /><Text style={st.okText}>{note}</Text></View>
@@ -202,6 +211,9 @@ const gold = '#e9cf9c';
 const danger = '#a4381f';
 
 const st = StyleSheet.create({
+  warn: { flexDirection: 'row', gap: 10, backgroundColor: '#fdf3e1', borderWidth: 1, borderColor: '#f0d9a8', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
+  warnTitle: { fontSize: 15, fontWeight: '700', color: '#7a4a0c' },
+  warnText: { fontSize: 13.5, color: '#8a5a1c', lineHeight: 19, marginTop: 3 },
   wrap: { gap: 16 },
   hero: { backgroundColor: ink, borderRadius: 22, padding: 20, gap: 10, overflow: 'hidden', minHeight: 190, boxShadow: '0 18px 36px -20px rgba(20,18,14,0.7)' },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
