@@ -7,6 +7,7 @@ import { unregisterPush } from '@/lib/push';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, staffLogin, type StaffProfile } from './api';
+import { adminRefresh, adminSignIn as adminPasswordSignIn, adminSignOut, type AdminSession } from './adminAuth';
 
 export interface Session {
   host: string;
@@ -20,10 +21,28 @@ export interface Session {
 /** Also read outside the app's screens (lib/backgroundJobs). */
 export const SESSION_KEY = 'giokx.business.session';
 const KEY = SESSION_KEY;
+/** An admin's sign-in (email and password) is kept apart from the staff one. */
+const ADMIN_KEY = 'giokx.business.admin';
+/** What was used last time (staff: the company address; admin: the email),
+ *  filled in again on the sign-in screen. Never the PIN or password. */
+const LAST_KEY = 'giokx.business.last';
+export type SignInRole = 'staff' | 'admin';
+export interface LastSignIn { code: string; role: SignInRole; email?: string }
+
+export const readLastSignIn = async (): Promise<LastSignIn | null> => {
+  try { const raw = await SecureStore.getItemAsync(LAST_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+};
+export const saveLastSignIn = (v: LastSignIn) => SecureStore.setItemAsync(LAST_KEY, JSON.stringify(v)).catch(() => {});
 
 interface Ctx {
   session: Session | null;
+  /** Signed in as the company's admin instead of a staff member. */
+  admin: AdminSession | null;
   ready: boolean;
+  signInAdmin: (email: string, password: string) => Promise<void>;
+  /** Asks the server whether the admin sign-in still holds (another device can
+   *  end it). Ended: the admin is signed out here and this returns false. */
+  checkAdmin: () => Promise<boolean>;
   signIn: (s: Omit<Session, 'token' | 'staff'>) => Promise<void>;
   signOut: () => Promise<void>;
   /** Run a call with the token; on an expired token, sign in again once and retry. */
@@ -34,14 +53,39 @@ const SessionContext = createContext<Ctx | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [admin, setAdmin] = useState<AdminSession | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    SecureStore.getItemAsync(KEY)
-      .then((raw) => { if (raw) setSession(JSON.parse(raw)); })
-      .catch(() => {})
-      .finally(() => setReady(true));
+    Promise.all([
+      SecureStore.getItemAsync(KEY).then((raw) => { if (raw) setSession(JSON.parse(raw)); }).catch(() => {}),
+      SecureStore.getItemAsync(ADMIN_KEY).then((raw) => { if (raw) setAdmin(JSON.parse(raw)); }).catch(() => {}),
+    ]).finally(() => setReady(true));
   }, []);
+
+  const saveAdmin = useCallback(async (a: AdminSession | null) => {
+    setAdmin(a);
+    if (a) await SecureStore.setItemAsync(ADMIN_KEY, JSON.stringify(a));
+    else await SecureStore.deleteItemAsync(ADMIN_KEY).catch(() => {});
+  }, []);
+
+  const signInAdmin = useCallback(async (email: string, password: string) => {
+    const a = await adminPasswordSignIn(email, password);
+    await saveAdmin(a);
+  }, [saveAdmin]);
+
+  const checkAdmin = useCallback(async () => {
+    if (!admin) return false;
+    try {
+      // The access token lasts an hour; a fresh one also proves the sign-in
+      // was not ended by a newer device (the website's device limit).
+      await saveAdmin(await adminRefresh(admin));
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) { await saveAdmin(null); return false; }
+      return true; // no signal: keep the sign-in
+    }
+  }, [admin, saveAdmin]);
 
   const save = useCallback(async (s: Session | null) => {
     setSession(s);
@@ -56,9 +100,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Logging out: this phone stops getting that person's message notifications.
   const signOut = useCallback(async () => {
-    if (session) await unregisterPush(session.token);
-    await save(null);
-  }, [save, session]);
+    if (admin) { await adminSignOut(admin.accessToken); await saveAdmin(null); }
+    if (session) { await unregisterPush(session.token); await save(null); }
+  }, [save, saveAdmin, session, admin]);
 
   const authed = useCallback(async <T,>(fn: (token: string) => Promise<T>): Promise<T> => {
     if (!session) throw new ApiError('Not signed in', 'signin_required', 401);
@@ -80,7 +124,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [session, save]);
 
-  const value = useMemo(() => ({ session, ready, signIn, signOut, authed }), [session, ready, signIn, signOut, authed]);
+  const value = useMemo(() => ({ session, admin, ready, signIn, signInAdmin, checkAdmin, signOut, authed }),
+    [session, admin, ready, signIn, signInAdmin, checkAdmin, signOut, authed]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

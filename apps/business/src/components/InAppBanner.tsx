@@ -8,6 +8,7 @@ import { Animated, Easing, Image, PanResponder, Pressable, StyleSheet, Text, Vie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { onBanner, openFromNotification, type Banner } from '@/lib/push';
+import { LOGO_URI } from '@/lib/logo';
 
 const SHOW_MS = 4500;
 /** One banner at a time, so one timer. */
@@ -54,7 +55,7 @@ export function InAppBanner() {
   return (
     <Animated.View style={[styles.wrap, { top: insets.top + 8, transform: [{ translateY: y }] }]} {...swipe.panHandlers}>
       <Pressable onPress={open} style={styles.card} accessibilityRole="button">
-        <View style={styles.icon}><Image source={require('../../assets/images/icon.png')} style={{ width: 36, height: 36 }} /></View>
+        <View style={styles.icon}><Image source={{ uri: LOGO_URI }} style={{ width: 36, height: 36 }} /></View>
         <View style={{ flex: 1 }}>
           <Text style={styles.title} numberOfLines={1}>{banner.title}</Text>
           {!!banner.body && <Text style={styles.body} numberOfLines={2}>{banner.body}</Text>}

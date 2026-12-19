@@ -100,6 +100,17 @@ export interface JobsReply {
 export const staffLogin = (host: string, pin: string) =>
   call<{ token: string; staff: StaffProfile }>('staff-login', { host, pin });
 
+/** Quick yes/no for the sign-in screen's tick: is there an active company
+ *  at <sub>.giokx.com? Reads the public tenants list directly (~0.1 s), instead
+ *  of the staff-tenant-info function (~1 s). Custom domains use that function. */
+export async function companyExists(sub: string): Promise<boolean> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/tenants?select=id&subdomain=eq.${encodeURIComponent(sub)}&is_active=eq.true&limit=1`,
+    { headers: { apikey: SUPABASE_ANON_KEY } });
+  if (!res.ok) throw new ApiError(`Request failed (${res.status})`, 'unknown', res.status);
+  return ((await res.json()) as unknown[]).length > 0;
+}
+
 export const staffTenantInfo = (host: string) =>
   call<{ name: string | null; logoUrl: string | null; tenantName?: string | null; expired?: boolean }>(
     'staff-tenant-info', { host });

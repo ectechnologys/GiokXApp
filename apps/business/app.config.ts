@@ -32,7 +32,8 @@ const config: ExpoConfig = {
     package: 'com.giokx.business',
     versionCode: version.code,
     adaptiveIcon: {
-      backgroundColor: '#29292f',
+      backgroundColor: '#202022',
+      backgroundImage: './assets/images/adaptive-icon-background.png',
       foregroundImage: './assets/images/adaptive-icon.png',
       monochromeImage: './assets/images/adaptive-icon-monochrome.png',
     },
