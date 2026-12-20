@@ -5,12 +5,13 @@
 // (./BookingChat in its compact form); nothing is shown when customer chat is
 // switched off for the business.
 import { MessageCircle } from 'lucide-react-native';
+import { DarkChat } from '../../theme/dark';
 import { Text, View } from 'react-native';
 
 import { useSettings } from '../../web/data';
 import { BookingChat } from './BookingChat';
 
-export function AdminChatSection({ tenantId, appointmentId, height = 288 }: {
+function AdminChatSectionInner({ tenantId, appointmentId, height = 288 }: {
   tenantId: string
   appointmentId: string
   /** The conversation's height (web: 288). */
@@ -33,4 +34,11 @@ function ChatBox({ tenantId, appointmentId, height }: { tenantId: string; appoin
       <View style={{ height }}>{chat}</View>
     </View>
   );
+}
+
+
+/** In the dashboard's dark mode the Chats workspace uses its own dark palette
+ *  (web ChatWorkspace theme={dark ? 'dark' : 'light'}). */
+export function AdminChatSection(props: Parameters<typeof AdminChatSectionInner>[0]) {
+  return <DarkChat><AdminChatSectionInner {...props} /></DarkChat>;
 }

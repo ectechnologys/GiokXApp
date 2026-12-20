@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import { MessageSquare } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ask } from '../../dialogs';
 import { supabase } from '../../supabase';
 import { gray } from '../../ui';
@@ -213,7 +213,7 @@ function WhatsAppCard({ tenantId }: { tenantId: string }) {
           {!canConnectHere() && !busy && (
             <Text style={[w.tiny, { color: gray[400] }]}>
               {origin
-                ? `Opens ${META_CONNECT_HOST} in a window inside the app to link your account with Meta.`
+                ? `Opens a secure window on ${META_CONNECT_HOST} to link your account.`
                 : `Opens your dashboard on ${META_CONNECT_HOST} in your browser — sign in if asked, tap Connect WhatsApp there, then come back to the app.`}
             </Text>
           )}
@@ -334,15 +334,15 @@ export function WabaSettings({ tenantId }: { tenantId: string }) {
       {/* The connection stays above the tabs: every tab below is dead without a connected number. */}
       <WhatsAppCard tenantId={tenantId} />
 
-      {/* Segmented tabs; on a narrow phone they wrap two to a row. */}
-      <View style={w.tabs}>
+      {/* One row of tabs that scrolls sideways when it doesn't fit, as the web's. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={w.tabs} contentContainerStyle={{ flexGrow: 1, gap: 4, padding: 4 }}>
         {WABA_TABS.map(t => (
           <Pressable key={t.id} onPress={() => setTab(t.id)}
             style={[w.tab, tab === t.id && w.tabOn]}>
             <Text style={[w.tabText, tab === t.id && { color: gray[900] }]} numberOfLines={1}>{t.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       {tab === 'replies'   && <QuickRepliesCard tenantId={tenantId} />}
       {tab === 'templates' && <WaTemplatesCard tenantId={tenantId} />}
@@ -359,8 +359,8 @@ const w = StyleSheet.create({
   greyBtnText: { fontSize: 11, fontWeight: '700', color: gray[600] },
   greyNote: { fontSize: 12, color: gray[500], backgroundColor: gray[50], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden', lineHeight: 17 },
   connect: { alignSelf: 'flex-start', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8, backgroundColor: '#22c55e' },
-  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 16, padding: 4, borderRadius: 12, backgroundColor: gray[100] },
-  tab: { flexGrow: 1, flexBasis: 140, alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+  tabs: { flexGrow: 0, marginBottom: 16, borderRadius: 12, backgroundColor: gray[100] },
+  tab: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
   tabOn: { backgroundColor: '#fff', elevation: 1, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
   tabText: { fontSize: 13, fontWeight: '600', color: gray[500] },
 });

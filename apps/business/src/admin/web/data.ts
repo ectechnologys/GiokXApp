@@ -5,7 +5,8 @@ import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '../supabase';
 import { planAllows } from './plans';
-import { withoutDeleting } from './billing';
+import { invalidateBilling, withoutDeleting } from './billing';
+import { broadcastTenantPricingChanged } from './servicesExtra';
 import type { PeakRule } from './peakPricing';
 import type { Addon, Booking, BookingStatus, Service, TenantSettings, WorkingHours } from './types';
 
@@ -123,6 +124,14 @@ export function useSettings(tenantId: string) {
   });
 }
 
+/** Settings whose value may ride on the public settings broadcast (copied from the web). */
+const BROADCASTABLE = ['maid_picker_enabled', 'maid_picker_audience', 'pair_senior_junior', 'staff_job_window_days', 'bookings_paused', 'customer_booking_from'] as const;
+function pickValues(updates: Partial<TenantSettings>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of BROADCASTABLE) if (k in updates) out[k] = (updates as Record<string, unknown>)[k];
+  return out;
+}
+
 export function useUpdateSettings() {
   const qc = useQueryClient();
   return useMutation({
@@ -149,7 +158,28 @@ export function useUpdateSettings() {
     onError: (_e, _v, ctx: any) => {
       if (ctx?.previous !== undefined) qc.setQueryData(['settings', ctx.tenantId], ctx.previous);
     },
-    onSettled: (_d, _e, { tenantId }) => { qc.invalidateQueries({ queryKey: ['settings', tenantId] }); },
+    onSettled: (_d, _e, { tenantId, updates }) => {
+      qc.invalidateQueries({ queryKey: ['settings', tenantId] });
+      qc.invalidateQueries({ queryKey: ['bookings'] });
+      invalidateBilling(qc);
+      // Tax / currency → the pricing ping, so open customer booking pages reprice at once (as the web).
+      const PRICING_KEYS = ['tax_rate', 'tax_mode', 'tax_name', 'currency'];
+      if (Object.keys(updates).some((k) => PRICING_KEYS.includes(k))) broadcastTenantPricingChanged(tenantId);
+      // Realtime ping to open customer /booking pages so they re-read the tenant config (as the web).
+      void fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+        body: JSON.stringify({
+          messages: [{
+            topic: `tenant-${tenantId}-settings`,
+            event: 'changed',
+            // Strictly allow-listed values only: this topic is public.
+            payload: { keys: Object.keys(updates), values: pickValues(updates) },
+            private: false,
+          }],
+        }),
+      }).catch((e) => console.warn('[useUpdateSettings] broadcast failed', e));
+    },
   });
 }
 

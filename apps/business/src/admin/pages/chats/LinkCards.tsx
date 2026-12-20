@@ -1,6 +1,6 @@
 // The cards drawn inside chat bubbles and above the chat box — the website's
 // components/chat/LinkText.tsx (LinkPreviewCard, LinkPreviewStrip,
-// AdReferralCard), workspace look, with the browser's <a>/<img> swapped for
+// AdReferralCard), workspace or classic look, with the browser's <a>/<img> swapped for
 // the app's Pressable/Image. Tapping one opens the link in the phone's
 // browser (web: a new tab).
 import { Image } from 'expo-image';
@@ -19,11 +19,11 @@ const open = (url?: string | null) => { if (url) void Linking.openURL(url).catch
  * and the site. Drawn above the message text; nothing at all when the page
  * has no preview (or is still loading — the bubble doesn't jump about).
  */
-export function LinkPreviewCard({ url, mine, color }: { url: string; mine: boolean; color: string }) {
+export function LinkPreviewCard({ url, mine, color, look = 'workspace' }: { url: string; mine: boolean; color: string; look?: 'workspace' | 'classic' }) {
   const { data } = useLinkPreview(url);
   const [imgOk, setImgOk] = useState(true);
   if (!data) return null;
-  const bg = mine ? 'rgba(0,0,0,0.14)' : 'rgba(0,0,0,0.05)';
+  const bg = look === 'classic' ? (mine ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.05)') : (mine ? 'rgba(0,0,0,0.14)' : 'rgba(0,0,0,0.05)');
   const showImg = !!data.image && imgOk;
   return (
     <Pressable onPress={() => open(data.url)} style={[s.card, { backgroundColor: bg }]}>
@@ -75,10 +75,10 @@ export type AdReferral = {
  * above their first message the way WhatsApp shows it: the ad's picture, its
  * headline, a couple of lines of its text, and its link.
  */
-export function AdReferralCard({ ad, mine, color }: { ad: AdReferral; mine: boolean; color: string }) {
+export function AdReferralCard({ ad, mine, color, look = 'workspace' }: { ad: AdReferral; mine: boolean; color: string; look?: 'workspace' | 'classic' }) {
   const { t } = useChatT();
   const [imgOk, setImgOk] = useState(true);
-  const bg = mine ? 'rgba(0,0,0,0.14)' : 'rgba(0,0,0,0.05)';
+  const bg = look === 'classic' ? (mine ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.05)') : (mine ? 'rgba(0,0,0,0.14)' : 'rgba(0,0,0,0.05)');
   const href = ad.source_url || ad.video_url || undefined;
   const host = href ? hostOf(href) : '';
   const kind = ad.source_type === 'post' ? t('Post') : t('Ad');

@@ -55,7 +55,7 @@ export function AdminGroupEditor({ members, group, alwaysIn, fixedName = false, 
           <View style={s.head}>
             <View style={s.headIcon}><Users size={18} color={cw.accent} strokeWidth={2} /></View>
             <Text style={s.title}>{fixedName ? t('Team members') : group ? t('Edit group') : t('New group')}</Text>
-            <Pressable onPress={onClose} hitSlop={8} style={s.close}><X size={20} color={cw.sub} /></Pressable>
+            <Pressable onPress={onClose} hitSlop={8} style={s.close} accessibilityLabel={t('Close')}><X size={20} color={cw.sub} /></Pressable>
           </View>
           <View style={s.pad}>
             {fixedName ? (

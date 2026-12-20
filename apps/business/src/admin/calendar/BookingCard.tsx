@@ -5,6 +5,7 @@
 // and the assignee strip. A tap opens the details; a long press picks the
 // card up (the web's touch drag), handled by the calendar through `gesture`.
 import { useRef } from 'react';
+import { KeepLight } from '../theme/dark';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Line, Pattern, Rect } from 'react-native-svg';
 import { Crown, StickyNote, UserPlus } from 'lucide-react-native';
@@ -99,9 +100,15 @@ export function BookingCard(p: {
   const bufferH = Math.max(0, totalH - svcH);
 
   return (
+    // Web .cal-fullbody: in dark mode the card keeps its light fill, dimmed 10%,
+    // with its dark text. The Day view's Team & Driver cards get the same: the
+    // web's dark --cal-*-bg tokens are the light fills × 0.9.
+    <KeepLight dim>
     <View {...pan.panHandlers}
       style={[s.card, {
-        top: top + 1, height: totalH - 2, left: `${left}%`, width: `${w}%`,
+        top: top + 1, height: totalH - 2,
+        // web: left calc(left% + 1px), width calc(w% - 2px)
+        left: `${left}%`, right: `${100 - left - w}%`, marginLeft: 1, marginRight: 1,
         zIndex: p.isDragged ? 5 : (p.isSwapTarget || p.isSwapSource) ? 15 : 10,
         // Source card half-faded while swap-dragging; target gets a blue ring.
         opacity: p.isDragged ? 0.35 : (p.isSwapSource ? 0.5 : 1),
@@ -179,11 +186,12 @@ export function BookingCard(p: {
         )
       )}
     </View>
+    </KeepLight>
   );
 }
 
 const s = StyleSheet.create({
-  card: { position: 'absolute', marginLeft: 1, borderWidth: 1.5, borderRadius: 10, overflow: 'hidden' },
+  card: { position: 'absolute', borderWidth: 1.5, borderRadius: 10, overflow: 'hidden' },
   swapRing: { shadowColor: '#1f80ff', shadowOpacity: 0.5, shadowRadius: 2, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
   assign: { position: 'absolute', top: 2, right: 2, zIndex: 20, padding: 4 },
   time: { fontSize: 10, fontWeight: '700', lineHeight: 13 },

@@ -204,7 +204,7 @@ export function NotificationsSettings({ tenantId }: { tenantId: string }) {
                     <View>
                       <Text style={{ fontSize: 12, fontWeight: '600', color: gray[700], marginBottom: 4 }}>Note shown in this email (optional)</Text>
                       <NoteBox initial={notes[e.key] ?? ''} onDone={v => saveNote(e.key, v)} />
-                      <Text style={[c.small, { marginTop: 4 }]}>Shows as a highlighted “Booking notes” box in the <Text style={{ fontWeight: '700' }}>{e.label}</Text> email. Leave blank to hide. Saves when you tap away.</Text>
+                      <Text style={[c.small, { marginTop: 4 }]}>Shows as a highlighted “Booking notes” box in the <Text style={{ fontWeight: '700' }}>{e.label}</Text> email. Leave blank to hide. Saves when you click away.</Text>
                     </View>
                     <NotifPreview tenantId={tenantId} eventKey={e.key} />
                   </View>
@@ -314,7 +314,7 @@ function ArrivalRepliesCard({ s, save }: { s: any; save: (u: any) => void }) {
               <Plus size={13} color={blue} /><Text style={{ fontSize: 12, fontWeight: '500', color: blue }}>Add a reply</Text>
             </Pressable>
           )}
-          <Text style={[c.small, { paddingTop: 4 }]}>Up to {ARRIVAL_REPLY_MAX} replies, {ARRIVAL_REPLY_LEN} characters each. Shown in this order; saves when you tap away. Empty boxes are left out.</Text>
+          <Text style={[c.small, { paddingTop: 4 }]}>Up to {ARRIVAL_REPLY_MAX} replies, {ARRIVAL_REPLY_LEN} characters each. Shown in this order; saves when you click away. Empty boxes are left out.</Text>
         </View>
       ) : (
         <Text style={c.hint}>Off — the app shows no pop-up when the team arrives.</Text>

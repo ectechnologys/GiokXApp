@@ -164,7 +164,7 @@ export function AddCustomerModal({ tenantId, onClose }: { tenantId: string; onCl
               <View style={half}>
                 <Text style={cs.label}>Phone <Text style={cs.req}>*</Text></Text>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <Select compact title="COUNTRY CODE" value={form.phone_country_code} options={codeOpts}
+                  <Select compact value={form.phone_country_code} options={codeOpts}
                     onChange={v => set('phone_country_code', v)} />
                   <Field keyboardType="phone-pad" value={form.phone}
                     onChangeText={t => { const v = cleanPhone(t); autoDetectCountryCode(v, set); checkPhoneDuplicate(splitPhone(v).national) }}
@@ -198,7 +198,7 @@ export function AddCustomerModal({ tenantId, onClose }: { tenantId: string; onCl
             <View style={{ flexDirection: 'row', gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Text style={cs.label}>Postcode</Text>
-                <Field value={form.postcode} onChangeText={v => set('postcode', v)} placeholder="50460" keyboardType="number-pad" />
+                <Field value={form.postcode} onChangeText={v => set('postcode', v)} placeholder="50460" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={cs.label}>City</Text>

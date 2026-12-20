@@ -6,7 +6,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Calendar, Check, CheckCircle2, ChevronDown, Coins, Gift, Package, Plus, UserPlus, X } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isMemberOnDate, priceMemberAddonSet, resolveSlotPrice } from './calendar';
@@ -17,7 +17,7 @@ import { DateField, Input, Label, Select } from './form';
 import { PinMap } from './PinMap';
 import { geocodeCached, HAS_MAP } from './places';
 import { supabase } from './supabase';
-import { blue, gray, useKeyboardHeight } from './ui';
+import { blue, gray, useIsMobile, useKeyboardHeight } from './ui';
 import { useCreateCashBill, useCreateInvoice } from './web/billing';
 import { formatBookingId } from './web/bookingId';
 import { accountAddrCoverageItems, BOOKING_COUNTRY_CODES, bookingAutoDetectCC, bookingTimeOptions, cleanEmail, cleanPhone, emailRequirement } from './web/bookingForm';
@@ -47,6 +47,20 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
   onClose: () => void
 }) {
   const insets = useSafeAreaInsets()
+  const isMobile = useIsMobile()
+  // Web: clicking outside an add-on dropdown closes it — here opening one closes the other.
+  const [openPicker, setOpenPicker] = useState<string | null>(null)
+  // web: an add-on dropdown closes on a press anywhere outside it. The open
+  // picker's box is measured at touch time; a touch outside it closes it and
+  // still reaches whatever was tapped (as the web's mousedown listener does).
+  const openPickerBox = useRef<any>(null)
+  const closePickerIfOutside = (x: number, y: number) => {
+    const box = openPickerBox.current
+    if (!openPicker || !box) return
+    box.measureInWindow((bx: number, by: number, bw: number, bh: number) => {
+      if (x < bx || x > bx + bw || y < by || y > by + bh) setOpenPicker(null)
+    })
+  }
   const kb = useKeyboardHeight()
   const qc = useQueryClient()
   const createInvoice = useCreateInvoice()
@@ -852,13 +866,15 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
     <Modal transparent animationType="fade" visible onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingBottom: Platform.OS === 'android' ? kb : 0 }}>
       <View style={[n.dim, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={n.box}>
           <View style={n.head}>
             <View style={n.headIcon}><Calendar size={15} color={blue} strokeWidth={2} /></View>
             <Text style={n.title}>New Booking</Text>
-            <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close"><X size={18} color={gray[400]} /></Pressable>
+            <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close"><Text style={{ fontSize: 20, lineHeight: 20, color: gray[400], paddingHorizontal: 4 }}>×</Text></Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled"
+            onTouchStart={e => closePickerIfOutside(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
 
             {/* Service */}
             <Select label="Service *" title="SERVICE" value={form.service_id} placeholder="Select a service" error={errors.service_id}
@@ -873,7 +889,7 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
             {serviceAddons.length > 0 && (
               <View>
                 <Label>Add-ons</Label>
-                <AddonPicker fullWidth showQty cur={cur} value={selectedAddons} onChange={setSelectedAddons}
+                <AddonPicker fullWidth showQty boxRef={openPicker === 'main' ? openPickerBox : undefined} open={openPicker === 'main'} onOpen={o => setOpenPicker(o ? 'main' : null)} cur={cur} value={selectedAddons} onChange={setSelectedAddons}
                   addons={serviceAddons.map(a => ({ id: a.id, name: a.name ?? 'Add-on', price: Number(a.price ?? 0), is_visible: (a as any).is_visible, allow_quantity: (a as any).allow_quantity }))}
                   priceFor={(id) => {
                     const a = selAddonMeta(id)
@@ -887,7 +903,7 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
 
             {/* Date + Time */}
             <View style={{ flexDirection: 'row', gap: 12 }}>
-              <DateField label="Date *" value={form.booking_date} onChange={v => set('booking_date', v)} error={errors.booking_date} />
+              <DateField display="EEE, d MMM yyyy" placeholder="Pick a date" label="Date *" value={form.booking_date} onChange={v => set('booking_date', v)} error={errors.booking_date} />
               <Select label="Time *" title="TIME" value={form.start_time} error={errors.start_time}
                 options={bookingTimeOptions(newBookingSettings as any, form.start_time)} onChange={v => set('start_time', v)} />
             </View>
@@ -896,17 +912,17 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
             {extraVisits.map((v, i) => (
               <View key={i}>
                 <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-end' }}>
-                  <DateField label={`Visit ${i + 2} date *`} value={v.date}
+                  <DateField display="EEE, d MMM yyyy" placeholder="Pick a date" label={`Visit ${i + 2} date *`} value={v.date}
                     onChange={d => setExtraVisits(list => list.map((x, xi) => xi === i ? { ...x, date: d } : x))} />
                   <Select label="Time *" title="TIME" value={v.time}
                     options={bookingTimeOptions(newBookingSettings as any, v.time)}
                     onChange={t => setExtraVisits(list => list.map((x, xi) => xi === i ? { ...x, time: t } : x))} />
                   <Pressable accessibilityLabel="Remove this visit" onPress={() => setExtraVisits(list => list.filter((_, xi) => xi !== i))}
-                    style={n.visitX}><X size={16} color={gray[400]} strokeWidth={2.5} /></Pressable>
+                    style={({ pressed }) => [n.visitX, pressed && { borderColor: '#fca5a5' }]}>{({ pressed }) => <X size={16} color={pressed ? '#ef4444' : gray[400]} strokeWidth={2.5} />}</Pressable>
                 </View>
                 {serviceAddons.length > 0 && (
                   <View style={{ marginTop: 6, flexDirection: 'row' }}>
-                    <AddonPicker cur={cur} value={v.addons}
+                    <AddonPicker boxRef={openPicker === `v${i}` ? openPickerBox : undefined} open={openPicker === `v${i}`} onOpen={o => setOpenPicker(o ? `v${i}` : null)} cur={cur} value={v.addons}
                       addons={serviceAddons.map(a => ({ id: a.id, name: a.name ?? 'Add-on', price: Number(a.price ?? 0), is_visible: (a as any).is_visible }))}
                       onChange={next => setExtraVisits(list => list.map((x, xi) => xi === i ? { ...x, addons: next } : x))}
                       priceFor={(id) => visitAddonRowPrice(v.date, v.addons, id)} />
@@ -916,7 +932,7 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
               </View>
             ))}
             {allVisits.length < MAX_VISITS && (
-              <Pressable style={n.addVisit} onPress={() => {
+              <Pressable style={({ pressed }) => [n.addVisit, pressed && { borderColor: blue }]} onPress={() => {
                 const last = extraVisits[extraVisits.length - 1] ?? { date: form.booking_date, time: form.start_time }
                 let nextDate = ''
                 if (last.date) {
@@ -927,13 +943,15 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
                 setExtraVisits(list => [...list, { date: nextDate, time: last.time || '', addons: { ...selectedAddons } }])
                 if (paymentStatus === 'redemption' || paymentStatus === 'package') setPaymentStatus('unpaid')
               }}>
-                <Plus size={16} color={gray[500]} strokeWidth={2.5} />
-                <Text style={{ fontSize: 14, fontWeight: '500', color: gray[500] }}>Add another visit ({allVisits.length}/{MAX_VISITS})</Text>
+                {({ pressed }) => (<>
+                  <Plus size={16} color={pressed ? blue : gray[500]} strokeWidth={2.5} />
+                  <Text style={{ fontSize: 14, fontWeight: '500', color: pressed ? blue : gray[500] }}>Add another visit ({allVisits.length}/{MAX_VISITS})</Text>
+                </>)}
               </Pressable>
             )}
 
             {/* Name — live customer search */}
-            <View style={{ zIndex: 5 }}>
+            <View style={{ zIndex: 20, elevation: 20 }}>
               <Label>Customer Name *</Label>
               <TextInput value={form.customer_name}
                 onChangeText={raw => {
@@ -949,7 +967,8 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
                   setCustomerPackages([])
                   searchCustomers(v)
                 }}
-                onFocus={() => { if (form.customer_name.trim()) setShowCustDrop(custResults.length > 0 || form.customer_name.length >= 2) }}
+                onFocus={() => { setOpenPicker(null); if (form.customer_name.trim()) setShowCustDrop(custResults.length > 0 || form.customer_name.length >= 2) }}
+                onBlur={() => setShowCustDrop(false)}
                 placeholder="Search by name or phone number..." placeholderTextColor={gray[400]}
                 style={[n.input, !!errors.customer_name && { borderColor: '#f87171' }, custStatus !== 'idle' && { paddingRight: 110 }]} />
               {custStatus === 'found' && (
@@ -990,8 +1009,9 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
               </View>
             )}
 
-            {/* Phone */}
-            <View>
+            {/* Phone + Email side by side (web grid-cols-2); stacked on a phone */}
+            <View style={isMobile ? { gap: 16 } : { flexDirection: 'row', gap: 12 }}>
+            <View style={isMobile ? undefined : { flex: 1, minWidth: 0 }}>
               <Label>Phone *</Label>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <Select compact title="COUNTRY CODE" value={form.phone_country_code} options={codeOpts} onChange={v => set('phone_country_code', v)} />
@@ -1013,13 +1033,14 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
             </View>
 
             {/* Email */}
-            <View>
+            <View style={isMobile ? undefined : { flex: 1, minWidth: 0 }}>
               <Input label={emailReq === 'required' && !foundCustomerId ? 'Email *' : 'Email'} placeholder="email@example.com"
                 value={form.customer_email} onChangeText={v => setEmail(stripSpaces(v))} error={errors.customer_email}
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
               {emailWarned && !foundCustomerId && !cleanEmail(form.customer_email) && (
                 <Text style={n.warn}>No email for this new customer. They won't get booking emails. Press Create without email to continue.</Text>
               )}
+            </View>
             </View>
 
             {/* Addresses */}
@@ -1082,10 +1103,10 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
                     value={form.lobby_note} onChangeText={v => set('lobby_note', v)} style={pm.lobbyInput} />
                 </View>
               </PinMap>
-            ) : (
+            ) : coords ? (
               <Input label={<Text>Lobby / guard notes <Text style={{ color: gray[400], fontWeight: '400' }}>(optional)</Text></Text>}
                 placeholder="e.g. Main entrance at Block B..." value={form.lobby_note} onChangeText={v => set('lobby_note', v)} />
-            )}
+            ) : null}
 
             <AdminCoverageNote tenantId={tenantId} coords={coords} serviceIds={[form.service_id]}
               serviceName={id => services.find(s => s.id === id)?.name ?? ''} />
@@ -1197,7 +1218,7 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
             {/* Package selector */}
             {paymentStatus === 'package' && matchingPkgs.length > 0 && (
               <View style={[n.tint, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}>
-                <Select label="Select Package" title="PACKAGE" value={selectedPackageId} placeholder="Choose a package" onChange={setSelectedPackageId}
+                <Select label={<Text style={{ color: '#1d4ed8' }}>Select Package</Text>} title="PACKAGE" value={selectedPackageId} placeholder="Choose a package" onChange={setSelectedPackageId}
                   options={matchingPkgs.map((p: any) => ({ value: p.id, label: `${p.service_name} — ${p.total_sessions - p.used_sessions} sessions left` }))} />
               </View>
             )}
@@ -1250,7 +1271,7 @@ export function NewBooking({ tenantId, initialDate, initialTime, prefill, onClos
 
 /** Web VisitAddonPicker: one button (selected names + count) that opens a
  *  checkbox list, with quantity steppers and member-special prices. */
-function AddonPicker({ addons, value, cur, onChange, fullWidth, showQty, priceFor }: {
+function AddonPicker({ addons, value, cur, onChange, fullWidth, showQty, priceFor, open, onOpen, boxRef }: {
   addons: Array<{ id: string; name: string; price: number; is_visible?: boolean; allow_quantity?: boolean }>
   value: Record<string, number>
   cur: string
@@ -1258,8 +1279,11 @@ function AddonPicker({ addons, value, cur, onChange, fullWidth, showQty, priceFo
   fullWidth?: boolean
   showQty?: boolean
   priceFor?: (id: string) => { eff: number; std: number }
+  open: boolean
+  onOpen: (open: boolean) => void
+  boxRef?: RefObject<any>
 }) {
-  const [open, setOpen] = useState(false)
+  const setOpen = (fn: (o: boolean) => boolean) => onOpen(fn(open))
   const selectedNames = Object.keys(value).map(id => addons.find(a => a.id === id)?.name).filter(Boolean) as string[]
   const count = selectedNames.length
   const toggle = (id: string) => {
@@ -1270,7 +1294,7 @@ function AddonPicker({ addons, value, cur, onChange, fullWidth, showQty, priceFo
   }
   const setQty = (id: string, qty: number) => onChange({ ...value, [id]: Math.max(1, qty) })
   return (
-    <View style={fullWidth ? { width: '100%' } : { maxWidth: '100%' }}>
+    <View ref={boxRef} collapsable={false} style={fullWidth ? { width: '100%' } : { maxWidth: '100%' }}>
       <Pressable onPress={() => setOpen(o => !o)}
         style={[n.pickBtn, fullWidth ? { justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 } : { paddingLeft: 10, paddingRight: 8, paddingVertical: 6 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
@@ -1292,11 +1316,11 @@ function AddonPicker({ addons, value, cur, onChange, fullWidth, showQty, priceFo
               return (
                 <Pressable key={a.id} onPress={() => toggle(a.id)} style={[n.pickRow, on && { backgroundColor: '#eff6ff' }]}>
                   <View style={[n.check, on && { backgroundColor: blue, borderColor: blue }]}>{on && <Check size={12} color="#fff" strokeWidth={3} />}</View>
-                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: gray[700] }}>
-                    {a.name}
-                    {a.is_visible === false && <Text style={{ fontSize: 10, color: gray[400] }}>  hidden</Text>}
-                    {!showQty && on && qty > 1 ? ` ×${qty}` : ''}
-                  </Text>
+                  <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
+                    <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, color: gray[700] }}>{a.name}</Text>
+                    {a.is_visible === false && <View style={{ marginLeft: 6, borderWidth: 1, borderColor: gray[200], borderRadius: 4, paddingHorizontal: 4 }}><Text style={{ fontSize: 10, color: gray[400] }}>hidden</Text></View>}
+                    {!showQty && on && qty > 1 ? <Text numberOfLines={1} style={{ fontSize: 14, color: gray[700] }}>{` ×${qty}`}</Text> : null}
+                  </View>
                   {showQty && on && a.allow_quantity && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                       <Pressable onPress={() => setQty(a.id, qty - 1)} hitSlop={6} style={n.qty}><Text style={{ color: gray[500] }}>−</Text></Pressable>
@@ -1333,7 +1357,7 @@ const n = StyleSheet.create({
   err: { fontSize: 12, color: '#ef4444', marginTop: 4 },
   warn: { fontSize: 12, color: '#b45309', backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginTop: 6, overflow: 'hidden' },
   badge: { position: 'absolute', right: 10, top: 38, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  drop: { marginTop: 4, backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 12, overflow: 'hidden', elevation: 6, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  drop: { position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 20, marginTop: 4, backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 12, overflow: 'hidden', elevation: 6, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   dropRow: { paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: gray[100] },
   dropNew: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: gray[100] },
   chip: { fontSize: 12, color: gray[600], backgroundColor: gray[100], borderWidth: 1, borderColor: gray[200], borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2, overflow: 'hidden' },

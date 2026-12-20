@@ -231,11 +231,13 @@ function defaultSlot(): SlotForm {
 }
 
 /** The compact <select> of the Available At rows (text-xs, px-1.5 py-1.5). */
-function MiniSelect({ value, options, onChange, title }: {
-  value: string; options: { label: string; value: string | number }[]; onChange: (v: string) => void; title?: string
+function MiniSelect({ value, options, onChange }: {
+  value: string; options: { label: string; value: string | number }[]; onChange: (v: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const cur = options.find(o => String(o.value) === value)
+  // A browser <select> whose value is not among its options shows the first
+  // option (the saved value itself is kept until changed) — as on the web.
+  const cur = options.find(o => String(o.value) === value) ?? options[0]
   return (
     <>
       <Pressable onPress={() => setOpen(true)} style={s.mini} accessibilityRole="button">
@@ -246,7 +248,6 @@ function MiniSelect({ value, options, onChange, title }: {
         <RNModal transparent animationType="fade" visible onRequestClose={() => setOpen(false)}>
           <Pressable style={f.dim} onPress={() => setOpen(false)}>
             <View style={f.sheet}>
-              {!!title && <Text style={f.sheetTitle}>{title}</Text>}
               <ScrollView style={{ maxHeight: 420 }}>
                 {options.map(o => {
                   const on = String(o.value) === value
@@ -418,9 +419,9 @@ function ServiceModal({ tenantId, service, onClose }: { tenantId: string; servic
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Select
             label="Buffer Time"
-            title="BUFFER TIME"
             value={String(form.buffer_time_minutes)}
             onChange={v => setField('buffer_time_minutes', Number(v))}
+            placeholder={BUFFER_OPTIONS[0].label}
             options={onSnap(BUFFER_OPTIONS, form.buffer_time_minutes, wholeHours).map(o => ({ value: String(o.value), label: o.label }))}
           />
           <Input
@@ -475,11 +476,11 @@ function ServiceModal({ tenantId, service, onClose }: { tenantId: string; servic
                   {slots.map((slot, i) => (
                     <View key={i} style={[s.slotGrid, { borderTopWidth: 1, borderTopColor: gray[100] }]}>
                       <View style={col(0)}>
-                        <MiniSelect title="TIME" value={slot.available_time} onChange={v => setSlot(i, 'available_time', v)}
+                        <MiniSelect value={slot.available_time} onChange={v => setSlot(i, 'available_time', v)}
                           options={onSnap(TIME_OPTIONS, slot.available_time, onTheHour)} />
                       </View>
                       <View style={col(1)}>
-                        <MiniSelect title="DURATION" value={String(slot.duration_minutes)} onChange={v => setSlot(i, 'duration_minutes', Number(v))}
+                        <MiniSelect value={String(slot.duration_minutes)} onChange={v => setSlot(i, 'duration_minutes', Number(v))}
                           options={onSnap(DURATION_OPTIONS, slot.duration_minutes, wholeHours)} />
                       </View>
                       <View style={col(2)}>
@@ -489,7 +490,7 @@ function ServiceModal({ tenantId, service, onClose }: { tenantId: string; servic
                         <NumInput style={s.mini} value={slot.member_price} onNumber={n => setSlot(i, 'member_price', n)} />
                       </View>
                       <View style={col(4)}>
-                        <MiniSelect title="BOOKING" value={String(slot.max_bookings)} onChange={v => setSlot(i, 'max_bookings', Number(v))}
+                        <MiniSelect value={String(slot.max_bookings)} onChange={v => setSlot(i, 'max_bookings', Number(v))}
                           options={MAX_BOOKING_OPTIONS} />
                       </View>
                       <Pressable onPress={() => removeSlot(i)} hitSlop={6} accessibilityLabel="Remove"
@@ -692,13 +693,13 @@ function PeakRuleModal({ tenantId, rule, services, cur, onClose }: {
             </View>
           </View>
           <View style={multiDay ? { flexDirection: 'row', gap: 12 } : undefined}>
-            <DateField value={startDate} onChange={setStartDate} />
-            {multiDay && <DateField value={endDate} onChange={setEndDate} />}
+            <DateField value={startDate} onChange={setStartDate} placeholder="dd/mm/yyyy" />
+            {multiDay && <DateField value={endDate} onChange={setEndDate} placeholder="dd/mm/yyyy" />}
           </View>
         </View>
 
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Select label="Surcharge" title="SURCHARGE" value={adjustType} onChange={v => setAdjustType(v as 'percent' | 'amount')}
+          <Select label="Surcharge" value={adjustType} onChange={v => setAdjustType(v as 'percent' | 'amount')}
             options={[
               { value: 'percent', label: 'Percentage (%)' },
               { value: 'amount', label: `Flat amount (${cur})` },

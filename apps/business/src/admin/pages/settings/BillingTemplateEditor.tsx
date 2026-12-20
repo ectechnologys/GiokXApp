@@ -5,7 +5,7 @@
 // LiveDocPreview markup (pages/billing/LiveDocPreview → WebView), so it looks
 // as on the website. On a phone the controls and the preview are two tabs; on
 // a wide screen they sit side by side as on the web.
-import { Check } from 'lucide-react-native';
+import { Check, X } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal as RNModal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -265,17 +265,21 @@ export function TemplateEditor({ initial, company = {}, currency = 'RM', onSave,
   return (
     <RNModal animationType="slide" visible onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#fff', paddingTop: insets.top, paddingBottom: Platform.OS === 'android' ? kb : 0 }}>
-        {/* Top bar */}
-        <View style={s.top}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: gray[900] }} numberOfLines={1}>Customize PDF Template</Text>
-            <Text style={{ fontSize: 12, color: gray[500], marginTop: 2 }} numberOfLines={1}>Changes apply to all future documents</Text>
+        {/* Top bar — on a phone the buttons drop under the title so the
+            title and "Save Changes" both fit. */}
+        <View style={[s.top, !wide && { flexDirection: 'column', alignItems: 'stretch' }]}>
+          <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: gray[900] }}>Customize PDF Template</Text>
+            <Text style={{ fontSize: 12, color: gray[500], marginTop: 2 }}>Changes apply to all future documents</Text>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Pressable onPress={onClose} style={s.cancel}><Text style={{ fontSize: 14, color: gray[600] }}>Cancel</Text></Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+            <Pressable onPress={onClose} style={({ pressed }) => [s.cancel, pressed && { backgroundColor: gray[100] }]}><Text style={{ fontSize: 14, color: gray[600] }}>Cancel</Text></Pressable>
             <Pressable onPress={handleSave} disabled={saving} style={[s.save, saving && { opacity: 0.6 }]}>
               {saving ? <Spinner size={14} color="#fff" /> : <Check size={16} color="#fff" strokeWidth={2.5} />}
-              <Text style={{ fontSize: 14, fontWeight: '600', color: '#fff' }}>{wide ? 'Save Changes' : 'Save'}</Text>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: '#fff' }}>Save Changes</Text>
+            </Pressable>
+            <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [{ padding: 8, borderRadius: 8, marginLeft: 4 }, pressed && { backgroundColor: gray[100] }]}>
+              <X size={16} color={gray[400]} strokeWidth={2} />
             </Pressable>
           </View>
         </View>
@@ -305,7 +309,7 @@ export function TemplateEditor({ initial, company = {}, currency = 'RM', onSave,
 const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: gray[100] },
   cancel: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: gray[200] },
-  save: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: blue },
+  save: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, backgroundColor: blue },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: gray[100] },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabOn: { borderBottomColor: blue },

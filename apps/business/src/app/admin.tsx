@@ -3,7 +3,7 @@
 import { Redirect, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { AdminData, clearAdminData, useAdmin } from '@/admin/AdminData';
 import { Appointments } from '@/admin/Appointments';
 import { AddonsPage } from '@/admin/pages/AddonsPage';
@@ -15,15 +15,14 @@ import { ServicesPage } from '@/admin/pages/ServicesPage';
 import { SettingsPage } from '@/admin/pages/SettingsPage';
 import { Shell, type PageId } from '@/admin/Shell';
 import { SubscriptionGate } from '@/admin/SubscriptionGate';
+import { AdminThemeProvider, useAdminDark } from '@/admin/theme/dark';
 import { blue, gray } from '@/admin/ui';
 import { supabase } from '@/admin/supabase';
-import { useT } from '@/lib/i18n';
 import { unregisterAdminPush, useAdminPushTaps } from '@/lib/push';
 import { useSession } from '@/lib/session';
 
 export default function AdminScreen() {
   const { admin, ready, signOut } = useSession();
-  const { t } = useT();
   const [page, setPageState] = useState<PageId>('appointments');
   // Web: an in-app page change adds a history entry, so Back walks the pages.
   const history = useRef<PageId[]>([]);
@@ -90,12 +89,15 @@ export default function AdminScreen() {
   };
 
   return (
-    <>
-      <StatusBar style="dark" />
+    // Web SidebarLayout's Dark mode (admin-theme.css): the admin only.
+    <AdminThemeProvider>
+      <AdminStatusBar />
       <AdminData fallback={(st) => (
         <View style={s.center}>
           {st === 'connecting' && <ActivityIndicator size="large" color={blue} />}
-          {st === 'ended' && <EndedNotice message={t('admin.ended')} />}
+          {/* 'ended': the sign-in was dropped, so this screen goes straight
+              to the sign-in page, which says why (web LoginPage). */}
+          {st === 'ended' && <ActivityIndicator size="large" color={blue} />}
           {st === 'offline' && <Text style={s.note}>No connection. Check the internet and open the app again.</Text>}
         </View>
       )}>
@@ -111,8 +113,12 @@ export default function AdminScreen() {
           </Shell>
         </Gate>
       </AdminData>
-    </>
+    </AdminThemeProvider>
   );
+}
+
+function AdminStatusBar() {
+  return <StatusBar style={useAdminDark() ? 'light' : 'dark'} />;
 }
 
 /** Web SubscriptionGate around the whole admin (needs the admin's data). */
@@ -121,17 +127,7 @@ function Gate({ onSignOut, children }: { onSignOut: () => void; children: ReactN
   return <SubscriptionGate tenantId={tenantId} onSignOut={onSignOut}>{children}</SubscriptionGate>;
 }
 
-function EndedNotice({ message }: { message: string }) {
-  return (
-    <View style={{ alignItems: 'center', gap: 16, padding: 24 }}>
-      <Text style={s.note}>{message}</Text>
-      <Pressable onPress={() => router.replace('/sign-in')} style={s.btn}><Text style={{ color: '#fff', fontWeight: '600' }}>OK</Text></Pressable>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16, backgroundColor: '#fff' },
   note: { fontSize: 15, color: gray[500], textAlign: 'center', lineHeight: 22 },
-  btn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: gray[900], paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12 },
 });

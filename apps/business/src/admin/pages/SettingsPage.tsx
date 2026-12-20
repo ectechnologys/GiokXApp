@@ -4,7 +4,7 @@
 // opened up (or on its side): the fixed side list of sections. Each section
 // lives in its own file under ./settings.
 import { Award, Bell, Building2, Calendar, CalendarDays, ChevronDown, Clock, Coins, CreditCard, FileEdit, Globe, ImagePlus, Map as MapIcon, MapPin, MessageSquare, Receipt, Settings, UserCheck, Users } from 'lucide-react-native';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useState, type ComponentType } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { G, Path } from 'react-native-svg';
@@ -76,9 +76,6 @@ export const SECTIONS: { group: string; items: { id: string; icon: IconT; label:
   ]},
 ];
 
-// The section the admin was on when they last left the page (the web keeps
-// it in the address bar as ?section=…).
-let lastSection = 'general';
 const isSection = (id?: string | null): id is string => !!id && SECTIONS.some(g => g.items.some(i => i.id === id));
 
 /** `section`: the web's ?section= value — open on that section (an unknown
@@ -87,13 +84,10 @@ export function SettingsPage({ section: wanted }: { section?: string } = {}) {
   const { tenantId } = useAdmin();
   const menu = useMenu();
   const insets = useSafeAreaInsets();
-  const [section, setSectionState] = useState(() => {
-    if (isSection(wanted)) lastSection = wanted;
-    return lastSection;
-  });
-  const setSection = (id: string) => { lastSection = id; setSectionState(id); };
-  // A new ?section= while the page is open (e.g. a link to Settings → WABA).
-  useEffect(() => { if (isSection(wanted)) { lastSection = wanted; setSectionState(wanted); } }, [wanted]);
+  // Only honoured when it names a real section, so a stale value lands on
+  // General rather than a blank page (as the web). Leaving the page and
+  // coming back starts on General again, as the web does.
+  const [section, setSection] = useState(() => isSection(wanted) ? wanted : 'general');
   const [sectionMenuOpen, setSectionMenuOpen] = useState(false);
   const allSections = SECTIONS.flatMap(g => g.items);
   const currentSection = allSections.find(s => s.id === section) ?? allSections[0];

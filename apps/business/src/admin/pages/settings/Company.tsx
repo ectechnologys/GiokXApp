@@ -11,16 +11,29 @@ import { Pressable, Text, View } from 'react-native';
 import { tell } from '../../dialogs';
 import { Input } from '../../form';
 import { gray } from '../../ui';
+import { stripSpaces } from '../../web/customersExtra';
 import { useSettings, useUpdateSettings } from '../../web/data';
 import { pickImagesAsk } from '../../web/settingsPickImage';
 import { useLogoCanvas } from './LogoCanvas';
 import { Button, Loading, SectionColumn, SettingCard, Textarea } from './common';
+
+/** The web's <Input type="email">: spaces never reach the box — typed or
+ *  pasted, they are stripped as they arrive (lib/noSpace scrubContact). */
+function EmailInput({ label, defaultValue, onChangeText }: { label: string; defaultValue: string; onChangeText: (t: string) => void }) {
+  const [v, setV] = useState(defaultValue);
+  return (
+    <Input label={label} value={v} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+      onChangeText={t => { const c = stripSpaces(t); setV(c); onChangeText(c); }} />
+  );
+}
 
 export function CompanySettings({ tenantId }: { tenantId: string }) {
   const { data: s, isLoading } = useSettings(tenantId);
   const update = useUpdateSettings();
   const debounces = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [uploading, setUploading] = useState(false);
+  // The web's h-10 object-contain: 40 px high, width from the picture.
+  const [logoRatio, setLogoRatio] = useState(2.4);
 
   const saveDebounced = (updates: any, delay = 700) => {
     const key = Object.keys(updates)[0];
@@ -79,7 +92,8 @@ export function CompanySettings({ tenantId }: { tenantId: string }) {
             <Text style={{ fontSize: 14, fontWeight: '500', color: gray[700], marginBottom: 8 }}>Company Logo</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               {s?.company_logo_url
-                ? <Image source={{ uri: s.company_logo_url }} style={{ height: 40, width: 96, borderRadius: 4 }} contentFit="contain" />
+                ? <Image source={{ uri: s.company_logo_url }} style={{ height: 40, width: Math.min(240, 40 * logoRatio), borderRadius: 4 }} contentFit="contain"
+                    onLoad={e => { const { width, height } = e.source; if (width > 0 && height > 0) setLogoRatio(width / height); }} />
                 : <View style={{ height: 40, width: 96, backgroundColor: gray[100], borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={{ color: gray[400], fontSize: 12 }}>No logo</Text>
                   </View>}
@@ -105,9 +119,8 @@ export function CompanySettings({ tenantId }: { tenantId: string }) {
           <Input label="Registration Number" defaultValue={def('registration_number')} onChangeText={t => saveDebounced({ registration_number: t })} />
           <Textarea label="Company Address" rows={3} defaultValue={def('company_address')} onChangeText={t => saveDebounced({ company_address: t })} />
           <Textarea label="About" rows={4} defaultValue={def('about')} onChangeText={t => saveDebounced({ about: t })} />
-          <Input label="Contact Number" keyboardType="phone-pad" defaultValue={def('contact_number')} onChangeText={t => saveDebounced({ contact_number: t })} />
-          <Input label="Email" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} defaultValue={def('email')}
-            onChangeText={t => saveDebounced({ email: t.replace(/\s+/g, '') })} />
+          <Input label="Contact Number" defaultValue={def('contact_number')} onChangeText={t => saveDebounced({ contact_number: t })} />
+          <EmailInput label="Email" defaultValue={def('email')} onChangeText={t => saveDebounced({ email: t })} />
           <Input label="Website" keyboardType="url" autoCapitalize="none" autoCorrect={false} defaultValue={def('website')} onChangeText={t => saveDebounced({ website: t })} />
           <Input label="TIN (Tax Identification Number)" defaultValue={def('tin')} placeholder="e.g. C12345678000" onChangeText={t => saveDebounced({ tin: t })} />
           <Input label="SST Registration Number" defaultValue={def('sst')} placeholder="e.g. W10-1234-56789012" onChangeText={t => saveDebounced({ sst: t })} />

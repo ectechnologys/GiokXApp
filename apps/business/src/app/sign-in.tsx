@@ -20,6 +20,7 @@ import { useT } from '@/lib/i18n';
 import { readLastSignIn, saveLastSignIn, useSession, type LastSignIn, type SignInRole } from '@/lib/session';
 import { c } from '@/lib/theme';
 import { LOGO_URI } from '@/lib/logo';
+import { setSignedOutReason, signedOutReason } from '@/admin/signedOutReason';
 
 /** "chiams" → chiams.giokx.com; a full domain is used as typed. */
 const hostOf = (v: string) => {
@@ -311,6 +312,8 @@ function AdminSignIn({ last, onBack }: { last: LastSignIn | null; onBack: () => 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const passRef = useRef<ElementRef<typeof TextInput>>(null);
+  // Web LoginPage: set when this phone was signed out by a newer sign-in elsewhere.
+  const [outReason] = useState(signedOutReason);
 
   const go = async () => {
     if (busy) return;
@@ -318,13 +321,15 @@ function AdminSignIn({ last, onBack }: { last: LastSignIn | null; onBack: () => 
     setBusy(true); setError('');
     try {
       await signInAdmin(email, password);
+      setSignedOutReason(null);
       saveLastSignIn({ code: last?.code ?? '', role: 'admin', email: email.trim() });
       router.replace('/admin');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
       setError(isNoConnection(e) ? t('app.offline')
         : code === 'not_admin' ? t('app.notAdmin')
-        : code === 'super_admin' ? t('app.superAdmin')
+        // Web: the platform owner's account gets the same "invalid" answer at
+        // a company's sign-in, giving no hint that such an account exists.
         : code === 'invalid_credentials' || (e instanceof ApiError && e.status === 400) ? t('app.wrongLogin')
         : (e as Error).message || t('app.wrongLogin'));
     } finally { setBusy(false); }
@@ -340,12 +345,18 @@ function AdminSignIn({ last, onBack }: { last: LastSignIn | null; onBack: () => 
     }>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={x.flex}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={x.scroll}>
+          {outReason === 'device' && (
+            <View style={x.deviceBox}>
+              <Text style={x.deviceText}>You were signed out because this account signed in on another device. Your plan allows Lite 1, Pro 2 or Max 5 devices at a time.</Text>
+            </View>
+          )}
           <Text style={x.label}>{t('app.email')}</Text>
           <View style={[x.field, focus === 'email' && x.fieldOn]}>
             <Mail size={18} color={focus === 'email' ? BLUE : '#9CA3AF'} />
-            <TextInput value={email} onChangeText={(v) => { setEmail(v); setError(''); }}
+            {/* Web noSpaceProps: an email never holds whitespace, typed or pasted. */}
+            <TextInput value={email} onChangeText={(v) => { setEmail(v.replace(/[\s\u200B-\u200D\uFEFF]+/g, '')); setError(''); }}
               onFocus={() => setFocus('email')} onBlur={() => setFocus(null)}
-              placeholder="name@company.com" placeholderTextColor="#B0B5BF"
+              placeholder="admin@example.com" placeholderTextColor="#B0B5BF"
               autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email"
               textContentType="username" returnKeyType="next" onSubmitEditing={() => passRef.current?.focus()} style={x.input} />
           </View>
@@ -440,6 +451,8 @@ const x = StyleSheet.create({
   keyText: { fontSize: 28, fontWeight: '600', color: '#0B0D12' },
 
   scroll: { paddingBottom: 24 },
+  deviceBox: { marginBottom: 18, borderRadius: 12, borderWidth: 1, borderColor: '#FDE68A', backgroundColor: '#FFFBEB', paddingHorizontal: 14, paddingVertical: 10 },
+  deviceText: { fontSize: 13, color: '#92400E', lineHeight: 18 },
   errorBox: { marginTop: 14, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2' },
   errorText: { color: '#B91C1C', fontSize: 13, fontWeight: '500' },
   button: { marginTop: 22, height: 56, borderRadius: 16, backgroundColor: INK, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',

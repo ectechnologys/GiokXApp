@@ -60,7 +60,8 @@ export function AdminLightbox({ urls, index, onClose }: { urls: string[] | null;
             onMomentumScrollEnd={e => setAt(Math.round(e.nativeEvent.contentOffset.x / width))}
             renderItem={({ item }) => (
               <Pressable onPress={onClose} style={{ width, height, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-                <Image source={{ uri: shownPhoto(item) }} style={{ width: width - 32, height: height - 32 - insets.top - insets.bottom }} contentFit="contain" />
+                {/* Only the dark background closes it (web: the photo stops the click). */}
+                <PhotoFit uri={shownPhoto(item)} maxW={width - 32} maxH={height - 32 - insets.top - insets.bottom} />
               </Pressable>
             )}
           />
@@ -89,7 +90,7 @@ export function AdminLightbox({ urls, index, onClose }: { urls: string[] | null;
 }
 
 const styles = StyleSheet.create({
-  back: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)' },
+  back: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)' },
   top: { position: 'absolute', right: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   save: { height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.1)', flexDirection: 'row', alignItems: 'center', gap: 6 },
   saveText: { color: '#fff', fontSize: 13, fontWeight: '600' },
@@ -97,3 +98,17 @@ const styles = StyleSheet.create({
   arrow: { position: 'absolute', top: '50%', marginTop: -20, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
   count: { position: 'absolute', alignSelf: 'center', color: 'rgba(255,255,255,0.8)', fontSize: 13, fontWeight: '500' },
 });
+
+/** The photo at its own shape, fitted inside the screen, so a tap beside it
+ *  lands on the background (which closes) and a tap on it does nothing. */
+function PhotoFit({ uri, maxW, maxH }: { uri: string; maxW: number; maxH: number }) {
+  const [ratio, setRatio] = useState<number | null>(null);
+  const r = ratio ?? maxW / maxH;
+  const w = Math.min(maxW, maxH * r), h = w / r;
+  return (
+    <Pressable onPress={() => {}} style={{ width: w, height: h }}>
+      <Image source={{ uri }} style={{ width: w, height: h, borderRadius: 8 }} contentFit="contain"
+        onLoad={e => { const { width: iw, height: ih } = e.source; if (iw && ih) setRatio(iw / ih); }} />
+    </Pressable>
+  );
+}

@@ -7,8 +7,11 @@ import { memo } from 'react';
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { cw } from '@/components/chatUi';
+import { isDarkMode, useThemeMode } from '@/admin/theme/dark';
 
 const TILE = require('../../../assets/images/chat-wall.png');
+// The same tile in the web's dark colours (--cw-bg #0c121e, ink #1a2337).
+const TILE_DARK = require('../../../assets/images/chat-wall-dark.png');
 const SIZE = 140;
 
 // Laid out as a grid of copies (all sharing one loaded picture): Android
@@ -17,13 +20,16 @@ export const Wallpaper = memo(function Wallpaper() {
   const { width, height } = useWindowDimensions();
   const cols = Math.ceil(width / SIZE);
   const rows = Math.ceil(height / SIZE);
+  // The admin's dark mode (web --cw-pattern in .cw[data-cw-theme='dark']):
+  // the dark tile. Never in the staff screens.
+  const tile = isDarkMode(useThemeMode()) ? TILE_DARK : TILE;
   return (
     // Kept as one ready-drawn picture (it never changes): the chat slides
     // over it, and redrawing every tile on each frame cost slower phones frames.
     <View style={[StyleSheet.absoluteFill, styles.wrap]} renderToHardwareTextureAndroid>
       {Array.from({ length: rows }, (_, r) => (
         <View key={r} style={styles.row}>
-          {Array.from({ length: cols }, (_, c) => <Image key={c} source={TILE} style={styles.tile} fadeDuration={0} />)}
+          {Array.from({ length: cols }, (_, c) => <Image key={c} source={tile} style={styles.tile} fadeDuration={0} />)}
         </View>
       ))}
     </View>

@@ -293,6 +293,9 @@ function NumberFormatRow({ doc, s, currentConfig, onSave }: {
 
   const [prefixText, setPrefixText] = useState(String(prefix));
   const [padText, setPadText] = useState(String(padding));
+  // The web's selects are uncontrolled (defaultValue): they show the pick at once.
+  const [sepSel, setSepSel] = useState<string>(separator);
+  const [yearSel, setYearSel] = useState<string>(yearFmt);
   const y = new Date().getFullYear();
   const one = String(1).padStart(padding, '0');
 
@@ -310,13 +313,14 @@ function NumberFormatRow({ doc, s, currentConfig, onSave }: {
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <View style={{ flex: 1 }}>
               <Text style={b.small}>Prefix</Text>
-              <Field value={prefixText} placeholder="IV" autoCapitalize="characters" autoCorrect={false}
-                onChangeText={t => { const v = t.toUpperCase().replace(/[^A-Z\-]/g, ''); setPrefixText(v); saveFmt({ prefix: v }); }} />
+              {/* As the web's uncontrolled box: shows what was typed, saves it cleaned. */}
+              <Field value={prefixText} placeholder="IV" autoCapitalize="none" autoCorrect={false}
+                onChangeText={t => { setPrefixText(t); saveFmt({ prefix: t.toUpperCase().replace(/[^A-Z\-]/g, '') }); }} />
               <Text style={{ fontSize: 10, color: gray[400], marginTop: 2 }}>Letters and dashes only, e.g. "INV" or "MY-INV"</Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={b.small}>Separator</Text>
-              <Select title="SEPARATOR" value={separator} onChange={v => saveFmt({ separator: v })} options={[
+              <Select title="SEPARATOR" value={sepSel} onChange={v => { setSepSel(v); saveFmt({ separator: v }); }} options={[
                 { value: '', label: `None e.g. ${prefix}${yearStr}${one}` },
                 { value: '-', label: `Dash e.g. ${prefix}-${yearStr}-${one}` },
                 { value: '/', label: `Slash e.g. ${prefix}/${yearStr}/${one}` },
@@ -326,8 +330,8 @@ function NumberFormatRow({ doc, s, currentConfig, onSave }: {
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <View style={{ flex: 1 }}>
               <Text style={b.small}>Number Padding (digits)</Text>
-              <Field value={padText} keyboardType="number-pad" maxLength={1} style={{ width: 80 }}
-                onChangeText={t => { setPadText(t); if (t !== '') saveFmt({ padding: Math.max(1, Math.min(8, +t)) }); }} />
+              <Field value={padText} keyboardType="number-pad" style={{ width: 80 }}
+                onChangeText={t => { setPadText(t); saveFmt({ padding: Math.max(1, Math.min(8, +t)) }); }} />
               <Text style={{ fontSize: 10, color: gray[400], marginTop: 2 }}>e.g. 4 → 0001, 5 → 00001</Text>
             </View>
             <View style={{ flex: 1 }}>
@@ -341,7 +345,7 @@ function NumberFormatRow({ doc, s, currentConfig, onSave }: {
           {inclYear && (
             <View>
               <Text style={b.small}>Year Format</Text>
-              <Select title="YEAR FORMAT" value={yearFmt} onChange={v => saveFmt({ year_format: v })} options={[
+              <Select title="YEAR FORMAT" value={yearSel} onChange={v => { setYearSel(v); saveFmt({ year_format: v }); }} options={[
                 { value: 'full', label: `Full — ${y}` },
                 { value: 'short', label: `Short — ${String(y).slice(2)}` },
                 { value: 'short-k', label: `Short-K — ${String(y).slice(0, 1)}K${String(y).slice(2)}` },

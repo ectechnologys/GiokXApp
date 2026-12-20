@@ -83,8 +83,9 @@ export function StaffDocsEditor({ memberId }: { memberId: string }) {
         // converted too); a PDF goes as it is.
         let file: { uri: string; name: string; type: string } = { uri: f.uri, name: f.name, type }
         if (/^image\//i.test(type)) {
-          const img = await ImageManipulator.manipulate(f.uri).renderAsync()
-          file = await compressDocImage(f.uri, img.width, img.height)
+          let iw = 0, ih = 0
+          try { const img = await ImageManipulator.manipulate(f.uri).renderAsync(); iw = img.width; ih = img.height } catch { /* sent as it is */ }
+          file = iw && ih ? await compressDocImage(f.uri, iw, ih, { name: f.name, type, size: f.size }) : file
         }
         out = await adminDocs(memberId, 'upload', { kind, file })
       }
@@ -101,7 +102,7 @@ export function StaffDocsEditor({ memberId }: { memberId: string }) {
       let out = docs ?? []
       for (const f of list) {
         // A picture is shrunk to a sharp, readable JPEG (iPhone HEIC converted too).
-        const small = await compressDocImage(f.uri, f.width, f.height)
+        const small = await compressDocImage(f.uri, f.width, f.height, { name: f.fileName, type: f.mimeType, size: f.fileSize })
         out = await adminDocs(memberId, 'upload', { kind, file: small })
       }
       return out

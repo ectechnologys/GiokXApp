@@ -482,11 +482,7 @@ export function CustomerDetailModal({
     { key: 'appointments', label: `Appointments (${custBookings.length})` },
   ]
 
-  const codeOpts = [
-    ...(!COUNTRY_CODES_FULL.some(c => c.code === form.phone_country_code) && form.phone_country_code
-      ? [{ value: form.phone_country_code, label: form.phone_country_code }] : []),
-    ...COUNTRY_CODES_FULL.map(c => ({ value: c.code, label: c.label })),
-  ]
+  const codeOpts = COUNTRY_CODES_FULL.map(c => ({ value: c.code, label: c.label }))
   // Two columns on a wide dialog; one on a narrow phone (the phone field with
   // its prefix menu needs the full row there).
   const half = { flexGrow: 1, flexBasis: '45%', minWidth: 220 } as const
@@ -568,7 +564,7 @@ export function CustomerDetailModal({
                   <View ref={phoneFieldRef} collapsable={false} style={phoneClash ? { flexBasis: '100%' } : half}>
                     <Text style={cs.label}>Phone <Text style={cs.req}>*</Text></Text>
                     <View style={{ flexDirection: 'row', gap: 6 }}>
-                      <Select compact title="COUNTRY CODE" value={form.phone_country_code} options={codeOpts}
+                      <Select compact value={form.phone_country_code} options={codeOpts}
                         onChange={v => set('phone_country_code', v)} />
                       <Field keyboardType="phone-pad" value={form.phone}
                         onChangeText={v => autoDetectCountryCode(cleanPhone(v), set)}
@@ -591,7 +587,7 @@ export function CustomerDetailModal({
                       this dialog is the only place it can be corrected. */}
                   {raceEnabled && (
                     <View style={half}>
-                      <Select label="Race" title="RACE" value={form.race}
+                      <Select label="Race" value={form.race}
                         options={[{ value: '', label: 'Not recorded' }, ...RACE_OPTIONS.map(r => ({ value: r, label: r }))]}
                         onChange={v => set('race', v)} />
                     </View>
@@ -665,10 +661,9 @@ export function CustomerDetailModal({
                   const memberActive = !!form.is_member
                     && (!form.c_coins_expires || today <= String(form.c_coins_expires).slice(0, 10))
                   const sdOn = (settings as any)?.special_discount_enabled === true
-                  // The web's hover title on the Member pill; no hover on a phone,
-                  // so the ended case shows as a note under the pills too.
-                  const memberEnded = !!form.is_member && !memberActive
-                  const memberHint = memberEnded ? 'Membership window has ended — tap to remove the flag, or extend the expiry'
+                  // The web's hover title on the Member pill. No hover on a phone:
+                  // a long press on the pill shows it instead.
+                  const memberHint = form.is_member && !memberActive ? 'Membership window has ended — tap to remove the flag, or extend the expiry'
                     : startsLater ? 'Membership starts later — member pricing applies from the start date' : undefined
                   return (
                     <View>
@@ -686,6 +681,7 @@ export function CustomerDetailModal({
                             set('is_member', false)
                           }
                         }} style={pill(memberActive, '#22c55e')}
+                          onLongPress={memberHint ? () => { void tell(memberHint) } : undefined}
                           accessibilityHint={memberHint}>
                           <User size={16} color={memberActive ? '#fff' : gray[400]} strokeWidth={2} />
                           <Text style={[m.pillText, { color: memberActive ? '#fff' : gray[400] }]}>Member</Text>
@@ -709,17 +705,14 @@ export function CustomerDetailModal({
                         {/* Special Discount — hidden while the feature is off in Settings → Bookings. */}
                         {sdOn && (
                           <Pressable onPress={() => set('has_special_discount', !form.has_special_discount)}
+                            onLongPress={() => { void tell('Gives this customer their own Special Discount, on top of any member pricing') }}
+                            accessibilityHint="Gives this customer their own Special Discount, on top of any member pricing"
                             style={pill(form.has_special_discount, blue)}>
                             <Percent size={16} color={form.has_special_discount ? '#fff' : gray[400]} strokeWidth={2} />
                             <Text style={[m.pillText, { color: form.has_special_discount ? '#fff' : gray[400] }]} numberOfLines={1}>Special Discount</Text>
                           </Pressable>
                         )}
                       </View>
-                      {memberEnded && (
-                        <Text style={{ fontSize: 11, color: '#d97706', marginTop: 8 }}>
-                          Membership window has ended — tap Member to remove the flag, or extend the expiry.
-                        </Text>
-                      )}
                       {startsLater && (
                         <Text style={{ fontSize: 11, color: '#d97706', marginTop: 8 }}>
                           Membership starts {fmtDate(form.c_coins_start)} — member pricing applies from that date.
@@ -942,7 +935,7 @@ export function CustomerDetailModal({
                     <View style={{ flex: 1 }}>
                       <Text style={[cs.label, { fontWeight: '400', color: gray[600] }]} numberOfLines={1}>Amount ({pointsName})</Text>
                       <Field keyboardType="decimal-pad" value={coinAmount} onChangeText={setCoinAmount}
-                        selectTextOnFocus style={{ textAlign: 'right' }} />
+                        style={{ textAlign: 'right' }} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[cs.label, { fontWeight: '400', color: gray[600] }]} numberOfLines={1}>Reason (optional)</Text>
@@ -1105,7 +1098,7 @@ export function CustomerDetailModal({
                       {!isComplete && (
                         <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: gray[50], backgroundColor: 'rgba(249,250,251,0.5)' }}>
                           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-                            <DateField value={tickDate} placeholder="Select a date"
+                            <DateField value={tickDate} placeholder="dd/mm/yyyy"
                               onChange={v => setTickDates(d => ({ ...d, [pkg.id]: v }))} />
                             <Pressable onPress={() => handleTick(pkg.id)} disabled={!tickDate || ticking[pkg.id]}
                               style={[m.tickBtn, (!tickDate || ticking[pkg.id]) && { opacity: 0.4 }]}>
@@ -1147,7 +1140,7 @@ export function CustomerDetailModal({
                 {showAddPkg ? (
                   <View style={[m.pkg, { borderColor: '#bfdbfe', padding: 16, gap: 12 }]}>
                     <Text style={{ fontSize: 14, fontWeight: '600', color: gray[800] }}>New Package</Text>
-                    <Select title="SERVICE" value={newPkgService} placeholder="Select a service"
+                    <Select value={newPkgService} placeholder="Select a service"
                       options={(pkgServices as any[]).map((s: any) => ({ value: s.id, label: s.name }))}
                       onChange={setNewPkgService} />
                     <View>

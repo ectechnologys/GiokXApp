@@ -311,9 +311,11 @@ export function WaTemplatesCard({ tenantId }: { tenantId: string }) {
                   {bodySlots.map(n => (
                     <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '700', color: gray[700], width: 48 }}>{`{{${n}}}`}</Text>
-                      <Select value={slotChoice[n] ?? ''} placeholder="Choose a value…" title={`{{${n}}}`}
-                        options={[{ value: '', label: 'Choose a value…' }, ...REMINDER_VARS.map(v => ({ value: v.key, label: v.label }))]}
-                        onChange={v => setSlotChoice(prev => ({ ...prev, [n]: v }))} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Select value={slotChoice[n] ?? ''} placeholder="Choose a value…" title={`{{${n}}}`}
+                          options={[{ value: '', label: 'Choose a value…' }, ...REMINDER_VARS.map(v => ({ value: v.key, label: v.label }))]}
+                          onChange={v => setSlotChoice(prev => ({ ...prev, [n]: v }))} />
+                      </View>
                     </View>
                   ))}
                 </View>

@@ -11,9 +11,9 @@
 // opened up) get the web's side-by-side list and map; a phone gets the map
 // on top and the list under it, as the web does below its md breakpoint.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Ban, Crosshair, History, Navigation, RotateCcw, Route as RouteIcon, TrafficCone, Truck } from 'lucide-react-native';
+import { AlertTriangle, Ban, Crosshair, History, Maximize, Minimize, Navigation, RotateCcw, Route as RouteIcon, TrafficCone, Truck } from 'lucide-react-native';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -127,6 +127,15 @@ export function FleetPage({ active = true }: { active?: boolean } = {}) {
   }, [active]);
 
   // ── Map ────────────────────────────────────────────────────────────────────
+  // The web map's fullscreen control (Google's corner button): the map fills
+  // the page; the same button, or the phone's Back, returns.
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setFull(false); return true; });
+    return () => sub.remove();
+  }, [full]);
+  useEffect(() => { if (!active) setFull(false); }, [active]);
   const mapRef = useRef<MapView>(null);
   const [mapReady, setMapReady] = useState(false);
   const regionRef = useRef<Region | null>(null);
@@ -424,6 +433,12 @@ export function FleetPage({ active = true }: { active?: boolean } = {}) {
           </Text>
         </View>
       )}
+      {HAS_MAP && (
+        <Pressable onPress={() => setFull(f => !f)} accessibilityLabel="Toggle fullscreen view"
+          style={[s.fullBtn, full && { top: 10 + insets.top }]}>
+          {full ? <Minimize size={20} color={gray[600]} strokeWidth={2} /> : <Maximize size={20} color={gray[600]} strokeWidth={2} />}
+        </Pressable>
+      )}
       {HAS_MAP && !mapReady && (
         <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="none">
           <ActivityIndicator size="large" color="#2563eb" />
@@ -433,8 +448,8 @@ export function FleetPage({ active = true }: { active?: boolean } = {}) {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: menu.isMobile ? insets.top : 0 }}>
-      <View style={[s.head, { paddingHorizontal: wide ? 24 : 16 }]}>
+    <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: menu.isMobile && !full ? insets.top : 0 }}>
+      {!full && <View style={[s.head, { paddingHorizontal: wide ? 24 : 16 }]}>
         {menu.isMobile && (
           <Pressable onPress={menu.openMenu} accessibilityLabel="Open menu" style={{ justifyContent: 'center' }}>
             {menu.renderLogo(42)}
@@ -451,17 +466,17 @@ export function FleetPage({ active = true }: { active?: boolean } = {}) {
           {toggle(showTraffic, () => setShowTraffic(x => !x), TrafficCone, 'Traffic')}
           {toggle(false, fitAll, Crosshair, 'All', 'Show all vehicles')}
         </View>
-      </View>
+      </View>}
 
       {wide ? (
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          {list}
+          {!full && list}
           {map}
         </View>
       ) : (
         <View style={{ flex: 1 }}>
           {map}
-          {list}
+          {!full && list}
         </View>
       )}
 
@@ -489,6 +504,7 @@ const s = StyleSheet.create({
   asideWide: { width: 320, flexGrow: 0, borderRightWidth: 1, borderRightColor: gray[100], backgroundColor: '#fff' },
   asideNarrow: { maxHeight: '42%', flexGrow: 0, borderTopWidth: 1, borderTopColor: gray[100], backgroundColor: '#fff' },
   mapBox: { flex: 1, backgroundColor: gray[100] },
+  fullBtn: { position: 'absolute', top: 10, right: 10, width: 40, height: 40, borderRadius: 2, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 2, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
   mapMsg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: gray[50] },
   divider: { borderTopWidth: 1, borderTopColor: gray[100] },
   vanRow: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', gap: 12 },

@@ -5,7 +5,7 @@
 // under the bubble for extras (the coverage badge), WhatsApp's "Not
 // delivered" note, and the outbox's waiting / Send now / Remove note.
 import { Image } from 'expo-image';
-import { Check, CheckCheck, CircleAlert, Clock, CornerUpLeft, Download, FileText, Loader2, Paperclip, Pin } from 'lucide-react-native';
+import { Check, CheckCheck, CircleAlert, Clock, CornerUpLeft, Download, FileText, Loader2, Paperclip } from 'lucide-react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Platform, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,7 +14,7 @@ import { cw } from '@/components/chatUi';
 import { LinkText } from '@/components/chat/LinkText';
 import { isAudio, isAudioLabel, isImageName, isPdf, isVideo, nameColour, quoteSnippet, roleLabel, senderName, type Msg } from '@/components/chat/format';
 import { shownPhoto } from '@/components/chat/preview';
-import { VoicePlayer } from '@/components/chat/Voice';
+import { AdminVoicePlayer as VoicePlayer } from './AdminVoice';
 import { useT } from '@/lib/chatText';
 import { accent } from '@/lib/chatTheme';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -50,14 +50,13 @@ export type BubbleRect = { x: number; y: number; w: number; h: number };
 const measure = (v: ComponentRef<typeof View> | null, done: (r: BubbleRect) => void) =>
   v?.measureInWindow((x, y, w, h) => done({ x, y, w, h }));
 
-const pinnedNow = (m: Msg) => !!m.pinned_until && !m.deleted_at && Date.parse(m.pinned_until) > Date.now();
 
 export const openUrl = (url: string) => { void Linking.openURL(url).catch(() => {}); };
 
-export function DayPill({ label, floating }: { label: string; floating?: boolean }) {
+export function DayPill({ label, floating, note }: { label: string; floating?: boolean; note?: boolean }) {
   return (
-    <View style={floating ? styles.dayFloat : styles.dayRow} pointerEvents="none">
-      <View style={styles.dayPill}><Text style={styles.dayText}>{label}</Text></View>
+    <View style={floating ? styles.dayFloat : note ? styles.noteRow : styles.dayRow} pointerEvents="none">
+      <View style={note ? styles.notePill : styles.dayPill}><Text style={note ? styles.noteText : styles.dayText}>{label}</Text></View>
     </View>
   );
 }
@@ -72,7 +71,7 @@ function Ticks({ m }: { m: Msg }) {
 }
 
 /** A chat photo; one removed by the 12-month clean-up says so instead. */
-function ChatImage({ src, width, height }: { src: string; width: number; height: number }) {
+export function ChatImage({ src, width, height }: { src: string; width: number; height: number }) {
   const { t } = useT();
   const [failed, setFailed] = useState(false);
   if (failed) {
@@ -89,8 +88,6 @@ function Meta({ m, mine, timeText, overlay }: { m: Msg; mine: boolean; timeText:
   const { t } = useT();
   return (
     <View style={[styles.meta, overlay && styles.metaOverlay]}>
-      {pinnedNow(m)
-        ? <Pin size={11} color={overlay ? '#fff' : mine ? MINE_META : cw.muted} strokeWidth={2.4} style={{ transform: [{ rotate: '45deg' }], marginRight: 1 }} /> : null}
       {m.edited_at && !m.deleted_at ? <Text style={[styles.metaText, { color: overlay ? '#fff' : mine ? MINE_META : cw.muted, marginRight: 2 }]}>{t('Edited')}</Text> : null}
       <Text style={[styles.metaText, { color: overlay ? '#fff' : mine ? MINE_META : cw.muted }]}>{timeText}</Text>
       {mine ? <Ticks m={m} /> : null}
@@ -124,7 +121,7 @@ function Quote({ m, mine, byId, onJump }: { m: Msg; mine: boolean; byId: Map<str
 
 /** A chat video, played where it is (web ChatVideo); one removed by the
  *  12-month clean-up says so instead of showing a dead player. */
-function ChatVideo({ src }: { src: string }) {
+export function ChatVideo({ src }: { src: string }) {
   const { t } = useChatT();
   const [failed, setFailed] = useState(false);
   const player = useVideoPlayer(src, p => { p.loop = false; });
@@ -143,7 +140,7 @@ function ChatVideo({ src }: { src: string }) {
 }
 
 /** The file's download button (web saveBtn): Save to Files / Drive … */
-function SaveBtn({ url, name, mime, color }: { url: string; name?: string; mime?: string | null; color: string }) {
+export function SaveBtn({ url, name, mime, color }: { url: string; name?: string; mime?: string | null; color: string }) {
   const { t } = useChatT();
   const [saving, setSaving] = useState(false);
   return (
@@ -158,7 +155,7 @@ function SaveBtn({ url, name, mime, color }: { url: string; name?: string; mime?
   );
 }
 
-export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots, byId, timeText, onOpenPhoto, onOpenFile, onTap, onRetry, onMenu, onSwipeReply, onJump, flash, extra, onCartLookup, onRemove, onSendNow }: {
+export const MessageBubble = memo(function MessageBubble({ m, mine, first, group = true, slots, byId, timeText, onOpenPhoto, onOpenFile, onTap, onRetry, onMenu, onSwipeReply, onJump, flash, extra, onCartLookup, onRemove, onSendNow }: {
   /** Under the bubble's words (the coverage badge). */
   extra?: ReactNode;
   /** A cart never looked up: ask once for its names and pictures. */
@@ -168,6 +165,8 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
   /** Waiting for the connection: try now. */
   onSendNow?: (m: Msg) => void;
   m: Msg; mine: boolean; first: boolean; slots: Map<string, number>; byId: Map<string, Msg>; timeText: string;
+  /** Crew write here too: every sender is named (else not the customer). */
+  group?: boolean;
   onOpenPhoto: (urls: string[], index: number) => void;
   /** A PDF tapped: the chat's own viewer (other files open in the phone's app). */
   onOpenFile?: (m: Msg) => void;
@@ -199,14 +198,14 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
   const notDelivered = !m.failed && mine && m.delivery_status === 'failed';
   const bg = m.failed ? FAILED : mine ? cw.mine : cw.theirs;
   const fg = m.failed ? '#fff' : mine ? cw.mineText : cw.text;
-  // As the web: a text on its way shows its time with a small clock, like any
-  // message (the clock turns into a tick); a photo still says "Sending…".
-  const metaText = m.pending && hasImg ? t('Sending…') : timeText;
+  // As the web: anything on its way shows its time with a small clock (the
+  // clock turns into a tick).
+  const metaText = timeText;
   const failed = !!m.failed;
   const linkUrl = showBody ? firstUrl(m.body) : null;
   // Time + ticks float at the bottom right and the text wraps around them:
   // an invisible copy at the end of the text holds their place.
-  const spacer = `   ${pinnedNow(m) ? '    ' : ''}${m.edited_at ? `${t('Edited')} ` : ''}${metaText.replace(/ /g, ' ')}${mine ? '     ' : ''}`;
+  const spacer = `   ${m.edited_at && !m.deleted_at ? `${t('Edited')} ` : ''}${metaText.replace(/ /g, ' ')}${mine ? '     ' : ''}`;
 
   const box = useRef<ComponentRef<typeof View>>(null);
   const menu = onMenu && !m.pending ? () => measure(box.current, r => onMenu(m, r)) : undefined;
@@ -214,13 +213,13 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
     <SwipeRow onSwipe={onSwipeReply && !m.deleted_at && !m.pending && !failed ? () => onSwipeReply(m) : undefined} flash={flash}
       style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
       <Pressable ref={box} onPress={onTap} onLongPress={menu} delayLongPress={400} style={[styles.bubble, mine && !failed ? styles.bubbleMine : styles.bubbleTheirs, hasImg && styles.bubbleImg,
-        { backgroundColor: mine && !failed ? 'transparent' : bg, opacity: m.pending && hasImg ? 0.75 : 1 },
+        { backgroundColor: mine && !failed ? 'transparent' : bg },
         // An ad card sizes the bubble to WhatsApp's width (web min(78%, 340px)).
-        ad ? { width: 340, maxWidth: '78%' } : null,
+        ad || order ? { width: 340, maxWidth: '78%' } : null,
         first && (mine ? { borderTopRightRadius: R_TIGHT } : { borderTopLeftRadius: R_TIGHT })]}>
         {mine && !failed ? <MineFill first={first} /> : null}
         {m.reply_to_id ? <View style={hasImg ? { paddingHorizontal: 2, paddingTop: 2 } : null}><Quote m={m} mine={mine} byId={byId} onJump={onJump} /></View> : null}
-        {first && !mine ? <SenderName m={m} slots={slots} padded={hasImg} /> : null}
+        {first && !mine && (group || m.sender_type !== 'customer') ? <SenderName m={m} slots={slots} padded={hasImg} /> : null}
         {hasImg ? (
           <Pressable onPress={() => onOpenPhoto([m.image_url!], 0)} onLongPress={menu} delayLongPress={400} accessibilityLabel={t('View photo')}>
             <ChatImage src={m.image_url!} width={240} height={240} />
@@ -315,8 +314,8 @@ function SwipeRow({ onSwipe, flash, style, children }: { onSwipe?: () => void; f
   );
 }
 
-export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots, timeText, onOpenPhoto, onMenu }: {
-  items: Msg[]; mine: boolean; first: boolean; slots: Map<string, number>; timeText: string;
+export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, group = true, slots, timeText, onOpenPhoto, onMenu }: {
+  items: Msg[]; mine: boolean; first: boolean; group?: boolean; slots: Map<string, number>; timeText: string;
   onOpenPhoto: (urls: string[], index: number) => void;
   onMenu?: (m: Msg, rect: BubbleRect) => void;
 }) {
@@ -329,10 +328,10 @@ export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots
   return (
     <View pointerEvents="box-none" style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 8 : 2 }]}>
       <View ref={box} style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.bubbleImg,
-        { backgroundColor: mine ? 'transparent' : bg, opacity: items.some(a => a.pending) ? 0.75 : 1 },
+        { backgroundColor: mine ? 'transparent' : bg },
         first && (mine ? { borderTopRightRadius: R_TIGHT } : { borderTopLeftRadius: R_TIGHT })]}>
         {mine ? <MineFill first={first} /> : null}
-        {first && !mine ? <SenderName m={items[0]} slots={slots} padded /> : null}
+        {first && !mine && (group || items[0].sender_type !== 'customer') ? <SenderName m={items[0]} slots={slots} padded /> : null}
         <View style={styles.grid}>
           {shown.map((a, i) => {
             const more = i === 3 && items.length > 4 ? items.length - 4 : 0;
@@ -347,7 +346,7 @@ export const AlbumBubble = memo(function AlbumBubble({ items, mine, first, slots
             );
           })}
         </View>
-        <Meta m={last} mine={mine} timeText={last.pending ? t('Sending…') : timeText} overlay />
+        <Meta m={last} mine={mine} timeText={timeText} overlay />
       </View>
     </View>
   );
@@ -360,6 +359,10 @@ const styles = StyleSheet.create({
   // Like the web's WhatsApp-style date chip (2026-12-13).
   dayPill: { backgroundColor: '#fff', paddingHorizontal: 13, paddingVertical: 4, borderRadius: 8, ...Platform.select({ ios: { boxShadow: '0 1px 1.5px rgba(15,23,42,0.14)' }, default: { elevation: 2 } }) },
   dayText: { fontSize: 13.5, fontWeight: '600', color: '#0e1425' },
+  // The "on your phone only" note (web: 12px, the pill colour, muted text).
+  noteRow: { alignItems: 'center', marginVertical: 8, paddingHorizontal: '6%' },
+  notePill: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, maxWidth: 420, ...Platform.select({ ios: { boxShadow: '0 1px 0.5px rgba(15,23,42,0.08)' }, default: { elevation: 1 } }) },
+  noteText: { fontSize: 12, color: cw.sub, textAlign: 'center' },
   row: { flexDirection: 'row', paddingHorizontal: '6%' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },

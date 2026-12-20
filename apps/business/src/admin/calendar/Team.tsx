@@ -173,6 +173,8 @@ export function TeamAssignmentModal({ tenantId, booking, staff, group, custMem, 
     <Modal transparent animationType="fade" visible onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={[t.dim, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} onPress={onClose}>
         <Pressable style={t.box} onPress={() => {}}>
+          {/* The whole dialog scrolls as one, header and buttons included (web: max-h-[85vh] overflow-auto). */}
+          <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
           <View style={t.head}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: gray[900] }}>Assign Team & Driver</Text>
             {/* Customer name + Crown + preference chips, all inline at the same size.
@@ -187,7 +189,7 @@ export function TeamAssignmentModal({ tenantId, booking, staff, group, custMem, 
             </View>
           </View>
 
-          <ScrollView contentContainerStyle={{ padding: 20, gap: 20 }}>
+          <View style={{ padding: 20, gap: 20 }}>
             {/* Team */}
             <View>
               <Text style={t.section}>Team members</Text>
@@ -222,7 +224,7 @@ export function TeamAssignmentModal({ tenantId, booking, staff, group, custMem, 
             {send.length > 1 && team.length > 0 && routing("Send assignment", send, sendBy, setSendBy)}
             {/* Who picks up whom — only when more than one pickup driver is selected */}
             {pickup.length > 1 && team.length > 0 && routing("Pickup assignment", pickup, pickupBy, setPickupBy)}
-          </ScrollView>
+          </View>
 
           <View style={t.foot}>
             <Pressable onPress={onClose} style={t.cancel}><Text style={{ fontSize: 14, color: gray[700], fontWeight: '500' }}>Cancel</Text></Pressable>
@@ -231,6 +233,7 @@ export function TeamAssignmentModal({ tenantId, booking, staff, group, custMem, 
               <Text style={{ fontSize: 14, color: '#fff', fontWeight: '600' }}>Save</Text>
             </Pressable>
           </View>
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -238,10 +241,10 @@ export function TeamAssignmentModal({ tenantId, booking, staff, group, custMem, 
 }
 
 const t = StyleSheet.create({
-  chip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', borderRadius: 999, borderWidth: 1, paddingHorizontal: 5, paddingVertical: 1 },
+  chip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', borderRadius: 999, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1 },
   chipText: { fontSize: 9, fontWeight: '600', lineHeight: 11 },
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
-  box: { width: '100%', maxWidth: 448, maxHeight: '100%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
+  box: { width: '100%', maxWidth: 448, maxHeight: '85%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
   head: { paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: gray[100] },
   pref: { fontSize: 12, color: gray[600], backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 999, paddingHorizontal: 6, overflow: 'hidden' },
   section: { fontSize: 12, fontWeight: '600', color: gray[500], textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },

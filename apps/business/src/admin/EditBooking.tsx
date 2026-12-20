@@ -17,7 +17,7 @@ import { DateField, Input, Label, Select } from './form';
 import { PinMap } from './PinMap';
 import { geocodeCached, HAS_MAP } from './places';
 import { supabase } from './supabase';
-import { blue, gray, useKeyboardHeight } from './ui';
+import { blue, gray, useIsMobile, useKeyboardHeight } from './ui';
 import { useUpdateBooking } from './web/billing';
 import { accountAddrCoverageItems, BOOKING_COUNTRY_CODES, bookingTimeOptions } from './web/bookingForm';
 import { pinKey } from './web/coverage';
@@ -34,13 +34,15 @@ import type { Booking, PaymentStatus } from './web/types';
 const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
   const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
 });
-// The web trims a name's stray spaces as it's typed and lowercases emails.
-const scrubSpaces = (v: string) => v.replace(/\s+/g, '');
-const scrubPhoneText = (v: string) => v.replace(/[^0-9]/g, '');
+// web lib/noSpace.ts: stripSpaces (also zero-width characters) for the email,
+// cleanPhone (digits with a single leading "+") for the phone.
+const scrubSpaces = (v: string) => v.replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
+const scrubPhoneText = (v: string) => { const s = scrubSpaces(v); return (s.startsWith('+') ? '+' : '') + s.replace(/\D/g, '') };
 
 export function EditBooking({ booking, tenantId, initialBilledTaxRate, initialBilledTaxMode, onClose }: { booking: Booking; tenantId: string; initialBilledTaxRate?: number; initialBilledTaxMode?: 'inclusive' | 'exclusive'; onClose: () => void }) {
   const insets = useSafeAreaInsets()
   const kb = useKeyboardHeight()
+  const isMobile = useIsMobile()
   const updateBooking = useUpdateBooking()
   const qc = useQueryClient()
   const { data: services = [] } = useServices(tenantId)
@@ -501,11 +503,12 @@ export function EditBooking({ booking, tenantId, initialBilledTaxRate, initialBi
     <Modal transparent animationType="fade" visible onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingBottom: Platform.OS === 'android' ? kb : 0 }}>
       <View style={[e.dim, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={e.box}>
           <View style={e.head}>
             <View style={e.headIcon}><Pencil size={15} color={blue} strokeWidth={2} /></View>
             <Text style={e.title}>Edit Appointment</Text>
-            <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close"><X size={18} color={gray[400]} /></Pressable>
+            <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close"><Text style={{ fontSize: 20, lineHeight: 20, color: gray[400], paddingHorizontal: 4 }}>×</Text></Pressable>
           </View>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
 
@@ -529,9 +532,10 @@ export function EditBooking({ booking, tenantId, initialBilledTaxRate, initialBi
                         style={[e.check, checked && { backgroundColor: blue, borderColor: blue }]}>
                         {checked && <Check size={12} color="#fff" strokeWidth={3} />}
                       </Pressable>
-                      <Text style={{ flex: 1, fontSize: 14, color: gray[800] }} onPress={() => toggleAddon(a.id)}>
-                        {a.name}{!(a as any).is_visible ? <Text style={{ fontSize: 10, color: gray[400] }}>  hidden</Text> : null}
-                      </Text>
+                      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <Text style={{ fontSize: 14, color: gray[800] }}>{a.name}</Text>
+                        {!(a as any).is_visible ? <View style={{ marginLeft: 6, borderWidth: 1, borderColor: gray[200], borderRadius: 4, paddingHorizontal: 4 }}><Text style={{ fontSize: 10, color: gray[400] }}>hidden</Text></View> : null}
+                      </View>
                       {isMemberForForm && (a as any).is_member_special && eff < std ? (
                         <Text style={{ fontSize: 14 }}>
                           <Text style={{ color: gray[300], textDecorationLine: 'line-through' }}>{cur}{std.toFixed(2)}</Text>
@@ -553,17 +557,19 @@ export function EditBooking({ booking, tenantId, initialBilledTaxRate, initialBi
 
             {/* Date + Time */}
             <View style={{ flexDirection: 'row', gap: 12 }}>
-              <DateField label="Date *" value={form.booking_date} onChange={v => set('booking_date', v)} error={errors.booking_date} />
+              <DateField display="EEE, d MMM yyyy" placeholder="Pick a date" label="Date *" value={form.booking_date} onChange={v => set('booking_date', v)} error={errors.booking_date} />
               <Select label="Time *" title="TIME" value={form.start_time} error={errors.start_time}
                 options={bookingTimeOptions(editBookingSettings as any, form.start_time)} onChange={v => set('start_time', v)} />
             </View>
 
             {/* Customer Name — type to edit, or pick another customer */}
-            <View style={{ zIndex: 5 }}>
+            <View style={{ zIndex: 20, elevation: 20 }}>
               <Label>Customer Name *</Label>
               <TextInput value={form.customer_name}
                 onChangeText={raw => { const v = nameFromText(raw, form.customer_name); set('customer_name', v); searchCustomers(v) }}
                 onFocus={() => { if (custResults.length) setShowCustDrop(true) }}
+                // web: a mousedown outside the field closes the list.
+                onBlur={() => setTimeout(() => setShowCustDrop(false), 150)}
                 placeholder="Search by name or phone number..." placeholderTextColor={gray[400]}
                 style={[e.input, !!errors.customer_name && { borderColor: '#f87171' }]} />
               {pickedCustomerId && (
@@ -598,8 +604,9 @@ export function EditBooking({ booking, tenantId, initialBilledTaxRate, initialBi
               </View>
             )}
 
-            {/* Phone + Email */}
-            <View>
+            {/* Phone + Email side by side (web grid-cols-2); stacked on a phone */}
+            <View style={isMobile ? { gap: 16 } : { flexDirection: 'row', gap: 12 }}>
+            <View style={isMobile ? undefined : { flex: 1, minWidth: 0 }}>
               <Label>Phone</Label>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <Select compact title="COUNTRY CODE" value={form.phone_country_code} options={codeOpts} onChange={v => set('phone_country_code', v)} />
@@ -607,8 +614,11 @@ export function EditBooking({ booking, tenantId, initialBilledTaxRate, initialBi
                   placeholder="e.g. 123456789" placeholderTextColor={gray[400]} style={[e.input, { flex: 1 }]} />
               </View>
             </View>
+            <View style={isMobile ? undefined : { flex: 1, minWidth: 0 }}>
             <Input label="Email" value={form.customer_email} onChangeText={v => set('customer_email', scrubSpaces(v).toLowerCase())}
               keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+            </View>
+            </View>
 
             {/* The customer's addresses */}
             {custData && (
@@ -782,7 +792,7 @@ const e = StyleSheet.create({
   qty: { width: 22, height: 22, borderRadius: 4, borderWidth: 1, borderColor: gray[300], alignItems: 'center', justifyContent: 'center' },
   input: { borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: gray[900], backgroundColor: '#fff' },
   err: { fontSize: 12, color: '#ef4444', marginTop: 4 },
-  drop: { marginTop: 4, backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 12, overflow: 'hidden', elevation: 6, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  drop: { position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 20, marginTop: 4, backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 12, overflow: 'hidden', elevation: 6, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   dropRow: { paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: gray[100] },
   chip: { fontSize: 12, color: gray[600], backgroundColor: gray[100], borderWidth: 1, borderColor: gray[200], borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2, overflow: 'hidden' },
   addrCard: { backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#dbeafe', borderRadius: 12, padding: 12 },

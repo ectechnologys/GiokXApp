@@ -230,7 +230,7 @@ function AppAdsForm({ tenantId, initial }: { tenantId: string; initial: AppAd[] 
                     {pair(
                       <Input label="Ribbon (optional)" value={a.ribbon} maxLength={24} placeholder="20% off"
                         onChangeText={t => patch(a.id, { ribbon: t })} />,
-                      <DateField label="Last day shown (optional)" value={a.ends_on ?? ''} placeholder="No end date"
+                      <DateField label="Last day shown (optional)" value={a.ends_on ?? ''} placeholder="dd/mm/yyyy"
                         onChange={v => patch(a.id, { ends_on: v || null })} />,
                     )}
                     <Pressable onPress={() => patch(a.id, { show_ad_tag: !a.show_ad_tag })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

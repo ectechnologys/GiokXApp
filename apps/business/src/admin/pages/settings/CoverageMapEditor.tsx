@@ -16,7 +16,6 @@ import { Check, Eye, Pencil, ShieldCheck, Trash2, Undo2, Upload, X } from 'lucid
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import MapView, { Marker, Polygon, Polyline, PROVIDER_GOOGLE, type LatLng as MapLatLng } from 'react-native-maps';
-import { ask, tell } from '../../dialogs';
 import { Select } from '../../form';
 import { HAS_MAP } from '../../places';
 import { blue, gray } from '../../ui';
@@ -220,9 +219,10 @@ export function CoverageMapEditor({ tenantId }: { tenantId: string }) {
     setPath(z.id, z.path.map((p, j) => j === i ? { lat: c.latitude, lng: c.longitude } : p));
   const insertVertex = (z: CoverageZone, after: number, c: MapLatLng) =>
     setPath(z.id, [...z.path.slice(0, after + 1), { lat: c.latitude, lng: c.longitude }, ...z.path.slice(after + 1)]);
-  const removeVertex = async (z: CoverageZone, i: number) => {
+  // Web: right-click a corner removes it straight away (no confirm).
+  const removeVertex = (z: CoverageZone, i: number) => {
     if (z.path.length <= 3) return;
-    if (await ask('Remove this corner point?', 'Remove')) setPath(z.id, z.path.filter((_, j) => j !== i));
+    setPath(z.id, z.path.filter((_, j) => j !== i));
   };
 
   const save = async () => {
@@ -231,9 +231,8 @@ export function CoverageMapEditor({ tenantId }: { tenantId: string }) {
     try {
       await update.mutateAsync({ tenantId, updates: { coverage_map: { zones, show_on_site: showOnSite, enforce_booking: enforceBooking } } as any });
       setDirty(false);
-    } catch (e: any) {
-      // The mutation rolls back; say why the save did not happen.
-      void tell(e?.message ?? 'Failed to save');
+    } catch {
+      // As the web: no message (the mutation rolls back; Save stays enabled).
     } finally {
       setSaving(false);
     }
@@ -290,7 +289,7 @@ export function CoverageMapEditor({ tenantId }: { tenantId: string }) {
                 <Marker key={`v-${selected.id}-${i}-${selected.path.length}`} coordinate={toMap(p)} anchor={{ x: 0.5, y: 0.5 }}
                   draggable tracksViewChanges={false} zIndex={20}
                   onDragEnd={e => moveVertex(selected, i, e.nativeEvent.coordinate)}
-                  onPress={() => { void removeVertex(selected, i); }}>
+                  onPress={() => removeVertex(selected, i)}>
                   <View style={[m.vertex, { borderColor: selected.color }]} />
                 </Marker>
               ))}
@@ -421,6 +420,7 @@ export function CoverageMapEditor({ tenantId }: { tenantId: string }) {
                             };
                             return (
                               <Pressable key={s.id} disabled={lastOne} onPress={() => toggle(!on)}
+                                accessibilityHint={lastOne ? 'At least one service must stay available — tick "All services" instead' : undefined}
                                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: lastOne ? 0.6 : 1 }}>
                                 <Checkbox size={16} checked={on} disabled={lastOne} onChange={toggle} />
                                 <Text style={{ fontSize: 12, color: gray[600], flex: 1 }} numberOfLines={1}>{s.name}</Text>

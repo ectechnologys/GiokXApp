@@ -5,10 +5,10 @@
 // on the right of the header (Quick Book, WhatsApp, Open / End chat, group
 // settings), the office's own messages on the right, and quick replies.
 import * as Clipboard from 'expo-clipboard';
-import { ChevronDown, ChevronLeft, Clock, Copy, Crown, CornerUpLeft, MapPin, MessageSquareText, Pencil, Pin, PinOff, Trash2, X, type LucideIcon } from 'lucide-react-native';
+import { ChevronDown, ChevronLeft, Crown, Pin, X } from 'lucide-react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Animated, BackHandler, Easing, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, Easing, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -17,11 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlbumBubble, DayPill, MessageBubble, type BubbleRect } from './AdminBubble';
 import { AdminComposer as Composer, liftOf, type ChatLift, type ComposerFill, type StagedPhoto } from './AdminComposer';
 import { AdminLightbox } from './AdminLightbox';
+import { ClassicBubble, ClassicDay, ClassicNote } from './ClassicBubble';
 import { FileViewer } from './FileViewer';
+import { ask, tell } from '../../dialogs';
 import { readDraft } from '../../web/chatDrafts';
 import { flushOutbox, onOutbox, outboxFor, outboxHas, outboxSending, removeOutbox, retryOutbox } from '../../web/chatOutbox';
 import type { Recording } from '@/components/chat/Voice';
-import { albumable, dayKey, dayLabel, fmtMsgTime, nameSlots, quoteSnippet, senderName, whoKey, type Msg, type Row } from '@/components/chat/format';
+import { dayKey, dayLabel, fmtMsgTime, nameSlots, quoteSnippet, senderName, whoKey, type Msg, type Row as BaseRow } from '@/components/chat/format';
 import { MentionContext } from '@/components/chat/LinkText';
 import { pickPhotos, type PickedPhoto } from '@/components/chat/pickPhotos';
 import { Wallpaper } from '@/components/chat/Wallpaper';
@@ -40,7 +42,7 @@ const isPinned = (m: Msg) => !!m.pinned_until && !m.deleted_at && new Date(m.pin
 const stamp = () => Date.now();
 const sent = (m: Msg) => !m.pending && !m.failed;
 
-export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCartLookup, onSendDocument, hideHeader = false, name, backUnread = 0, subtitle, subtitleWarn, member, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat, onEdit, onDelete, onPin, mentionables, myMentionNames, onBack, showBack = true, avatarNode, right, topInset = 0, quickReplies, onSendPhotoUrl, onLoadEarlier, loadingEarlier }: {
+export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra, fillText, onCartLookup, onSendDocument, hideHeader = false, canReply = true, classic = false, name, backUnread = 0, subtitle, subtitleWarn, member, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat, onEdit, onDelete, onPin, mentionables, myMentionNames, onBack, showBack = true, avatarNode, right, topInset = 0, quickReplies, onSendPhotoUrl, onLoadEarlier, loadingEarlier }: {
   /** The conversation (web draftKey): its draft, and its messages waiting in
    *  the outbox (shown here even after the app was closed). */
   draftKey?: string | null;
@@ -52,10 +54,20 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
   fillText?: { text: string; at: number } | null;
   /** A WhatsApp cart never looked up: ask for its names and pictures. */
   onCartLookup?: (m: Msg) => void;
+  /** Header only, nothing under it (web: a booking chat whose section
+   *  renders nothing because customer chat is switched off). */
+  noBody?: boolean;
   /** A document picked with "+" → Document. Omit to leave it out. */
   onSendDocument?: (file: { uri: string; name: string; type: string }, replyToId: string | null) => void;
   /** No header (the booking details window's compact chat). */
   hideHeader?: boolean;
+  /** Reply to a message (swipe / menu) and the emoji button. Off in the
+   *  booking details' chat box (web ChatPanel classic look: canReply false,
+   *  no emoji picker, no voice notes). */
+  canReply?: boolean;
+  /** The web ChatPanel's classic look (the booking details' chat box):
+   *  ClassicBubble, no albums, a plain white background. */
+  classic?: boolean;
   onBack: () => void;
   /** Phones show the back arrow; the wide two-pane layout has the list beside it (web md:hidden). */
   showBack?: boolean;
@@ -180,7 +192,10 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
   const shownKey = `${(messages as Msg[]).length}|${back.map(b => `${b.id}:${b.pending ? 1 : 0}`).join(',')}|${sentIds.size}|${refusedIds.size}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const msgs = useMemo(() => (back.length ? [...shownIncoming, ...back] : shownIncoming), [messages, shownKey]);
-  const rows = useMemo(() => buildRowsAdmin(msgs), [msgs]);
+  const rows = useMemo(() => buildRowsAdmin(msgs, classic), [msgs, classic]);
+  // A group chat (a booking, where crew write too) names every sender; a
+  // one-to-one thread doesn't name the customer (web ChatPanel `group`).
+  const group = useMemo(() => msgs.some(m => m.sender_type === 'staff'), [msgs]);
   const slots = useMemo(() => nameSlots(msgs), [msgs]);
   const byId = useMemo(() => new Map(msgs.map(m => [String(m.id), m])), [msgs]);
 
@@ -232,19 +247,11 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
   const [frame, setFrame] = useState({ w: 0, h: 0 });
   const [pinStep, setPinStep] = useState(false);
   const [flashId, setFlashId] = useState<string | null>(null);
-  // Quick replies: the text goes into the box, its photos go out as they are.
-  const [qrOpen, setQrOpen] = useState(false);
   // Text handed in from outside (a coverage reply).
   const [fillSeen, setFillSeen] = useState<number | null>(null);
   if (fillText && fillText.at !== fillSeen) { setFillSeen(fillText.at); setFill({ text: fillText.text, at: fillText.at }); }
-  // Picked from the header's list: the wording goes into the box and the
-  // photos are staged beside it, to go out together on Send (web qrPick).
-  const pickQuick = (r: QuickReply) => {
-    setQrOpen(false);
-    setFill({ text: r.text, at: stamp(), quick: r });
-  };
 
-  const canReplyMsg = (m: Msg) => canSend && sent(m) && !m.deleted_at;
+  const canReplyMsg = (m: Msg) => canReply && canSend && sent(m) && !m.deleted_at;
   const canCopyMsg = (m: Msg) => !m.deleted_at && !!m.body?.trim() && !m.file_url;
   const canEditMsg = (m: Msg) => !!onEdit && canSend && isMine(m) && sent(m) && !m.deleted_at
     && !m.image_url && !m.file_url && !!m.body?.trim() && age(m) < EDIT_WINDOW_MS;
@@ -300,24 +307,25 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
     setFill({ text: m.body ?? '', at: stamp() });
   };
   const cancelEdit = () => { setEditing(null); setFill({ text: readDraft(draftKey), at: stamp() }); };
-  const fail = (e: unknown, fallback: string) => Alert.alert(t(fallback), t((e as Error)?.message || fallback));
+  // Web: alert(e?.message || t(fallback)).
+  const fail = (e: unknown, fallback: string) => void tell((e as Error)?.message || t(fallback));
   const copyMsg = async (m: Msg) => {
     setMenu(null);
     try {
       await Clipboard.setStringAsync(m.body ?? '');
-      if (Platform.OS === 'android') ToastAndroid.show(t('Copied'), ToastAndroid.SHORT);
     } catch { /* nothing to do */ }
   };
   const deleteMsg = (m: Msg) => {
     setMenu(null);
-    Alert.alert(t('Delete this message for everyone?'), undefined, [
-      { text: t('Cancel'), style: 'cancel' },
-      { text: t('Delete'), style: 'destructive', onPress: () => { onDelete?.(m).catch((e) => fail(e, 'Could not delete the message.')); } },
-    ]);
+    if (!onDelete) return;
+    void (async () => {
+      if (!(await ask(t('Delete this message for everyone?'), 'OK', t('Cancel')))) return;
+      onDelete(m).catch((e) => fail(e, 'Could not delete the message.'));
+    })();
   };
   const pinMsg = (m: Msg, days: 1 | 7 | 30 | null) => {
     setMenu(null);
-    onPin?.(m, days).catch((e) => fail(e, days ? 'Could not pin the message.' : 'Could not unpin the message.'));
+    onPin?.(m, days).catch((e) => fail(e, 'Could not pin the message.'));
   };
   const sendText = (body: string, mentions: string[], photos: StagedPhoto[] = []) => {
     if (editing) {
@@ -414,15 +422,10 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
           </View>
           {subtitle ? <Text style={[styles.sub, subtitleWarn && { color: cw.warnText }]} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
-        {canSend && !!quickReplies?.length && (
-          <Pressable onPress={() => setQrOpen(true)} hitSlop={6} style={styles.qrBtn} accessibilityLabel={t('Quick replies')}>
-            <MessageSquareText size={19} color={cw.sub} strokeWidth={2} />
-          </Pressable>
-        )}
         {right}
       </View>}
       {banner}
-      {pinShown ? (
+      {pinShown && !noBody ? (
         <Pressable onPress={() => { jumpTo(String(pinShown.id)); setPinIdx((pinAt + 1) % pins.length); }} style={styles.pinBar}>
           {pins.length > 1 ? (
             <View style={styles.pinTicks}>
@@ -440,8 +443,8 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
           never resized (resizing the list stuttered on slower phones); the
           clip keeps the slid-up top from covering the header. The wallpaper
           stays put behind it. */}
-      <View style={styles.bodyClip}>
-      <Wallpaper />
+      {noBody ? <View style={{ flex: 1, backgroundColor: cw.bg }} /> : <View style={styles.bodyClip}>
+      {classic ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} /> : <Wallpaper />}
       <Reanimated.View style={[{ flex: 1 }, reachStyle]}>
       <Reanimated.View style={[{ flex: 1 }, slideStyle]}>
         <Reanimated.View style={{ flex: 1 }} animatedProps={layerProps}>
@@ -496,21 +499,34 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
                   <View style={styles.emptyPill}><Text style={styles.emptyText}>{emptyHint ?? t('No messages yet.')}</Text></View>
                 </View>
               )}
-              renderItem={({ item: r }) => (r.kind === 'day'
-                ? <DayPill label={r.label} />
-                : r.kind === 'album'
-                  ? <AlbumBubble items={r.items} mine={r.mine} first={r.first} slots={slots} onOpenPhoto={openPhoto} onMenu={openMenu}
-                      timeText={fmtMsgTime(r.items[r.items.length - 1].created_at, timeFormat)} />
-                  : <MessageBubble m={r.m} mine={r.mine} first={r.first} slots={slots} byId={byId} onOpenPhoto={openPhoto} onOpenFile={openFile}
+              renderItem={({ item: r }) => (classic ? (r.kind === 'day'
+                ? <ClassicDay label={r.label} />
+                : r.kind === 'note'
+                  ? <ClassicNote label={`${t(NEW_CONTACT_LABEL)} · ${fmtMsgTime(r.m.created_at, timeFormat)}`} />
+                : r.kind === 'msg'
+                  ? <ClassicBubble m={r.m} slots={slots} byId={byId} onOpenPhoto={openPhoto} onOpenFile={openFile}
                       onRetry={onRetry || onlyInBox(r.m) ? retry : undefined} timeText={fmtMsgTime(r.m.created_at, timeFormat)}
                       onRemove={onlyInBox(r.m) ? removeQueued : undefined}
                       extra={bubbleExtra?.(r.m)} onCartLookup={onCartLookup}
+                      onMenu={hasMenu(r.m) ? openMenu : undefined} onJump={jumpTo} />
+                  : null)
+                : r.kind === 'day'
+                ? <DayPill label={r.label} />
+                : r.kind === 'note'
+                  ? <DayPill label={`${t(NEW_CONTACT_LABEL)} · ${fmtMsgTime(r.m.created_at, timeFormat)}`} note />
+                : r.kind === 'album'
+                  ? <AlbumBubble items={r.items} mine={r.mine} first={r.first} group={group} slots={slots} onOpenPhoto={openPhoto} onMenu={openMenu}
+                      timeText={fmtMsgTime(r.items[r.items.length - 1].created_at, timeFormat)} />
+                  : <MessageBubble m={r.m} mine={r.mine} first={r.first} group={group} slots={slots} byId={byId} onOpenPhoto={openPhoto} onOpenFile={openFile}
+                      onRetry={onRetry || onlyInBox(r.m) ? retry : undefined} timeText={fmtMsgTime(r.m.created_at, timeFormat)}
+                      onRemove={onlyInBox(r.m) ? removeQueued : undefined}
+                      extra={r.m.deleted_at ? null : bubbleExtra?.(r.m)} onCartLookup={onCartLookup}
                       onMenu={hasMenu(r.m) ? openMenu : undefined} onSwipeReply={canReplyMsg(r.m) ? startReply : undefined}
                       onJump={jumpTo} flash={flashId === String(r.m.id)} />)}
             />
             </MentionContext.Provider>
           )}
-          {!loading && pinned ? (
+          {!loading && pinned && !classic ? (
             // Kept under the header while the chat is slid up.
             <Reanimated.View style={[styles.pinnedDay, pinStyle]} pointerEvents="none"><DayPill label={pinned} floating /></Reanimated.View>
           ) : null}
@@ -532,6 +548,7 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
             fill={fill}
             editing={!!editing}
             mentionables={mentionables}
+            workspaceLook={canReply}
             quickReplies={quickReplies}
             canSendPhotoUrl={!!onSendPhotoUrl}
             addPhotos={addPhotos}
@@ -544,64 +561,49 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
         ) : <View style={{ height: insets.bottom, backgroundColor: '#fff' }} />}
       </Reanimated.View>
       </Reanimated.View>
-      </View>
+      </View>}
       {menu ? (() => {
-        // WhatsApp: the screen dims, the held bubble stays lit where it was
-        // (lifted just enough when it sits low) and a small menu drops down
-        // under it, on the bubble's side.
-        const { m, rect, row } = menu;
-        const items: { key: string; label: string; Icon: LucideIcon; danger?: boolean; onPress: () => void }[] = pinStep
-          ? ([[1, '24 hours'], [7, '7 days'], [30, '30 days']] as const).map(([d, label]) => ({ key: `p${d}`, label: t(label), Icon: Clock, onPress: () => pinMsg(m, d) }))
+        // Web ChatPanel: the screen dims and a sheet rises from the bottom
+        // (a centred card on a wide screen) with the message's words on its
+        // first line, then the actions as plain rows; "Pin" turns it into the
+        // "how long" step. Drawn inside this screen, not as a pop-up window
+        // (a window taking the focus made the keyboard hide and come back),
+        // so it sits on top of an open keyboard.
+        const { m } = menu;
+        const items: { key: string; label: string; danger?: boolean; onPress: () => void }[] = pinStep
+          ? ([[1, '24 hours'], [7, '7 days'], [30, '30 days']] as const).map(([d, label]) => ({ key: `p${d}`, label: t(label), onPress: () => pinMsg(m, d) }))
           : [
-              ...(canReplyMsg(m) ? [{ key: 'reply', label: t('Reply'), Icon: CornerUpLeft, onPress: () => startReply(m) }] : []),
-              ...(canCopyMsg(m) ? [{ key: 'copy', label: t('Copy'), Icon: Copy, onPress: () => { void copyMsg(m); } }] : []),
-              ...(canEditMsg(m) ? [{ key: 'edit', label: t('Edit'), Icon: Pencil, onPress: () => startEdit(m) }] : []),
+              ...(canReplyMsg(m) ? [{ key: 'reply', label: t('Reply'), onPress: () => startReply(m) }] : []),
+              ...(canCopyMsg(m) ? [{ key: 'copy', label: t('Copy'), onPress: () => { void copyMsg(m); } }] : []),
+              // Web order: Reply, Copy, the extra actions, Edit, Pin, Delete.
+              ...extraActions(m).map((a, i) => ({ key: `x${i}`, label: a.label, onPress: () => { setMenu(null); a.onPress(); } })),
+              ...(canEditMsg(m) ? [{ key: 'edit', label: t('Edit'), onPress: () => startEdit(m) }] : []),
               ...(canPinMsg(m) ? [isPinned(m)
-                ? { key: 'unpin', label: t('Unpin'), Icon: PinOff, onPress: () => pinMsg(m, null) }
-                : { key: 'pin', label: t('Pin'), Icon: Pin, onPress: () => setPinStep(true) }] : []),
-              ...extraActions(m).map((a, i) => ({ key: `x${i}`, label: a.label, Icon: MapPin, onPress: () => { setMenu(null); a.onPress(); } })),
-              ...(canDeleteMsg(m) ? [{ key: 'del', label: t('Delete'), Icon: Trash2, danger: true, onPress: () => deleteMsg(m) }] : []),
+                ? { key: 'unpin', label: t('Unpin'), onPress: () => pinMsg(m, null) }
+                : { key: 'pin', label: t('Pin'), onPress: () => setPinStep(true) }] : []),
+              ...(canDeleteMsg(m) ? [{ key: 'del', label: t('Delete for everyone'), danger: true, onPress: () => deleteMsg(m) }] : []),
             ];
-        const menuH = items.length * ITEM_H + (pinStep ? PIN_HEAD_H : 0) + 8;
-        const topLimit = insets.top + 8;
-        const bottomLimit = frame.h - (menu.kb || insets.bottom) - 8;
-        const shift = Math.max(0, Math.min(rect.y + rect.h + 8 + menuH - bottomLimit, rect.y - topLimit));
-        const menuTop = Math.max(topLimit, Math.min(rect.y - shift + rect.h + 8, bottomLimit - menuH));
-        const mine = row.kind !== 'day' && row.mine;
-        const side = mine ? { right: Math.max(8, frame.w - (rect.x + rect.w)) } : { left: Math.max(8, rect.x) };
-        const lift = menuAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -shift] });
-        const rowGap = row.kind !== 'day' && row.first ? 8 : 2;
+        const card = frame.w >= 640;
         return (
-          <View style={styles.menuLayer}>
+          <View style={[styles.menuLayer, card && { justifyContent: 'center', alignItems: 'center' }]}>
             <Animated.View style={[styles.menuScrim, { opacity: menuAnim }]}>
               <Pressable style={{ flex: 1 }} onPress={closeMenu} />
             </Animated.View>
-            {/* The lit copy only answers a file tap (a PDF opens in the viewer). */}
-            <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: rect.y - rowGap, transform: [{ translateY: lift }] }}>
-              <MentionContext.Provider value={mention}>
-                {row.kind === 'msg' ? (
-                  <MessageBubble m={row.m} mine={row.mine} first={row.first} slots={slots} byId={byId} onOpenPhoto={closeMenu} onTap={closeMenu}
-                    onOpenFile={fm => { setMenu(null); openFile(fm); }}
-                    timeText={fmtMsgTime(row.m.created_at, timeFormat)} />
-                ) : row.kind === 'album' ? (
-                  <AlbumBubble items={row.items} mine={row.mine} first={row.first} slots={slots} onOpenPhoto={closeMenu}
-                    timeText={fmtMsgTime(row.items[row.items.length - 1].created_at, timeFormat)} />
-                ) : null}
-              </MentionContext.Provider>
-            </Animated.View>
-            <Animated.View style={[styles.drop, side, { top: menuTop }, {
+            <Animated.View style={[styles.sheet, card ? styles.sheetCard : { marginBottom: menu.kb, paddingBottom: menu.kb ? 0 : insets.bottom }, {
               opacity: menuAnim,
-              transform: [
-                { translateY: menuAnim.interpolate({ inputRange: [0, 1], outputRange: [-12 - shift, 0] }) },
-                { scale: menuAnim.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) },
-              ],
+              transform: [{ translateY: menuAnim.interpolate({ inputRange: [0, 1], outputRange: [card ? 12 : 40, 0] }) }],
             }]}>
-              {pinStep ? <Text style={styles.dropHead}>{t('Choose how long your pin lasts')}</Text> : null}
-              {items.map(({ key, label, Icon, danger, onPress }, i) => (
+              <Text style={styles.sheetHead} numberOfLines={1}>{(m.body?.trim() ? m.body : quoteSnippet(m)).replace(/\s+/g, ' ')}</Text>
+              {pinStep ? (
+                <>
+                  <Text style={styles.sheetTitle}>{t('Choose how long your pin lasts')}</Text>
+                  <Text style={styles.sheetSub}>{t('You can unpin at any time.')}</Text>
+                </>
+              ) : null}
+              {items.map(({ key, label, danger, onPress }) => (
                 <Pressable key={key} onPress={onPress}
-                  style={({ pressed }) => [styles.dropItem, i > 0 && styles.dropLine, pressed && { backgroundColor: cw.field }]}>
-                  <Text style={[styles.dropText, danger && { color: cw.danger }]}>{label}</Text>
-                  <Icon size={19} color={danger ? cw.danger : cw.text} strokeWidth={2} />
+                  style={({ pressed }) => [styles.sheetItem, pressed && { backgroundColor: danger ? '#fef2f2' : '#f9fafb' }]}>
+                  <Text style={[styles.sheetText, danger && { color: '#dc2626' }]}>{label}</Text>
                 </Pressable>
               ))}
             </Animated.View>
@@ -610,40 +612,26 @@ export function AdminThread({ draftKey, msgActions, bubbleExtra, fillText, onCar
       })() : null}
       <AdminLightbox key={photo ? `${photo.index}:${photo.urls.join('|')}` : 'none'} urls={photo?.urls ?? null} index={photo?.index ?? 0} onClose={() => setPhoto(null)} />
       <FileViewer file={fileView} onClose={() => setFileView(null)} />
-      {qrOpen && (
-        <Modal transparent animationType="fade" visible onRequestClose={() => setQrOpen(false)} statusBarTranslucent>
-          <Pressable style={styles.qrDim} onPress={() => setQrOpen(false)}>
-            <Pressable style={[styles.qrSheet, { paddingBottom: 8 + insets.bottom }]} onPress={() => {}}>
-              <Text style={styles.qrTitle}>{t('Quick replies')}</Text>
-              <ScrollView style={{ maxHeight: 420 }}>
-                {(quickReplies ?? []).map(r => (
-                  <Pressable key={r.id} onPress={() => pickQuick(r)} style={({ pressed }) => [styles.qrRow, pressed && { backgroundColor: cw.field }]}>
-                    <Text style={styles.qrShortcut}>/{r.shortcut}</Text>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      {!!r.text && <Text style={styles.qrText} numberOfLines={2}>{r.text}</Text>}
-                      {r.images.length > 0 && (
-                        <View style={{ flexDirection: 'row', gap: 4, marginTop: 4 }}>
-                          {r.images.slice(0, 4).map(u => <Image key={u} source={{ uri: u }} style={styles.qrThumb} contentFit="cover" />)}
-                          {r.images.length > 4 && <Text style={styles.qrMore}>+{r.images.length - 4}</Text>}
-                        </View>
-                      )}
-                    </View>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </Pressable>
-          </Pressable>
-        </Modal>
-      )}
     </View>
   );
 }
+
+/** A row of the thread: the shared kinds plus the web's "on your phone only"
+ *  note (ChatPanel isNewContactNote), drawn as a small centred note. */
+type Row = BaseRow | { kind: 'note'; key: string; m: Msg };
+/** A WhatsApp message Meta delivered to the phone only (web NEW_CONTACT_RE). */
+const NEW_CONTACT_RE = /^(👋 New contact —|⚠️ First message from a new contact|📱 Message on your phone only —)/;
+const isNewContactNote = (m: Msg) => m.sender_type === 'customer' && !m.image_url && !m.file_url && NEW_CONTACT_RE.test(m.body ?? '');
+const NEW_CONTACT_LABEL = "📱 Message on your phone only — WhatsApp didn't pass it to GiokX";
+/** Photos sent together share one bubble (web ChatPanel albumable). */
+const albumable = (m: Msg) => !!m.image_url && !m.reply_to_id && !m.failed && !(m as any).ad_referral && !m.deleted_at
+  && (!m.body?.trim() || /\.(jpe?g|png|gif|webp|heic|heif|avif)$/i.test(m.body.trim()));
 
 /** Day separators, runs from one sender (the tail sits on the first) and
  *  photo albums (components/chat/format buildRows), the office's own messages
  *  on the right. */
 const isMine = (m: Msg) => m.sender_type === 'admin';
-function buildRowsAdmin(messages: Msg[]): Row[] {
+function buildRowsAdmin(messages: Msg[], classic = false): Row[] {
   const out: Row[] = [];
   let lastDay = '', lastSender = '';
   for (let i = 0; i < messages.length; i++) {
@@ -654,10 +642,16 @@ function buildRowsAdmin(messages: Msg[]): Row[] {
       lastDay = day; lastSender = '';
       out.push({ kind: 'day', key: `d-${m.id}`, label: dayLabel(m.created_at) });
     }
+    if (isNewContactNote(m)) {
+      // Not a message anyone wrote: a small note, like the day chip.
+      lastSender = '';
+      out.push({ kind: 'note', key: m.id, m });
+      continue;
+    }
     const sender = mine ? 'me' : whoKey(m);
     const first = sender !== lastSender;
     lastSender = sender;
-    if (albumable(m)) {
+    if (!classic && albumable(m)) {
       const album = [m];
       while (i + album.length < messages.length) {
         const nx = messages[i + album.length], prev = album[album.length - 1];
@@ -696,8 +690,6 @@ export function CrewStrip({ children }: { children: ReactNode }) {
   return <View style={styles.crew}>{children}</View>;
 }
 
-const ITEM_H = 46;
-const PIN_HEAD_H = 36;
 
 /** Header and crew strip: the app's cream, a shade lighter than the chat. */
 const HEAD = '#ffffff';
@@ -733,23 +725,16 @@ const styles = StyleSheet.create({
   pinText: { fontSize: 14, color: cw.sub },
   menuLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, justifyContent: 'flex-end' },
   menuScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(11,20,26,0.45)' },
-  drop: { position: 'absolute', width: 232, backgroundColor: '#fff', borderRadius: 14, paddingVertical: 4, overflow: 'hidden', boxShadow: '0 10px 30px rgba(15,23,42,0.25)' },
-  dropHead: { height: PIN_HEAD_H, paddingHorizontal: 16, paddingTop: 10, fontSize: 13, color: cw.sub },
-  dropItem: { height: ITEM_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
-  dropLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#e5e7eb' },
-  dropText: { fontSize: 17, color: cw.text },
+  sheet: { width: '100%', backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden', boxShadow: '0 10px 30px rgba(15,23,42,0.25)' },
+  sheetCard: { width: 320, borderRadius: 16 },
+  sheetHead: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 10, fontSize: 13, color: '#6b7280', borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
+  sheetTitle: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4, fontSize: 17, fontWeight: '600', color: '#1f2937' },
+  sheetSub: { paddingHorizontal: 20, paddingBottom: 8, fontSize: 14.5, color: '#6b7280' },
+  sheetItem: { paddingHorizontal: 20, paddingVertical: 14 },
+  sheetText: { fontSize: 17, color: '#1f2937' },
   strip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, backgroundColor: cw.field, borderLeftWidth: 3, borderLeftColor: cw.accent },
   stripTitle: { fontSize: 13.5, fontWeight: '600', color: cw.accent },
   stripText: { fontSize: 13.5, color: cw.sub },
   stripX: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  qrBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  qrDim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  qrSheet: { backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 8, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  qrTitle: { fontSize: 15, fontWeight: '600', color: cw.text, paddingHorizontal: 16, paddingVertical: 10 },
-  qrRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: cw.line },
-  qrShortcut: { fontSize: 13.5, fontWeight: '700', color: cw.accent, minWidth: 56 },
-  qrText: { fontSize: 14, color: cw.text },
-  qrThumb: { width: 36, height: 36, borderRadius: 6, backgroundColor: cw.field },
-  qrMore: { fontSize: 12, color: cw.sub, alignSelf: 'center' },
   crew: { paddingHorizontal: 16, paddingVertical: 7, backgroundColor: HEAD, borderBottomWidth: 1, borderBottomColor: cw.line },
 });

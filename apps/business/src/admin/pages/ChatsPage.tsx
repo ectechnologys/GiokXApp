@@ -11,6 +11,7 @@
 // by the shell, as the web's always-mounted inbox); this page tells it what
 // is on screen and reads the shared state from it.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { DarkChat, useAdminTheme } from '../theme/dark';
 import { Plus, Settings2, Trash2, UsersRound } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
@@ -58,9 +59,11 @@ const NO_TEAM = {
  *  booking id. Opened each time a new value is passed, and again whenever
  *  `openChatNonce` changes (the shell bumps it on every notification tap, so
  *  the same chat re-opens). */
-export function ChatsPage({ openChat: initialChatId, openChatNonce }: { openChat?: string; openChatNonce?: number } = {}) {
+function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?: string; openChatNonce?: number } = {}) {
   const { tenantId } = useAdmin();
   const menu = useMenu();
+  // The dashboard's dark mode — the Chats screen follows it and can flip it (web onToggleDark).
+  const { dark, setDark } = useAdminTheme();
   const insets = useSafeAreaInsets();
   const wide = useWideChats();
   const qc = useQueryClient();
@@ -692,6 +695,8 @@ export function ChatsPage({ openChat: initialChatId, openChatNonce }: { openChat
         activeId={wsActive}
         onSelect={wsSelect}
         timeFormat={timeFormat}
+        theme={dark ? 'dark' : 'light'}
+        onToggleTheme={() => setDark(!dark)}
         leading={menu.isMobile ? (
           <Pressable onPress={menu.openMenu} accessibilityLabel="Open menu">{menu.renderLogo(34)}</Pressable>
         ) : undefined}
@@ -749,4 +754,11 @@ export function ChatsPage({ openChat: initialChatId, openChatNonce }: { openChat
       </ChatWorkspace>
     </View>
   );
+}
+
+
+/** In the dashboard's dark mode the Chats workspace uses its own dark palette
+ *  (web ChatWorkspace theme={dark ? 'dark' : 'light'}). */
+export function ChatsPage(props: Parameters<typeof ChatsPageInner>[0]) {
+  return <DarkChat><ChatsPageInner {...props} /></DarkChat>;
 }

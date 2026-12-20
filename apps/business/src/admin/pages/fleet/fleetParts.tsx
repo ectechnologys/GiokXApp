@@ -394,7 +394,7 @@ export function ActivityPanel({ van, color, active, onBack, onPick }: {
           <Pressable onPress={() => setDay(d => shiftDate(d, -1))} accessibilityLabel="Previous day" style={f.dayBtn}>
             <ChevronLeft size={16} color={gray[600]} strokeWidth={2} />
           </Pressable>
-          <DateField value={day} onChange={(v) => { if (v) setDay(v > today ? today : v); }} />
+          <DateField value={day} max={today} onChange={(v) => { if (v) setDay(v > today ? today : v); }} />
           <Pressable onPress={() => setDay(d => (d >= today ? d : shiftDate(d, 1)))} disabled={isToday} accessibilityLabel="Next day"
             style={[f.dayBtn, isToday && { opacity: 0.4 }]}>
             <ChevronRight size={16} color={gray[600]} strokeWidth={2} />

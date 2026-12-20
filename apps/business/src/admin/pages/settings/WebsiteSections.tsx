@@ -2,8 +2,7 @@
 // SizeSlider, TextField, ItemListEditor, GalleryEditor and FieldLangToggle
 // (SettingsPage.tsx / components/FieldLangToggle.tsx). Same data, same texts.
 // Phone changes: section rows drag by the ≡ handle as on the web (hold it,
-// then drag; the order is saved once, on release) and also keep up / down
-// arrows as the touch fallback; range inputs are a touch slider with the same
+// then drag; the order is saved once, on release); range inputs are a touch slider with the same
 // min / max / step.
 import { Ban, ChevronDown, ChevronUp, Compass, Eye, FileEdit, Plus, Trash2, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
@@ -200,13 +199,6 @@ export function SectionsManager({ tenantId, site, onUpdate }: { tenantId: string
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const editSection = editIdx !== null ? sections[editIdx] : null;
 
-  const move = (from: number, to: number) => {
-    if (to < 0 || to >= sections.length || from === to) return;
-    const next = [...sections];
-    const [item] = next.splice(from, 1);
-    next.splice(to, 0, item);
-    onUpdate(next);
-  };
   const toggleVisible = (i: number) => onUpdate(sections.map((s, idx) => idx === i ? { ...s, visible: !s.visible } : s));
   const setVariant   = (i: number, v: SectionVariant) => onUpdate(sections.map((s, idx) => idx === i ? { ...s, variant: v } : s));
   const remove       = (i: number) => onUpdate(sections.filter((_, idx) => idx !== i));
@@ -243,14 +235,6 @@ export function SectionsManager({ tenantId, site, onUpdate }: { tenantId: string
             style={[w.row, !s.visible && { opacity: 0.5 }, dragging && w.rowDrag, dragging && { transform: [{ translateY: shift }] }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <DragHandle onStart={() => startDrag(s.id)} onMove={moveDrag} onEnd={endDrag} />
-              <View style={{ alignItems: 'center' }}>
-                <Pressable onPress={() => move(i, i - 1)} disabled={i === 0} hitSlop={4} accessibilityLabel="Move up" style={{ opacity: i === 0 ? 0.3 : 1 }}>
-                  <ChevronUp size={14} color={gray[400]} />
-                </Pressable>
-                <Pressable onPress={() => move(i, i + 1)} disabled={i === sections.length - 1} hitSlop={4} accessibilityLabel="Move down" style={{ opacity: i === sections.length - 1 ? 0.3 : 1 }}>
-                  <ChevronDown size={14} color={gray[400]} />
-                </Pressable>
-              </View>
               <View style={w.emoji}><Text style={{ fontSize: 16 }}>{def.icon}</Text></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -292,7 +276,7 @@ export function SectionsManager({ tenantId, site, onUpdate }: { tenantId: string
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 4, paddingTop: 4 }}>
         <Compass size={12} color={gray[400]} strokeWidth={2} style={{ marginTop: 1 }} />
         <Text style={{ flex: 1, fontSize: 10, color: gray[400] }}>
-          Tap the compass to show a section in the top bar menu. Hold ≡ and drag, or use the arrows, to reorder.
+          Tap the compass to show a section in the top bar menu. Hold ≡ and drag to reorder.
           {navCount > 5 && <Text style={{ color: '#d97706', fontWeight: '600' }}> · Only the first 5 will appear.</Text>}
         </Text>
       </View>

@@ -253,7 +253,7 @@ export function PublicHolidaysSettings({ tenantId }: { tenantId: string }) {
       <SettingCard title="Add a custom holiday" subtitle="For company-specific or local holidays not in the standard country lists.">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 }}>
           <View style={{ flexGrow: 1, flexBasis: 160, maxWidth: twoCol ? 200 : undefined }}>
-            <DateField label="Date" value={manualDate} onChange={setManualDate} placeholder="Pick a date" />
+            <DateField label="Date" value={manualDate} onChange={setManualDate} />
           </View>
           <View style={{ flexGrow: 1, flexBasis: 180 }}>
             <Input label="Name" value={manualName} onChangeText={setManualName} placeholder="e.g. Company anniversary" />

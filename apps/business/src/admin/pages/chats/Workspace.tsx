@@ -3,11 +3,11 @@
 // top; the open conversation beside it on a wide screen (a fold phone opened
 // up) or in its place on a phone. Long-press a chat for its menu (web: right
 // click / long press): Mark as unread / read, Pin / Unpin, Delete group.
-// Light theme only, as the app's admin is.
+// The header's Moon / Sun switch flips the admin's dark mode, as the web's.
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import {
-  CalendarDays, Check, CheckCheck, CircleAlert, Clock, Crown, Globe, MailOpen, MessageCircle, MessageSquareDot, Pin, PinOff, Search, User, Users, X,
+  CalendarDays, Check, CheckCheck, CircleAlert, Clock, Crown, Globe, MailOpen, MessageCircle, MessageSquareDot, Moon, Pin, PinOff, Search, Sun, User, Users, X,
 } from 'lucide-react-native';
 import { createContext, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
@@ -162,8 +162,12 @@ export const BackUnreadContext = createContext(0);
 // ── Workspace ──────────────────────────────────────────────────────────────
 export function ChatWorkspace({
   conversations: listed, draftKeyFor, activeId, onSelect, timeFormat = '12h', title, leading, loading, children, topInset = 0, bottomInset = 0,
-  pinned = [], onPinnedChange, onMarkUnread, headerActions, overlay, menuExtras, onSearchChange, searchMatches,
+  pinned = [], onPinnedChange, onMarkUnread, headerActions, overlay, menuExtras, onSearchChange, searchMatches, theme = 'light', onToggleTheme,
 }: {
+  /** The dashboard's light / dark mode (web ChatWorkspace theme). */
+  theme?: 'light' | 'dark'
+  /** The Moon / Sun switch beside "New group" (web onToggleTheme). */
+  onToggleTheme?: () => void
   onSearchChange?: (q: string) => void
   searchMatches?: Set<string>
   /** The chat box's draft key for a conversation id (web draftKeyFor): a chat
@@ -362,6 +366,13 @@ export function ChatWorkspace({
         {leading}
         <Text style={s.title}>{title ?? t('Chats')}</Text>
         {headerActions}
+        {onToggleTheme && (
+          <Pressable onPress={onToggleTheme} hitSlop={4}
+            accessibilityLabel={theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
+            style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}>
+            {theme === 'dark' ? <Sun size={18} color={cw.sub} strokeWidth={2} /> : <Moon size={18} color={cw.sub} strokeWidth={2} />}
+          </Pressable>
+        )}
       </View>
       <View style={s.searchWrap}>
         <View style={s.search}>

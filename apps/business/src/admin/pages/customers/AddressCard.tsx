@@ -76,7 +76,7 @@ export function AddressCard({
         </View>
         <View style={cell}>
           <Text style={cs.smallLabel}>Postcode</Text>
-          <Field value={data.postcode} onChangeText={v => set('postcode', v)} keyboardType="number-pad" />
+          <Field value={data.postcode} onChangeText={v => set('postcode', v)} />
         </View>
       </View>
 
@@ -88,7 +88,7 @@ export function AddressCard({
           if (unit.trim()) geocodeWithUnit(unit, p.address)
         }} />
 
-      {HAS_MAP ? (
+      {HAS_MAP && (
         <PinMap coords={pinCoords} placeholder={!hasPin} onCoordsChange={c => onChangeRef.current({ ...dataRef.current, lat: c.lat, lng: c.lng })}>
           <View style={cs.lobbyRow}>
             <Text style={cs.lobbyLabel}>Lobby / guard notes <Text style={{ fontWeight: '400', color: gray[400] }}>(optional)</Text></Text>
@@ -96,11 +96,6 @@ export function AddressCard({
               value={data.lobby_note} onChangeText={v => set('lobby_note', v)} style={cs.lobbyInput} />
           </View>
         </PinMap>
-      ) : (
-        <View>
-          <Text style={cs.smallLabel}>Lobby / guard notes (optional)</Text>
-          <Field placeholder="e.g. Main entrance at Block B..." value={data.lobby_note} onChangeText={v => set('lobby_note', v)} />
-        </View>
       )}
       {/* Coverage — a warning only; the team may serve an address out of area. */}
       <AdminCoverageNote tenantId={tenantId} coords={hasPin ? pinCoords : null} />

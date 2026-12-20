@@ -10,7 +10,8 @@ import { AdminChatSection } from './pages/chats/AdminChatSection';
 import { PlaceMap } from './PlaceMap';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, CheckCircle2, ChevronDown, Clock, Coins, Copy, Crown, ExternalLink, Gift, Hash, Home, Mail, MapPin, Move, Pencil, Phone, User, X } from 'lucide-react-native';
+import { CheckCircle2, Clock, Coins, Copy, Crown, ExternalLink, Gift, Hash, Home, Mail, MapPin, MessageCircle, Move, Pencil, Phone, User } from 'lucide-react-native';
+import { Select } from './form';
 import * as Clipboard from 'expo-clipboard';
 import { ActivityIndicator } from 'react-native';
 import { ask, tell } from './dialogs';
@@ -38,7 +39,7 @@ type Bill = { id: string; payment_status: 'paid' | 'cash' | 'redemption'; total_
 export function AppointmentDetail({
   booking: b, onClose, initialPointsRedeemed = 0, initialIsMember = false, initialAddonsMember,
   initialBilledTotal = 0, initialBilledTax = 0, initialBilledSubtotal, initialBilledTaxRate, initialBilledTaxMode,
-  initialPkgApplied = 0, initialBilledBreakdown, initialBills, onStatusChange, onPaymentChange, onEdit, onDelete,
+  initialPkgApplied = 0, initialBilledBreakdown, initialBills, initialCustPrefs, onStatusChange, onPaymentChange, onEdit, onDelete,
 }: {
   booking: Booking
   onClose: () => void
@@ -55,6 +56,10 @@ export function AppointmentDetail({
   initialPkgApplied?: number
   initialBilledBreakdown?: Breakdown
   initialBills?: Bill[]
+  /** Per-customer preferences/coins/membership snapshot from the parent's tenant-wide
+   *  membership map (web initialCustPrefs). Seeds the prefs query so the header
+   *  (crown, coin badge, preference chips) renders in its final shape on the first frame. */
+  initialCustPrefs?: any
   onStatusChange: (id: string, s: BookingStatus) => void
   onPaymentChange: (id: string, s: PaymentStatus) => void
   onEdit: () => void
@@ -107,6 +112,9 @@ export function AppointmentDetail({
     },
     enabled: !!booking.customer_phone,
     staleTime: 3000,
+    // Seed from the parent's snapshot; stale at once so the refetch still runs.
+    initialData: initialCustPrefs ?? undefined,
+    initialDataUpdatedAt: 0,
   });
   const custPrefs = custPrefsRaw ?? {};
   const custCoins = Number((custPrefs as any).c_coins ?? 0);
@@ -220,7 +228,6 @@ export function AppointmentDetail({
     enabled: !!booking.customer_phone && !!booking.service_id,
     staleTime: 30000,
   });
-  const [picker, setPicker] = useState<null | 'status' | 'payment'>(null);
 
   // Manual "Email details" (web): the Confirmation template to the customer.
   const custEmail = (booking.customer_email ?? (booking as any).guest_email ?? '') as string;
@@ -343,12 +350,14 @@ export function AppointmentDetail({
   }
   const [detailRedeemPoints, setDetailRedeemPoints] = useState<number>(0)
   const [showRedeemInput, setShowRedeemInput] = useState(false)
+  // The typed text, so "1." / "1.5" can be entered (web <input type=number> keeps it).
+  const [redeemText, setRedeemText] = useState('')
 
   const handlePaymentChange = async (p: PaymentStatus) => {
     if (p === 'redemption' && localPayment !== 'redemption') {
       // Switching TO redemption — always show input to enter amount
       setLocalPayment(p)
-      setDetailRedeemPoints(0)
+      setDetailRedeemPoints(0); setRedeemText("")
       setShowRedeemInput(true)
       return
     }
@@ -400,7 +409,7 @@ export function AppointmentDetail({
 
       wasLocalRefund.current = true
       setPointsRedeemedOverride(0)
-      setDetailRedeemPoints(0)
+      setDetailRedeemPoints(0); setRedeemText("")
       setShowRedeemInput(false)
       // Delay invalidation — let parent's onPaymentChange finish marking billing as 'refund' first
       setTimeout(() => {
@@ -573,23 +582,39 @@ export function AppointmentDetail({
     return fmtTime(`${String(Math.floor(tot / 60) % 24).padStart(2, '0')}:${String(tot % 60).padStart(2, '0')}`);
   };
   const timeRange = [fmtTime(b.start_time ?? ''), endOf(b.start_time ?? '', durationMins)].filter(Boolean).join(' – ');
+  // Payment choices (web gate): once SETTLED (cash / paid / redemption / package)
+  // the only move is Refund; unpaid / refunded keep the full list.
+  const payOpts = (() => {
+    const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+    const settled = localPayment === 'cash' || localPayment === 'paid' || localPayment === 'redemption' || localPayment === 'package';
+    return settled
+      ? [{ value: localPayment as string, label: cap(localPayment) }, { value: 'refund', label: 'Refund' }]
+      : [
+          { value: 'unpaid', label: 'Unpaid' }, { value: 'cash', label: 'Cash' }, { value: 'paid', label: 'Paid' },
+          { value: 'redemption', label: 'Redemption' },
+          ...(hasMatchingPackage || (localPayment as string) === 'package' ? [{ value: 'package', label: 'Package' }] : []),
+          { value: 'refund', label: 'Refund' },
+        ];
+  })();
   const date = b.booking_date ? format(new Date(`${b.booking_date}T00:00:00`), 'MMMM d, yyyy') : '';
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onClose}>
       <View style={[d.dim, { paddingTop: insets.top + 16, paddingBottom: (kb || insets.bottom) + 16 }]}>
+        {/* web Modal: a click on the backdrop closes the dialog. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View style={d.box}>
           <View style={d.head}>
             <View style={d.headIcon}><User size={16} color={blue} strokeWidth={2} /></View>
             <Text style={d.title}>Appointment Details</Text>
             <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close">
-              <X size={18} color={gray[400]} />
+              <Text style={{ fontSize: 20, lineHeight: 20, color: gray[400], paddingHorizontal: 4 }}>×</Text>
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
             <View style={d.panel}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                {member && <Crown size={18} color="#eab308" strokeWidth={2} />}
+                {member && <Crown size={16} color="#facc15" strokeWidth={2} />}
                 <Text style={d.name} numberOfLines={2}>{b.customer_name}</Text>
                 {(custPrefs as any).c_coins != null && (
                   <View style={d.coins}>
@@ -599,14 +624,15 @@ export function AppointmentDetail({
                 )}
               </View>
               {!!b.customer_email && (
-                <View style={d.row}><Mail size={15} color={gray[500]} /><Text style={d.rowText}>{b.customer_email}</Text></View>
+                <View style={d.row}><Mail size={14} color={gray[500]} strokeWidth={2} /><Text style={[d.rowText, { color: gray[500], flexShrink: 1 }]} numberOfLines={1}>{b.customer_email}</Text></View>
               )}
               {!!b.customer_phone && (
                 <View style={d.row}>
-                  <Phone size={15} color={gray[500]} />
-                  <Text style={d.rowText} onPress={() => Linking.openURL(`tel:${fullPhone.replace(/[^\d+]/g, '')}`)}>{fullPhone}</Text>
+                  <Phone size={14} color={gray[500]} strokeWidth={2} />
+                  <Text style={[d.rowText, { color: gray[500] }]}>{fullPhone}</Text>
                   {!!wa && (
                     <Pressable onPress={() => Linking.openURL(wa)} style={d.wa}>
+                      <MessageCircle size={12} color="#16a34a" strokeWidth={2} />
                       <Text style={{ color: '#16a34a', fontSize: 12, fontWeight: '500' }}>WhatsApp</Text>
                     </Pressable>
                   )}
@@ -621,7 +647,7 @@ export function AppointmentDetail({
               )}
               {!!booking.address && (
                 <View style={[d.row, { alignItems: 'flex-start' }]}>
-                  <MapPin size={15} color={gray[500]} style={{ marginTop: 2 }} />
+                  <MapPin size={14} color={gray[400]} strokeWidth={2} style={{ marginTop: 2 }} />
                   <View style={{ flex: 1 }}>
                     {pin ? (
                       <Text style={d.rowText} onPress={() => setMapOpen(true)} accessibilityRole="button">{address}</Text>
@@ -631,9 +657,9 @@ export function AppointmentDetail({
                     {!!(b as any).address_notes && <Text style={{ fontSize: 12, color: gray[400], fontStyle: 'italic', marginTop: 2 }}>{(b as any).address_notes}</Text>}
                   </View>
                   {pin ? (
-                    <Pressable onPress={() => setMapOpen(true)} hitSlop={8} accessibilityLabel="Show on map"><ExternalLink size={16} color={blue} /></Pressable>
+                    <Pressable onPress={() => setMapOpen(true)} hitSlop={8} accessibilityLabel="Show on map"><ExternalLink size={14} color="#60a5fa" /></Pressable>
                   ) : !!mapUrl && (
-                    <Pressable onPress={() => Linking.openURL(mapUrl)} hitSlop={8}><ExternalLink size={16} color={blue} /></Pressable>
+                    <Pressable onPress={() => Linking.openURL(mapUrl)} hitSlop={8}><ExternalLink size={14} color="#60a5fa" /></Pressable>
                   )}
                   {mapOpen && pin && (
                     <PlaceMap place={pin} externalUrl={mapUrl} title={[booking.unit_number, booking.address].filter(Boolean).join(', ')} onClose={() => setMapOpen(false)} />
@@ -643,19 +669,19 @@ export function AppointmentDetail({
             </View>
 
             <View style={{ flexDirection: 'row', gap: 12 }}>
-              <View style={[d.panel, { flex: 1 }]}><Text style={d.k}>DATE</Text><Text style={d.v}>{date}</Text></View>
-              <View style={[d.panel, { flex: 1 }]}><Text style={d.k}>TIME</Text><Text style={d.v}>{timeRange}</Text></View>
+              <View style={[d.dt, { flex: 1 }]}><Text style={d.k}>DATE</Text><Text style={d.v}>{date}</Text></View>
+              <View style={[d.dt, { flex: 1 }]}><Text style={d.k}>TIME</Text><Text style={d.v}>{timeRange}</Text></View>
             </View>
 
             <View style={d.lines}>
               <View style={d.line}>
-                <Home size={16} color={gray[500]} />
-                <Text style={[d.lineName, { fontWeight: '600', color: gray[900] }]}>{b.service_name ?? 'Service'}</Text>
-                <Text style={[d.linePrice, { fontWeight: '600', color: gray[900] }]}>{money(servicePrice)}</Text>
+                <Home size={16} color={gray[400]} strokeWidth={2} />
+                <Text style={[d.lineName, { fontWeight: '500', color: gray[800] }]}>{b.service_name ?? 'Service'}</Text>
+                <Text style={[d.linePrice, { fontWeight: '600', color: gray[800] }]}>{money(servicePrice)}</Text>
               </View>
               {lines.map((l) => (
                 <View key={l.id} style={d.line}>
-                  <Gift size={15} color={gray[400]} />
+                  <Gift size={14} color={gray[300]} strokeWidth={2} />
                   <Text style={d.lineName}>{l.name}</Text>
                   <Text style={d.linePrice}>{money(l.price)}</Text>
                 </View>
@@ -681,13 +707,13 @@ export function AppointmentDetail({
                   <Text style={d.smallText}>{money(detailRound)}</Text>
                 </View>
               )}
-              <View style={[d.line, { backgroundColor: gray[50] }]}>
-                <Text style={[d.lineName, { fontWeight: '600', color: gray[500], letterSpacing: 0.5, fontSize: 13 }]}>TOTAL</Text>
-                <Text style={[d.linePrice, { fontWeight: '700', color: gray[900], fontSize: 15 }]}>{money(totalWithTax)}</Text>
+              <View style={[d.line, { backgroundColor: gray[50], borderTopColor: gray[200] }]}>
+                <Text style={[d.lineName, { fontWeight: '600', color: gray[500], letterSpacing: 0.5, fontSize: 12 }]}>TOTAL</Text>
+                <Text style={[d.linePrice, { fontWeight: '700', color: gray[900], fontSize: 14 }]}>{money(totalWithTax)}</Text>
               </View>
               {/* Package flow: Package Applied, then what the bills cover beyond it. */}
               {pkgApplied > 0 && (
-                <Row tone="sky" label="Package Applied" value={`-${money(pkgApplied)}`} />
+                <Row tone="blue" label="Package Applied" value={`-${money(pkgApplied)}`} />
               )}
               {pkgApplied > 0 && localPayment === 'package' && totalAmount - pkgApplied > 0 && (
                 <DueRow amount={money(totalAmount - pkgApplied)} onPaid={() => handlePaymentChange('paid')} onCash={() => handlePaymentChange('cash')} />
@@ -740,17 +766,20 @@ export function AppointmentDetail({
             <View style={{ flexDirection: 'row', gap: 12 }}>
               <View style={[d.sp, { flex: 1 }]}>
                 <Text style={d.k}>STATUS</Text>
-                <Pressable style={d.select} onPress={() => setPicker('status')} accessibilityRole="button">
-                  <Text style={d.selectText}>{STATUS_LABEL[localStatus] ?? localStatus}</Text>
-                  <ChevronDown size={16} color={gray[500]} />
-                </Pressable>
+                {/* web: only Pending / Confirmed / Completed; like a browser <select>, a
+                    value not among them (Cancelled) shows the first option. */}
+                <View style={{ flexDirection: 'row' }}>
+                  <Select title="Status" value={localStatus}
+                    options={['pending', 'confirmed', 'completed'].map((x) => ({ value: x, label: x.charAt(0).toUpperCase() + x.slice(1) }))}
+                    onChange={(v) => { void handleStatusChange(v as BookingStatus); }} />
+                </View>
               </View>
               <View style={[d.sp, { flex: 1 }]}>
                 <Text style={d.k}>PAYMENT</Text>
-                <Pressable style={d.select} onPress={() => setPicker('payment')} accessibilityRole="button">
-                  <Text style={d.selectText}>{PAY_LABEL[localPayment] ?? localPayment}</Text>
-                  <ChevronDown size={16} color={gray[500]} />
-                </Pressable>
+                <View style={{ flexDirection: 'row' }}>
+                  <Select title="Payment" value={localPayment} options={payOpts}
+                    onChange={(v) => { void handlePaymentChange(v as PaymentStatus); }} />
+                </View>
                 {cardInfo && (() => {
                   const cardLabel = cardInfo.card ? `${String(cardInfo.card.brand ?? 'Card').toUpperCase()} ••${cardInfo.card.last4 ?? ''}` : 'no card on file';
                   const l = cardInfo.last;
@@ -769,7 +798,8 @@ export function AppointmentDetail({
                     : l.attempt === 1 ? `Card declined${amt} — payment link sent; retried tomorrow 12:00`
                     : `Card declined again${amt} — payment link sent`;
                   const bad = l && (l.status === 'failed' || l.status === 'unknown' || l.status === 'skipped');
-                  return <Text style={[d.cardNote, bad ? { color: '#b91c1c', backgroundColor: '#fef2f2' } : { color: '#0369a1', backgroundColor: '#f0f9ff' }]}>{line}</Text>;
+                  // web shows l.error as a hover tooltip; a phone has no hover, so a tap shows it.
+                  return <Text onPress={l?.error ? () => { void tell(l.error!); } : undefined} style={[d.cardNote, bad ? { color: '#b91c1c', backgroundColor: '#fef2f2' } : { color: '#0369a1', backgroundColor: '#f0f9ff' }]}>{line}</Text>;
                 })()}
               </View>
             </View>
@@ -780,13 +810,13 @@ export function AppointmentDetail({
                 <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                   <TextInput
                     keyboardType="decimal-pad"
-                    value={detailRedeemPoints ? String(detailRedeemPoints) : ''}
-                    onChangeText={(t) => setDetailRedeemPoints(Math.min(Number(t) || 0, custCoins, totalAmount))}
+                    value={detailRedeemPoints ? (Number(redeemText) === detailRedeemPoints ? redeemText : String(detailRedeemPoints)) : (Number(redeemText) === 0 ? redeemText : '')}
+                    onChangeText={(t) => { const c = t.replace(/[^\d.]/g, ''); setRedeemText(c); setDetailRedeemPoints(Math.min(Number(c) || 0, custCoins, totalAmount)); }}
                     placeholder={`Max ${Math.min(custCoins, totalAmount).toFixed(2)}`}
                     placeholderTextColor={gray[400]}
                     style={d.redeemInput}
                   />
-                  <Pressable onPress={() => setDetailRedeemPoints(Math.min(custCoins, totalAmount))} style={d.maxBtn}>
+                  <Pressable onPress={() => { const m = Math.min(custCoins, totalAmount); setDetailRedeemPoints(m); setRedeemText(String(m)); }} style={d.maxBtn}>
                     <Text style={{ fontSize: 12, fontWeight: '600', color: '#7e22ce' }}>Max</Text>
                   </Pressable>
                 </View>
@@ -798,7 +828,7 @@ export function AppointmentDetail({
                     style={[d.btn, { flex: 1, backgroundColor: '#9333ea', opacity: detailRedeemPoints <= 0 ? 0.4 : 1 }]}>
                     <Text style={{ fontSize: 12, fontWeight: '600', color: '#fff' }}>Confirm Redeem</Text>
                   </Pressable>
-                  <Pressable onPress={() => { setShowRedeemInput(false); setLocalPayment(booking.payment_status); setDetailRedeemPoints(0); }}
+                  <Pressable onPress={() => { setShowRedeemInput(false); setLocalPayment(booking.payment_status); setDetailRedeemPoints(0); setRedeemText(""); }}
                     style={[d.btn, { paddingHorizontal: 14, backgroundColor: gray[100] }]}>
                     <Text style={{ fontSize: 12, fontWeight: '600', color: gray[500] }}>Cancel</Text>
                   </Pressable>
@@ -849,7 +879,7 @@ export function AppointmentDetail({
                 {mailingDetails ? <ActivityIndicator size="small" color={gray[500]} /> : <Mail size={14} color={gray[700]} strokeWidth={2} />}
                 <Text style={d.ghostText}>Email details</Text>
               </Pressable>
-              <Pressable onPress={() => setShowTimeline(true)} style={d.ghost} accessibilityLabel="Job timeline">
+              <Pressable onPress={() => setShowTimeline(true)} style={d.ghost} accessibilityLabel="Job timeline (arrive / start / complete)">
                 <Clock size={14} color={gray[700]} strokeWidth={2} />
               </Pressable>
             </View>
@@ -860,52 +890,14 @@ export function AppointmentDetail({
           </View>
         </View>
       </View>
-      {showTimeline && <JobTimeline tenantId={tenantId} appointmentId={booking.id} is24={((settings as any)?.time_format ?? '12h') === '24h'} onClose={() => setShowTimeline(false)} />}
-      {picker && (() => {
-        const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-        // Same choices as the web: status has no Cancelled here; once a booking
-        // is settled (cash / paid / redemption / package) the only move is Refund.
-        const settled = localPayment === 'cash' || localPayment === 'paid' || localPayment === 'redemption' || localPayment === 'package';
-        const opts: { value: string; label: string }[] = picker === 'status'
-          ? ['pending', 'confirmed', 'completed'].map((x) => ({ value: x, label: cap(x) }))
-          : settled
-            ? [{ value: localPayment, label: cap(localPayment) }, { value: 'refund', label: 'Refund' }]
-            : [
-                { value: 'unpaid', label: 'Unpaid' }, { value: 'cash', label: 'Cash' }, { value: 'paid', label: 'Paid' },
-                { value: 'redemption', label: 'Redemption' },
-                ...(hasMatchingPackage || (localPayment as string) === 'package' ? [{ value: 'package', label: 'Package' }] : []),
-                { value: 'refund', label: 'Refund' },
-              ];
-        const current = picker === 'status' ? localStatus : localPayment;
-        return (
-          <Modal transparent animationType="fade" visible onRequestClose={() => setPicker(null)}>
-            <Pressable style={d.pickDim} onPress={() => setPicker(null)}>
-              <View style={d.pickBox}>
-                <Text style={[d.k, { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }]}>{picker === 'status' ? 'STATUS' : 'PAYMENT'}</Text>
-                {opts.map((o) => (
-                  <Pressable key={o.value} style={({ pressed }) => [d.pickRow, pressed && { backgroundColor: gray[50] }]}
-                    onPress={() => {
-                      const which = picker; setPicker(null);
-                      if (o.value === current) return;
-                      if (which === 'status') void handleStatusChange(o.value as BookingStatus);
-                      else void handlePaymentChange(o.value as PaymentStatus);
-                    }}>
-                    <Text style={{ flex: 1, fontSize: 15, color: gray[900], fontWeight: o.value === current ? '600' : '400' }}>{o.label}</Text>
-                    {o.value === current && <Check size={16} color={blue} />}
-                  </Pressable>
-                ))}
-              </View>
-            </Pressable>
-          </Modal>
-        );
-      })()}
+      {showTimeline && <JobTimeline tenantId={tenantId} appointmentId={booking.id} onClose={() => setShowTimeline(false)} />}
     </Modal>
   );
 }
 
 // The web's "Job timeline": when the team arrived / started / completed and
 // the drivers' legs, from booking_assignments.
-function JobTimeline({ tenantId, appointmentId, is24, onClose }: { tenantId: string; appointmentId: string; is24: boolean; onClose: () => void }) {
+function JobTimeline({ tenantId, appointmentId, onClose }: { tenantId: string; appointmentId: string; onClose: () => void }) {
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ['job-timeline', appointmentId],
     queryFn: async () => {
@@ -916,7 +908,17 @@ function JobTimeline({ tenantId, appointmentId, is24, onClose }: { tenantId: str
     },
     staleTime: 5_000,
   });
-  const fmt = (ts?: string | null) => ts ? format(new Date(ts), is24 ? 'EEE, dd MMM, HH:mm' : 'EEE, dd MMM, hh:mm a') : '—';
+  const { data: is24 = false } = useQuery({
+    queryKey: ['timeline-tf', tenantId],
+    queryFn: async () => {
+      const { data } = await supabase.from('app_settings').select('value').eq('tenant_id', tenantId).eq('id', 'time_format').maybeSingle();
+      return ((((data as any)?.value as any)?.value ?? (data as any)?.value)) === '24h';
+    },
+    staleTime: 60_000,
+  });
+  const fmt = (ts?: string | null) => ts
+    ? new Date(ts).toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: !is24 })
+    : '—';
   const team = rows.filter((r) => r.kind === 'team');
   const minOf = (list: any[], k: string) => list.map((r) => r[k]).filter(Boolean).sort()[0] ?? null;
   const maxOf = (list: any[], k: string) => { const v = list.map((r) => r[k]).filter(Boolean).sort(); return v.length ? v[v.length - 1] : null; };
@@ -933,7 +935,7 @@ function JobTimeline({ tenantId, appointmentId, is24, onClose }: { tenantId: str
     const names = [...new Set(ds.map((x) => x.team_members?.full_name).filter(Boolean))].join(', ');
     return (
       <View style={{ gap: 6 }}>
-        <Text style={d.k}>{title.toUpperCase()}{names ? ` · ${names}` : ''}</Text>
+        <Text style={d.th}>{title.toUpperCase()}{names ? ` · ${names}` : ''}</Text>
         <TRow Icon={Move} label="On the way" value={fmt(minOf(ds, 'started_at'))} />
         <TRow Icon={MapPin} label="Arrived" value={fmt(maxOf(ds, 'completed_at'))} />
       </View>
@@ -944,18 +946,19 @@ function JobTimeline({ tenantId, appointmentId, is24, onClose }: { tenantId: str
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onClose}>
       <View style={d.pickDim}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View style={[d.pickBox, { maxWidth: 420 }]}>
           <View style={d.head}>
             <View style={d.headIcon}><Clock size={16} color={blue} strokeWidth={2} /></View>
             <Text style={d.title}>Job timeline</Text>
-            <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close"><X size={18} color={gray[400]} /></Pressable>
+            <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close"><Text style={{ fontSize: 20, lineHeight: 20, color: gray[400], paddingHorizontal: 4 }}>×</Text></Pressable>
           </View>
           <View style={{ padding: 16, paddingTop: 4, gap: 16 }}>
             {isLoading ? <Text style={{ fontSize: 14, color: gray[400], textAlign: 'center', paddingVertical: 20 }}>Loading…</Text> : (
               <>
                 {team.length > 0 && (
                   <View style={{ gap: 6 }}>
-                    <Text style={d.k}>CLEANING TEAM</Text>
+                    <Text style={d.th}>CLEANING TEAM</Text>
                     <TRow Icon={MapPin} label="Arrived" value={fmt(minOf(team, 'arrived_at'))} />
                     <TRow Icon={Clock} label="Started" value={fmt(minOf(team, 'started_at'))} />
                     <TRow Icon={CheckCircle2} color="#10b981" label="Completed" value={fmt(maxOf(team, 'completed_at'))} />
@@ -978,7 +981,7 @@ function JobTimeline({ tenantId, appointmentId, is24, onClose }: { tenantId: str
 const TONES = {
   green: { bar: '#10b981', bg: '#ecfdf5', fg: '#059669' },
   purple: { bar: '#a855f7', bg: '#faf5ff', fg: '#9333ea' },
-  sky: { bar: '#0ea5e9', bg: '#f0f9ff', fg: '#0284c7' },
+  blue: { bar: '#3b82f6', bg: '#eff6ff', fg: '#2563eb' },
 };
 function Row({ tone, label, value }: { tone: keyof typeof TONES; label: string; value: string }) {
   const t = TONES[tone];
@@ -1014,13 +1017,15 @@ const d = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14 },
   headIcon: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 17, fontWeight: '600', color: gray[900] },
-  panel: { backgroundColor: gray[50], borderRadius: 12, padding: 12, borderWidth: 1, borderColor: gray[100], gap: 8 },
+  panel: { backgroundColor: gray[50], borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
+  dt: { backgroundColor: gray[50], borderRadius: 12, padding: 12, gap: 4 },
+  th: { fontSize: 12, fontWeight: '600', color: gray[500], letterSpacing: 0.5 },
   name: { fontSize: 18, fontWeight: '700', color: gray[900], flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowText: { fontSize: 14, color: gray[700] },
-  wa: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, borderColor: '#bbf7d0', backgroundColor: '#f0fdf4' },
-  k: { fontSize: 11, fontWeight: '600', color: gray[500], letterSpacing: 0.5 },
-  v: { fontSize: 15, fontWeight: '600', color: gray[900] },
+  wa: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, borderColor: '#bbf7d0', backgroundColor: '#f0fdf4' },
+  k: { fontSize: 11, fontWeight: '500', color: gray[400], letterSpacing: 0.5 },
+  v: { fontSize: 14, fontWeight: '600', color: gray[800] },
   lines: { borderWidth: 1, borderColor: gray[100], borderRadius: 12, overflow: 'hidden' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 11, borderTopWidth: 1, borderTopColor: gray[100], marginTop: -1 },
   lineName: { flex: 1, fontSize: 14, color: gray[600] },
@@ -1041,8 +1046,6 @@ const d = StyleSheet.create({
   noteV: { fontSize: 14, color: gray[600], lineHeight: 21 },
   bid: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingTop: 4 },
   sp: { borderWidth: 1, borderColor: gray[100], borderRadius: 12, padding: 12, gap: 8 },
-  select: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#fff' },
-  selectText: { flex: 1, fontSize: 14, color: gray[900] },
   toneRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9, borderLeftWidth: 4, borderTopWidth: 1, borderTopColor: gray[100] },
   due: { paddingHorizontal: 14, paddingVertical: 10, gap: 8, borderTopWidth: 1, borderTopColor: gray[100], backgroundColor: '#fef2f2' },
   btn: { paddingVertical: 8, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
@@ -1051,5 +1054,4 @@ const d = StyleSheet.create({
   maxBtn: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8, backgroundColor: '#f3e8ff' },
   pickDim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', alignItems: 'center', justifyContent: 'center', padding: 32 },
   pickBox: { width: '100%', maxWidth: 320, backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', paddingBottom: 6 },
-  pickRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 13 },
 });

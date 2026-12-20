@@ -18,7 +18,7 @@ export function PlaceMap({ place, title, externalUrl, onClose }: {
   return (
     <Modal transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Pressable onPress={onClose} style={[s.dim, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Pressable onPress={() => {}} style={s.win}>
+        <Pressable onPress={() => {}} style={s.win} accessibilityLabel="Address map">
           <View style={s.head}>
             <Text style={s.title} numberOfLines={1}>{title}</Text>
             {!!externalUrl && (

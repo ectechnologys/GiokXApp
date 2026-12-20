@@ -5,6 +5,7 @@
 import { Ban, BookOpen, CalendarCheck, ChevronDown, CircleCheck, Moon, TriangleAlert, WandSparkles } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { tell } from '../../dialogs';
 import { Select } from '../../form';
 import { blue, gray } from '../../ui';
 import { useServices, useSettings, useWorkingHours } from '../../web/data';
@@ -139,12 +140,13 @@ function IssueRow({ t }: { t: TimeCheck }) {
   );
 }
 
-function Chip({ st, children, small }: { st: typeof STATUS[keyof typeof STATUS]; children: ReactNode; small?: boolean }) {
+function Chip({ st, children, small, tip }: { st: typeof STATUS[keyof typeof STATUS]; children: ReactNode; small?: boolean; tip?: string }) {
+  // The web's title tooltip shows on press.
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: st.bd, backgroundColor: st.bg, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+    <Pressable disabled={!tip} onPress={() => { if (tip) void tell(tip); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: st.bd, backgroundColor: st.bg, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
       <st.Icon size={12} color={st.fg} strokeWidth={2} />
       <Text style={{ fontSize: small ? 11 : 12, color: st.fg }}>{children}</Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -161,7 +163,7 @@ function AllTimes({ report }: { report: SetupReport }) {
         <View key={k} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
           <Text style={{ width: 96, fontSize: 12, fontWeight: '500', color: gray[700] }}>{k}</Text>
           {list.map(t => (
-            <Chip key={t.slot.t} st={STATUS[t.status]}>
+            <Chip key={t.slot.t} st={STATUS[t.status]} tip={STATUS[t.status].label + (t.days?.length ? ` · hidden on ${daysLabel(t.days)}` : '')}>
               {hourLabel(t.slot.t)}
               {t.days?.length ? <Text style={{ opacity: 0.7 }}> · not {daysLabel(t.days)}</Text> : null}
             </Chip>
@@ -330,7 +332,7 @@ function Guide({ start }: { start: number }) {
           <View style={{ marginTop: 8, borderWidth: 1, borderColor: gray[100], borderRadius: 8, overflow: 'hidden', alignSelf: 'flex-start', maxWidth: '100%' }}>
             {rows.map(([d, ts], i) => (
               <View key={d} style={{ flexDirection: 'row', borderTopWidth: i ? 1 : 0, borderTopColor: gray[50] }}>
-                <Text style={{ fontSize: 12, fontWeight: '500', backgroundColor: gray[50], paddingHorizontal: 12, paddingVertical: 4, width: 64 }}>{d}</Text>
+                <Text style={{ fontSize: 12, fontWeight: '500', backgroundColor: gray[50], paddingHorizontal: 12, paddingVertical: 4, width: 64, color: gray[700] }}>{d}</Text>
                 <Text style={{ fontSize: 12, paddingHorizontal: 12, paddingVertical: 4, flexShrink: 1, color: gray[700] }}>{ts}</Text>
               </View>
             ))}

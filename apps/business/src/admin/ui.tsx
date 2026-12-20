@@ -3,7 +3,8 @@
 // uses to switch between the phone menu and the side menu.
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { useAdminDark } from './theme/dark';
 
 export type KeyTone = 'plain' | 'on' | 'ink';
 
@@ -13,10 +14,20 @@ const BODY: Record<KeyTone, [string, string, string]> = {
   ink: ['#545b68', '#1e242e', '#0d1118'],
 };
 
+/** Dark mode (admin-theme.css): near-black bodies lit along the edges; the
+ *  selected one brighter; Today inverts to a light body. */
+const DARK_BODY: Record<KeyTone, { colors: [string, string, string]; text: string; top: number; bottom: number; side: number }> = {
+  plain: { colors: ['#212227', '#1a1b20', '#131416'], text: '#a7b1bd', top: 0.58, bottom: 0.28, side: 0.09 },
+  on: { colors: ['#2b2d33', '#212329', '#17191d'], text: '#fff', top: 0.95, bottom: 0.42, side: 0.2 },
+  ink: { colors: ['#fdfdfd', '#dfe1e6', '#b9bcc4'], text: '#121620', top: 0.95, bottom: 0.5, side: 0.5 },
+};
+
 /** A web "cx-m" button: the gradient body, a lit top edge and a soft cast shadow. */
 export function Key({ tone = 'plain', onPress, children, style, radius = 8, label }: {
   tone?: KeyTone; onPress?: () => void; children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; label?: string;
 }) {
+  const dark = useAdminDark();
+  if (dark) return <DarkKey tone={tone} onPress={onPress} style={style} radius={radius} label={label}>{children}</DarkKey>;
   const color = tone === 'plain' ? '#262c38' : '#fff';
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
@@ -34,7 +45,31 @@ export function Key({ tone = 'plain', onPress, children, style, radius = 8, labe
   );
 }
 
+function DarkKey({ tone, onPress, children, style, radius, label }: {
+  tone: KeyTone; onPress?: () => void; children?: ReactNode; style?: StyleProp<ViewStyle>; radius: number; label?: string;
+}) {
+  const b = DARK_BODY[tone];
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+      style={({ pressed }) => [k.wrap, k.darkShadow, { borderRadius: radius, transform: [{ scale: pressed ? 0.96 : 1 }] }, style]}>
+      <LinearGradient colors={b.colors} locations={[0, 0.55, 1]}
+        start={tone === 'ink' ? { x: 0, y: 0 } : { x: 0, y: 0 }} end={tone === 'ink' ? { x: 1, y: 1 } : { x: 0, y: 1 }}
+        style={[StyleSheet.absoluteFill, { borderRadius: radius }]} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+        borderRadius: radius, borderWidth: 1,
+        borderColor: `rgba(255,255,255,${b.side})`,
+        borderTopColor: `rgba(255,255,255,${b.top})`,
+        borderBottomColor: `rgba(255,255,255,${b.bottom})`,
+      }]} />
+      {typeof children === 'string'
+        ? <Text style={[k.text, { color: b.text }]} numberOfLines={1}>{children}</Text>
+        : children}
+    </Pressable>
+  );
+}
+
 const k = StyleSheet.create({
+  darkShadow: { shadowColor: '#000', shadowOpacity: 0.85, shadowRadius: 4 },
   wrap: {
     alignItems: 'center', justifyContent: 'center', overflow: 'visible',
     shadowColor: '#60626a', shadowOpacity: 0.26, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2,

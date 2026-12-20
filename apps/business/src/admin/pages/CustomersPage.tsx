@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Ban, Coins, CreditCard, Crown, Mail, Pencil, Phone, Plus, Search, User, X } from 'lucide-react-native'
 import { useState } from 'react'
 import {
-  ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   useWindowDimensions,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -42,14 +42,7 @@ export function CustomersPage() {
   const [search, setSearch]     = useState('')
   const [selected, setSelected] = useState<Customer | null>(null)
   const [showAdd, setShowAdd]   = useState(false)
-  const { data: customers = [], isLoading, refetch } = useCustomers(tenantId, search)
-  // Pull down on the list to load it again (the web reloads the page).
-  const [refreshing, setRefreshing] = useState(false)
-  const onRefresh = async () => {
-    setRefreshing(true)
-    try { await refetch() } finally { setRefreshing(false) }
-  }
-  const refresh = <RefreshControl refreshing={refreshing} onRefresh={() => { void onRefresh() }} colors={[blue]} tintColor={blue} />
+  const { data: customers = [], isLoading } = useCustomers(tenantId, search)
   // Only the toggle matters here: the Discount badge is noise when the feature is off.
   const { data: listSettings } = useSettings(tenantId)
   const sdFeatureOn = (listSettings as any)?.special_discount_enabled === true
@@ -310,7 +303,9 @@ export function CustomersPage() {
 
   const empty = <Text style={{ textAlign: 'center', paddingVertical: 40, color: gray[400], fontSize: 14 }}>No customers found</Text>
   const [tableW, setTableW] = useState(0)
-  const narrowHeader = width < 520
+  // A phone is too narrow for the web's w-28 / w-16 date and action columns in
+  // the Blocked attempts list; they shrink there so the entered text still shows.
+  const narrow = width < 520
 
   return (
     <View style={{ flex: 1, backgroundColor: gray[50], paddingTop: menu.isMobile ? insets.top : 0 }}>
@@ -340,19 +335,11 @@ export function CustomersPage() {
               <Text style={p.count}>{allBlocks.length}</Text>
             </Pressable>
           )}
-          {!narrowHeader && (
-            <View style={p.line}>
-              <User size={16} color={gray[500]} strokeWidth={2} />
-              <Text style={{ fontSize: 14, color: gray[500] }}>{customers.length} customers</Text>
-            </View>
-          )}
-        </View>
-        {narrowHeader && (
-          <View style={[p.line, { marginTop: 8 }]}>
-            <User size={14} color={gray[500]} strokeWidth={2} />
-            <Text style={{ fontSize: 13, color: gray[500] }}>{customers.length} customers</Text>
+          <View style={[p.line, { gap: 4, flexShrink: 1 }]}>
+            <User size={16} color={gray[500]} strokeWidth={2} />
+            <Text style={{ fontSize: 14, color: gray[500], flexShrink: 1 }}>{customers.length} customers</Text>
           </View>
-        )}
+        </View>
       </View>
 
       {isLoading ? (
@@ -369,7 +356,6 @@ export function CustomersPage() {
               ListEmptyComponent={empty}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              refreshControl={refresh}
             />
           ) : (
             <View style={{ flex: 1 }} onLayout={e => setTableW(e.nativeEvent.layout.width)}>
@@ -386,8 +372,7 @@ export function CustomersPage() {
                     renderItem={({ item }) => renderRow(item)}
                     ListEmptyComponent={empty}
                     showsVerticalScrollIndicator={false}
-                    refreshControl={refresh}
-                  />
+                        />
                 </View>
               </ScrollView>
             </View>
@@ -484,7 +469,8 @@ export function CustomersPage() {
                                 <View style={{ flex: 1, minWidth: 0 }}>
                                   {/* The stored value is a normalised key; show the
                                       part that identifies the household. */}
-                                  <Text style={{ fontFamily: MONO, fontSize: 12, color: gray[800] }}>
+                                  {/* Web: the full key shows on hover; here on a long press. */}
+                                  <Text style={{ fontFamily: MONO, fontSize: 12, color: gray[800] }} onLongPress={() => { void tell(b.value) }}>
                                     {b.kind === 'unit'
                                       ? (() => {
                                           // Show the account's real address, but ONLY if
@@ -529,10 +515,10 @@ export function CustomersPage() {
                   <View>
                     {attemptRows.map((a, i) => (
                       <View key={a.id} style={[p.attempt, i > 0 && { borderTopWidth: 1, borderTopColor: gray[100] }]}>
-                        <Text style={{ width: narrowHeader ? 76 : 112, fontSize: 12, color: gray[400] }}>
+                        <Text style={{ width: narrow ? 76 : 112, fontSize: 12, color: gray[400] }}>
                           {format(new Date(a.occurred_at), 'dd MMM, HH:mm')}
                         </Text>
-                        <Text style={{ width: narrowHeader ? 52 : 64, fontSize: 10, color: gray[500], letterSpacing: 0.5 }}>{String(a.action).toUpperCase()}</Text>
+                        <Text style={{ width: narrow ? 52 : 64, fontSize: 10, color: gray[500], letterSpacing: 0.5 }}>{String(a.action).toUpperCase()}</Text>
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={{ fontSize: 14, color: gray[800] }} numberOfLines={1}>
                             {a.entered_phone || a.entered_email || '—'}
@@ -581,7 +567,7 @@ const p = StyleSheet.create({
   th: { fontSize: 12, fontWeight: '500', color: gray[500] },
   tiny: { fontSize: 10, color: gray[400], paddingLeft: 2 },
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
-  box: { width: '100%', maxWidth: 672, maxHeight: '90%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
+  box: { width: '100%', maxWidth: 672, maxHeight: '80%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
   boxHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: gray[100] },
   section: { fontSize: 11, fontWeight: '600', color: gray[600], letterSpacing: 0.5, marginBottom: 8 },
   blockList: { borderWidth: 1, borderColor: gray[100], borderRadius: 12, paddingHorizontal: 12 },

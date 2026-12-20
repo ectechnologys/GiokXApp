@@ -258,8 +258,10 @@ function BillingTable({
   const payPill = (pay: string) => pay === 'unpaid'
     ? <Badge bg="#f97316" fg="#fff">{pay}</Badge>
     : <Badge variant={pay === 'paid' || pay === 'cash' ? 'green' : 'yellow'}>{pay}</Badge>
+  // Web: the actions cell stops the click, so a tap between the buttons does
+  // not open the record (the responder here swallows it).
   const actions = (r: BillingRow) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }} onStartShouldSetResponder={() => true}>
       <ActionBtn icon={Eye}    title="View"   onClick={() => onView?.(r)} />
       {onEdit && <ActionBtn icon={Pencil} title="Edit" onClick={() => onEdit(r)} />}
       {onCopyTo && <CopyDropdown row={r} onCopyTo={onCopyTo} />}
@@ -321,7 +323,7 @@ function BillingTable({
               <View style={[p.td, col('Status')]}><Badge variant={statusBadgeVariant(r.status)}>{r.status}</Badge></View>
               {showPayment && <View style={[p.td, col('Payment')]}>{r.pay ? payPill(r.pay) : null}</View>}
               <View style={[p.td, col('Total')]}><Text style={{ fontSize: 14, fontWeight: '600', color: gray[800] }} numberOfLines={1}>{r.total}</Text></View>
-              <View style={[p.td, col('Actions')]}>{actions(r)}</View>
+              <View style={[p.td, col('Actions')]} onStartShouldSetResponder={() => true}>{actions(r)}</View>
             </Pressable>
           ))}
         </View>

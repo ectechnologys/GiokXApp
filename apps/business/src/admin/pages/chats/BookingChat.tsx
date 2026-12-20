@@ -306,8 +306,8 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
     qc.setQueryData<ChatMsg[]>(chatKey, old => applyEditedMessage(old, msg));
   };
 
-  // The crew, shown beside the name on a wide screen (web: lg and up) and as
-  // a strip under the header on a phone.
+  // The crew, shown beside the name on a wide screen only (web: hidden lg:flex
+  // — a phone shows no crew in the header).
   const drivers = [...crew.send.map(n => `${n} (send)`), ...crew.pickup.map(n => `${n} (pickup)`)];
   const crewLines: ReactNode = (crew.team.length > 0 || drivers.length > 0) ? (
     <View style={{ gap: 2 }}>
@@ -333,6 +333,9 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
     <AdminThread
       draftKey={`admin:b:${appointmentId}`}
       hideHeader={compact}
+      noBody={enabled === false}
+      canReply={!compact}
+      classic={compact}
       onSendDocument={(f, replyToId) => void sendImage(f, replyToId)}
       name={c.name}
       member={c.member}
@@ -354,13 +357,10 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
           )}
         </View>
       )}
-      banner={!compact && !crewBeside && crewLines ? (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 6, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: cw.line }}>{crewLines}</View>
-      ) : undefined}
       messages={messages}
       loading={loading}
       canSend={enabled !== false && chatOpen}
-      closedNote={enabled === false ? 'Customer chat is switched off.' : closedReason}
+      closedNote={closedReason}
       timeFormat={timeFormat}
       quickReplies={quickReplies}
       onSendPhotoUrl={url => sendPhotoUrl(url)}
@@ -368,7 +368,7 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
       myMentionNames={[adminLabel || 'Support']}
       onSendText={(body, replyToId, mentions) => void send(body, replyToId, mentions)}
       onSendPhotos={(files, replyToId) => { for (const f of files) void sendImage(photoFile(f), replyToId); }}
-      onSendVoice={(rec, replyToId) => void sendImage(voiceFile(rec), replyToId)}
+      onSendVoice={compact ? undefined : (rec, replyToId) => void sendImage(voiceFile(rec), replyToId)}
       onRetry={retry}
       onError={msg => void tell(msg)}
       onEdit={(m, t) => changeMsg('edit', m, t)}

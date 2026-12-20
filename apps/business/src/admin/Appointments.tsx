@@ -7,7 +7,7 @@
 // the crew on each Day-view card and the Assign Team & Driver dialog. A tap
 // opens the appointment; a long press picks a card up to move it to another
 // day / time (or, Team & Driver in Day view, to swap it with a same-time card).
-import { addDays, addMonths, eachDayOfInterval, endOfMonth, format, getDay, isToday, startOfMonth, startOfWeek } from 'date-fns';
+import { addDays, eachDayOfInterval, endOfMonth, format, getDay, isToday, startOfMonth, startOfWeek } from 'date-fns';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator, Animated, AppState, Easing, PanResponder, Pressable, ScrollView, StyleSheet, Text, Vibration, View,
@@ -147,7 +147,7 @@ export function Appointments() {
   const bookingBilledTotalMap: Record<string, number> = bookingPaidSnapshots.billedTotal ?? {};
   const bookingPkgAppliedMap: Record<string, number> = bookingPaidSnapshots.pkgApplied ?? {};
   const actions = useBookingActions({
-    tenantId, bookings: bookingsAll, services, tenantSettings: settings, membershipMap,
+    tenantId, bookings, services, tenantSettings: settings, membershipMap,
     redeemMap, bookingBilledTotalMap, setSelectedBooking: setSelected,
   });
 
@@ -230,7 +230,8 @@ export function Appointments() {
   // ── Calendar body slide on every navigation (web: cal-slide-next / -prev) ──
   const slide = useRef(new Animated.Value(0)).current;
   const navigate = (dir: 1 | -1) => {
-    if (view === 'month') setCurrentDate((d) => addMonths(d, dir));
+    // web: the first of the next / previous month.
+    if (view === 'month') setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + dir, 1));
     else {
       const delta = view === 'day' ? 1 : view === '3day' ? 3 : 7;
       setCurrentDate((d) => addDays(d, dir * delta));
@@ -428,8 +429,10 @@ export function Appointments() {
       lastScrollTopRef.current = y;
       return;
     }
+    // web: HEADER_H + (hour − start − 1) × cell — the web's scroller holds the
+    // sticky day header, so its scrollTop is HEADER_H further down the grid.
     const n = new Date();
-    const y = Math.max(0, (n.getHours() - calStartH - 1) * cellH);
+    const y = Math.max(0, HEADER_H + (n.getHours() - calStartH - 1) * cellH);
     scrollRef.current.scrollTo({ y, animated: false });
     lastScrollTopRef.current = y;
   };
@@ -621,12 +624,11 @@ export function Appointments() {
                         const bb = ghost as any;
                         const gMins = (bb.service_duration_minutes ?? bb.duration_minutes ?? ((ghost.duration_hrs ?? 0) * 60)) || 60;
                         const gH = Math.max(32, ((gMins + (bb.service_buffer_minutes ?? 0)) / 60) * cellH);
-                        // web: the dragged card's own col / total (dragRef), so the
-                        // ghost keeps the card's width among overlapping bookings.
-                        const gSlot = layoutDay(bookings.filter((x) => x.booking_date === ghost.booking_date)).find((x) => x.b.id === ghost.id);
-                        const gTotal = gSlot?.total ?? 1;
+                        // web: col / total come from the MOUSE drag (dragRef); a touch
+                        // drag has none, so on a touch screen the ghost is col 0 of 1.
+                        const gTotal = 1;
                         const gW = trackPct / gTotal;
-                        const gLeft = (gSlot?.col ?? 0) * gW;
+                        const gLeft = 0 * gW;
                         const { border } = cardStyleFromColor(serviceColorMap[ghost.service_id], ghost.status);
                         const pad = (n: number) => String(n).padStart(2, '0');
                         const sh = dragPos.snapHour, sm = dragPos.snapMinute;
@@ -634,7 +636,9 @@ export function Appointments() {
                         const ampm = sh >= 12 ? 'PM' : 'AM';
                         return (
                           <View pointerEvents="none" style={{
-                            position: 'absolute', top: gTop + 1, height: gH - 2, left: `${gLeft}%`, marginLeft: 1, width: `${gW}%`, zIndex: 25,
+                            position: 'absolute', top: gTop + 1, height: gH - 2, zIndex: 25,
+                            // web: left calc(gLeft% + 1px), width calc(gW% - 2px)
+                            left: `${gLeft}%`, right: `${100 - gLeft - gW}%`, marginLeft: 1, marginRight: 1,
                             borderWidth: 2, borderStyle: 'dashed', borderColor: border, borderRadius: 10, backgroundColor: `${border}20`, padding: 4,
                           }}>
                             <Text style={{ fontSize: 10, fontWeight: '700', color: border }} numberOfLines={1}>{`${h12}:${pad(sm)} ${ampm}`}</Text>
@@ -694,6 +698,7 @@ export function Appointments() {
           <AppointmentDetail
             key={fresh.id}
             booking={fresh}
+            initialCustPrefs={custMem}
             initialPointsRedeemed={redeemMap[fresh.id] ?? 0}
             initialIsMember={fresh.member_at_booking ?? isMemberOnDate(custMem, fresh.booking_date ?? '')}
             initialAddonsMember={(fresh as any).addons_member ?? undefined}
@@ -776,7 +781,7 @@ function MonthView({ currentDate, bookings, holidayMap, serviceColorMap, onDayPr
               const list = bookings.filter((b) => b.booking_date === ds); const hol = holidayMap[ds]; const today = isToday(day);
               return (
                 <Pressable key={i} onPress={() => onDayPress(day)}
-                  style={[s.monthCell, i > 0 && { marginLeft: 1 }, !inMonth && { opacity: 0.4 }, today && { borderWidth: 2, borderColor: blue }]}>
+                  style={({ pressed }) => [s.monthCell, pressed && { backgroundColor: gray[50] }, i > 0 && { marginLeft: 1 }, !inMonth && { opacity: 0.4 }, today && { borderWidth: 2, borderColor: blue }]}>
                   <View style={[s.monthNum, today && { backgroundColor: blue }]}>
                     <Text style={{ fontSize: 12, fontWeight: '600', color: today ? '#fff' : gray[700] }}>{format(day, 'd')}</Text>
                   </View>

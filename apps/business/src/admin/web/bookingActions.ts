@@ -321,7 +321,7 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
     const charge = await ask(
       `This booking is within the cancellation-fee window.\n\n` +
       `Charge the ${cur}${fee.amount.toFixed(2)} cancellation fee? It will be ${fee.fromRefund ? 'withheld from the refund' : "deducted from the customer's account credit"}.\n\n` +
-      `OK = charge fee    ·    Cancel = waive`, 'Charge fee', 'Waive')
+      `OK = charge fee    ·    Cancel = waive`)
     if (!charge) return { feeToCharge: 0, blocked: false }
     // Credit fee: require enough balance, or stop the cancel (admin can't reload
     // for the customer). The admin can retry and waive, or the customer tops up.
@@ -751,7 +751,7 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
   }
 
   const handleDelete = async (id: string) => {
-    if (!(await ask('Delete this booking?', 'Delete'))) return
+    if (!(await ask('Delete this booking?'))) return
 
     // Snapshot the booking BEFORE the optimistic remove, so the background refund
     // work has the data it needs after we drop it from the cache.

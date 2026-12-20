@@ -503,7 +503,7 @@ export function DocFormModal({
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
             </Field>
             <Field label="Phone" style={{ flex: 1 }}>
-              <FormInput value={customerPhone} onChangeText={setCP} keyboardType="phone-pad" />
+              <FormInput value={customerPhone} onChangeText={setCP} />
             </Field>
           </View>
           <Field label="Address">
@@ -622,23 +622,31 @@ export function SalarySlipFormModal({
       }
     >
       <View style={{ gap: 16 }}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12, columnGap: 12 }}>
-          <Field label="Number" style={st.half}>
-            <View style={st.readonly}><Text style={st.mono}>{number}</Text></View>
-          </Field>
-          <Field label="Period (Date)" style={st.half}>
-            <DateField value={date} onChange={setDate} />
-          </Field>
-          <Field label="Employee Name *" style={st.half}>
-            <FormInput value={employeeName} onChangeText={setEN} />
-          </Field>
-          <Field label="Position / Role" style={st.half}>
-            <FormInput value={position} onChangeText={setPos} />
-          </Field>
-          <Field label="Status" style={st.half}>
-            <Select value={status} onChange={setStatus} title="STATUS"
-              options={[{ value: 'draft', label: 'Draft' }, { value: 'sent', label: 'Sent' }]} />
-          </Field>
+        {/* Web: grid-cols-2 — five fields, so Status sits alone in the left half. */}
+        <View style={{ gap: 12 }}>
+          <View style={st.pair}>
+            <Field label="Number" style={st.half}>
+              <View style={st.readonly}><Text style={st.mono}>{number}</Text></View>
+            </Field>
+            <Field label="Period (Date)" style={st.half}>
+              <DateField value={date} onChange={setDate} />
+            </Field>
+          </View>
+          <View style={st.pair}>
+            <Field label="Employee Name *" style={st.half}>
+              <FormInput value={employeeName} onChangeText={setEN} />
+            </Field>
+            <Field label="Position / Role" style={st.half}>
+              <FormInput value={position} onChangeText={setPos} />
+            </Field>
+          </View>
+          <View style={st.pair}>
+            <Field label="Status" style={st.half}>
+              <Select value={status} onChange={setStatus} title="STATUS"
+                options={[{ value: 'draft', label: 'Draft' }, { value: 'sent', label: 'Sent' }]} />
+            </Field>
+            <View style={st.half} />
+          </View>
         </View>
 
         <View>
@@ -667,5 +675,6 @@ const st = StyleSheet.create({
   totals: { backgroundColor: gray[50], borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, gap: 6, width: 224 },
   totRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   totText: { fontSize: 14, color: gray[500] },
-  half: { width: '47%', flexGrow: 1 },
+  pair: { flexDirection: 'row', gap: 12 },
+  half: { flex: 1, minWidth: 0 },
 });

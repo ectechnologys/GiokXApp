@@ -6,10 +6,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { Camera, X } from 'lucide-react-native';
+import { Camera, ChevronLeft, ChevronRight, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Lightbox } from '@/components/chat/Lightbox';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ask, tell } from './dialogs';
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from './supabase';
 import { gray } from './ui';
@@ -175,12 +175,66 @@ export function BookingPhotos({ tenantId, bookingId, urls }: { tenantId: string;
           ))}
         </View>
       )}
-      <Lightbox urls={lightboxIdx !== null ? localUrls : null} index={lightboxIdx ?? 0} onClose={() => setLightboxIdx(null)} />
+      {lightboxIdx !== null && localUrls[lightboxIdx] && (
+        <PhotoViewer urls={localUrls} idx={lightboxIdx} setIdx={setLightboxIdx} onClose={() => setLightboxIdx(null)} />
+      )}
     </View>
   );
 }
 
+// web lightbox: dark backdrop (tap closes), close (×) top right, and with more
+// than one photo the previous / next arrows and "2 / 4" at the bottom. A tap
+// on the photo itself does not close it; a tap anywhere else (bars included) does.
+function PhotoViewer({ urls, idx, setIdx, onClose }: { urls: string[]; idx: number; setIdx: (i: number) => void; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const n = urls.length;
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const [natural, setNatural] = useState<{ url: string; w: number; h: number } | null>(null);
+  useEffect(() => {
+    const url = urls[idx];
+    let live = true;
+    Image.getSize(url, (w, h) => { if (live) setNatural({ url, w, h }); }, () => {});
+    return () => { live = false; };
+  }, [urls, idx]);
+  // The rectangle the "contain" image is actually drawn in.
+  const fit = box && natural && natural.url === urls[idx] && natural.w > 0 && natural.h > 0
+    ? (() => {
+        const k = Math.min(box.w / natural.w, box.h / natural.h);
+        const w = natural.w * k, h = natural.h * k;
+        return { x: (box.w - w) / 2, y: (box.h - h) / 2, w, h };
+      })()
+    : null;
+  return (
+    <Modal transparent animationType="fade" visible statusBarTranslucent onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={[s.lb, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} accessibilityViewIsModal>
+        <View style={{ width: '100%', height: '100%' }} onLayout={ev => setBox({ w: ev.nativeEvent.layout.width, h: ev.nativeEvent.layout.height })}>
+          <Image source={{ uri: urls[idx] }} accessibilityLabel={`Photo ${idx + 1}`} style={{ width: '100%', height: '100%', borderRadius: 8 }} resizeMode="contain" pointerEvents="none" />
+          {/* Only the drawn picture swallows taps; the letterbox bars beside it close the viewer, as a click outside the img does on the web. */}
+          {fit && <Pressable onPress={() => {}} accessible={false} style={{ position: 'absolute', left: fit.x, top: fit.y, width: fit.w, height: fit.h }} />}
+        </View>
+        <Pressable onPress={onClose} accessibilityLabel="Close" style={[s.lbBtn, { top: insets.top + 12, right: 12 }]}>
+          <X size={20} color="#fff" strokeWidth={2.5} />
+        </Pressable>
+        {n > 1 && (
+          <>
+            <Pressable onPress={() => setIdx((idx - 1 + n) % n)} accessibilityLabel="Previous photo" style={[s.lbBtn, { left: 12, top: '50%', marginTop: -20 }]}>
+              <ChevronLeft size={20} color="#fff" strokeWidth={2.5} />
+            </Pressable>
+            <Pressable onPress={() => setIdx((idx + 1) % n)} accessibilityLabel="Next photo" style={[s.lbBtn, { right: 12, top: '50%', marginTop: -20 }]}>
+              <ChevronRight size={20} color="#fff" strokeWidth={2.5} />
+            </Pressable>
+            <Text style={[s.lbCount, { bottom: insets.bottom + 16 }]}>{idx + 1} / {n}</Text>
+          </>
+        )}
+      </Pressable>
+    </Modal>
+  );
+}
+
 const s = StyleSheet.create({
+  lb: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  lbBtn: { position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
+  lbCount: { position: 'absolute', alignSelf: 'center', fontSize: 12, color: 'rgba(255,255,255,0.7)', fontWeight: '500' },
   box: { borderWidth: 1, borderColor: gray[100], borderRadius: 12, padding: 12 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   count: { fontSize: 11, color: '#fff', backgroundColor: gray[400], paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, fontWeight: '500', overflow: 'hidden' },

@@ -7,6 +7,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { AppState } from 'react-native';
 import { useSession } from '@/lib/session';
 import { installOffline, OfflineBanner } from './offline';
+import { setSignedOutReason } from './signedOutReason';
 import { supabase } from './supabase';
 
 // The web's lib/queryClient defaults: a long stale window, because the
@@ -43,7 +44,8 @@ export function AdminData({ children, fallback }: { children: ReactNode; fallbac
         if (!alive) return;
         if (error || !data.session) {
           const status = (error as { status?: number } | null)?.status ?? 0;
-          if (status >= 400 && status < 500) { setState('ended'); void dropAdmin(); }
+          // The sign-in was ended elsewhere: the sign-in page says why (web).
+          if (status >= 400 && status < 500) { setSignedOutReason('device'); setState('ended'); void dropAdmin(); }
           else setState('offline');
           return;
         }
@@ -54,13 +56,32 @@ export function AdminData({ children, fallback }: { children: ReactNode; fallbac
       if (s && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN')) {
         void updateAdminTokens(s.access_token, s.refresh_token, s.expires_at ?? 0);
       }
+      // Web: SIGNED_OUT (a renewal refused, the session gone) returns to the
+      // sign-in page. The app's own Sign Out never signs this client out.
+      if (event === 'SIGNED_OUT' && alive) void dropAdmin();
     });
+    // Device limit (Lite 1 / Pro 2 / Max 5): a newer sign-in elsewhere deletes
+    // this phone's session on the server, but the access token in hand keeps
+    // working for up to an hour. As the web, ask the auth server every minute
+    // and whenever the app comes back: "session not found" → signed out, and
+    // the sign-in page says why.
+    const checkDevice = async () => {
+      if (!alive || AppState.currentState !== 'active') return;
+      const { data, error } = await supabase.auth.getUser();
+      if (!alive) return;
+      if (!data?.user && error?.name === 'AuthSessionMissingError') {
+        setSignedOutReason('device');
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        void dropAdmin();
+      }
+    };
+    const deviceTimer = setInterval(() => { void checkDevice(); }, 60_000);
     // Renew only while the app is on screen (Supabase's advice for apps).
     supabase.auth.startAutoRefresh();
     const app = AppState.addEventListener('change', (st) => {
-      if (st === 'active') supabase.auth.startAutoRefresh(); else supabase.auth.stopAutoRefresh();
+      if (st === 'active') { supabase.auth.startAutoRefresh(); void checkDevice(); } else supabase.auth.stopAutoRefresh();
     });
-    return () => { alive = false; sub.subscription.unsubscribe(); app.remove(); supabase.auth.stopAutoRefresh(); };
+    return () => { alive = false; clearInterval(deviceTimer); sub.subscription.unsubscribe(); app.remove(); supabase.auth.stopAutoRefresh(); };
     // The sign-in is handed over once; renewals come back through onAuthStateChange.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [admin?.userId]);

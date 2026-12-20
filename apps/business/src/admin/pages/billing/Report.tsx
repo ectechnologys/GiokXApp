@@ -374,7 +374,7 @@ export function ReportTab({ tenantId }: { tenantId: string }) {
                 const on = period === p.id && !showCustom
                 return (
                   <Pressable key={p.id} onPress={() => selectPeriod(p.id)}
-                    style={[r.pill, !md && { flex: 1 }, on && r.segOn]}>
+                    style={[r.pill, !md && { flex: 1 }, md && { paddingVertical: 4 }, on && r.segOn]}>
                     <Text style={{ fontSize: 12, color: on ? gray[900] : gray[500], fontWeight: on ? '600' : '400' }} numberOfLines={1}>{p.label}</Text>
                   </Pressable>
                 )
@@ -405,12 +405,12 @@ export function ReportTab({ tenantId }: { tenantId: string }) {
             {/* Custom toggle + Export */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Pressable onPress={() => setShowCustom(v => !v)}
-                style={[r.small, !md && { flex: 1 }, showCustom ? { backgroundColor: gray[900], borderColor: gray[900] } : null]}>
+                style={[r.small, !md && { flex: 1 }, md && { paddingVertical: 4 }, showCustom ? { backgroundColor: gray[900], borderColor: gray[900] } : null]}>
                 <Text style={{ fontSize: 12, color: showCustom ? '#fff' : gray[500] }}>Custom</Text>
                 {showCustom ? <ChevronUp size={12} color="#fff" /> : <ChevronDown size={12} color={gray[500]} />}
               </Pressable>
               <Pressable onPress={exportCsv} disabled={exportBusy} accessibilityLabel="Export the current view (this document type + period) as CSV"
-                style={[r.small, !md && { flex: 1 }, exportBusy && { opacity: 0.5 }]}>
+                style={[r.small, !md && { flex: 1 }, md && { paddingVertical: 4 }, exportBusy && { opacity: 0.5 }]}>
                 <Download size={12} color={gray[600]} />
                 <Text style={{ fontSize: 12, color: gray[600] }}>{exportBusy ? 'Exporting…' : 'Export'}</Text>
               </Pressable>
@@ -477,7 +477,7 @@ export function ReportTab({ tenantId }: { tenantId: string }) {
                   <Pressable key={i} onPress={() => setTip(t => (t === i || total <= 0 ? null : i))}
                     style={{ flex: 1, minWidth: 0, height: '100%', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
                     {/* Stacked bar */}
-                    <View style={{ width: '100%', borderTopLeftRadius: 6, borderTopRightRadius: 6, overflow: 'hidden', opacity: tip != null && tip !== i ? 0.6 : 1 }}>
+                    <View style={{ width: '100%', borderTopLeftRadius: 6, borderTopRightRadius: 6, overflow: 'hidden' }}>
                       {isQuotation ? (
                         total > 0 && <View style={{ backgroundColor: C.blue, height: (maxAmt > 0 ? (total / maxAmt) * 100 : 0) * 1.92 }} />
                       ) : (<>

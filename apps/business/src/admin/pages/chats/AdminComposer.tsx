@@ -8,7 +8,7 @@
 // field and a round accent send button. While the field is empty that button
 // is a mic (WhatsApp, web 2026-12-08): tap to record, then the bar's bin
 // throws the recording away and its arrow sends it.
-import { Camera, FileText, Image as ImageIcon, Loader2, Mic, Plus, Send, Smile, Trash2, X } from 'lucide-react-native';
+import { Camera, FileText, Image as ImageIcon, ImagePlus, Loader2, Mic, Plus, Send, Smile, Trash2, X } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
@@ -31,6 +31,7 @@ import { matchQuickReplies, type QuickReply } from '../../web/quickReplies';
 import { useChatT } from './chatT';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import { LinkPreviewStrip } from './LinkCards';
+import { stopAdminVoice } from './AdminVoice';
 
 /** Most photos staged for one Send (web ChatPanel MAX_CHAT_PHOTOS). */
 export const MAX_CHAT_PHOTOS = 15;
@@ -104,7 +105,7 @@ export function liftOf(r: ChatLift): number {
   return Math.max(kb + panel, (kb + EMOJI_SEARCH_H) * r.searchOn.get());
 }
 
-export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, onAttach, onFocus, topBar, fill, editing, mentionables, room, draftKey, quickReplies, canSendPhotoUrl, addPhotos }: {
+export function AdminComposer({ workspaceLook = true, placeholder, onSendText, onSendVoice, onError, onAttach, onFocus, topBar, fill, editing, mentionables, room, draftKey, quickReplies, canSendPhotoUrl, addPhotos }: {
   /** Photos picked with "+" (library or camera): they wait in the tray with
    *  any quick reply's, and go out together on one Send (web addFiles). A new
    *  `at` adds them. */
@@ -129,6 +130,8 @@ export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, o
   editing?: boolean;
   /** Group chats: who can be @mentioned (never me). */
   mentionables?: Mentionable[];
+  /** The web workspace look: the emoji button and the link preview over the box (off in the classic look). */
+  workspaceLook?: boolean;
   /** Omit to hide the mic. */
   onSendVoice?: (rec: Recording) => void;
   onError?: (message: string) => void;
@@ -363,12 +366,15 @@ export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, o
   // Once a name is picked, that "@…" stays closed (a new @ opens the list again).
   const [mnOffAt, setMnOffAt] = useState<number | null>(null);
   if (mnOffAt != null && mnQ?.start !== mnOffAt) setMnOffAt(null);
-  const mnHits = mnQ && mnQ.start !== mnOffAt ? matchMentionables(mnList, mnQ.query).slice(0, 8) : [];
+  const mnHits = mnQ && mnQ.start !== mnOffAt ? matchMentionables(mnList, mnQ.query).slice(0, 50) : [];
+  // Web mnPick: written with a capital on every word, as mentions are drawn.
+  const capWords = (n: string) => n.replace(/(^|\s)(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
   const pickMention = (p: Mentionable) => {
     if (!mnQ) return;
     const end = mnQ.start + 1 + mnQ.query.length;
-    const next = `${text.slice(0, mnQ.start)}@${p.name} ${text.slice(end)}`;
-    const at = mnQ.start + p.name.length + 2;
+    const ins = `@${capWords(p.name)} `;
+    const next = `${text.slice(0, mnQ.start)}${ins}${text.slice(end)}`;
+    const at = mnQ.start + ins.length;
     setText(next);
     setCaret(at);
     setMnOffAt(mnQ.start);
@@ -401,19 +407,23 @@ export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, o
   const finishVoice = async () => {
     const r = await voice.finish();
     if (!r) return;
-    if (r.seconds < 0.8) { onError?.(t('Too short — tap the mic and talk, then tap send.')); return; }
+    if (r.seconds < 0.8) { setQrNote(t('Too short — tap the mic and talk, then tap send.')); return; }
     onSendVoice?.(r);
   };
   const finishRef = useRef(finishVoice);
   finishRef.current = finishVoice;
   const voice = useVoiceRecorder(() => { void finishRef.current(); });
   const startVoice = async () => {
+    stopAdminVoice();
+    setQrNote(null);
     Keyboard.dismiss();
     hideEmoji();
     try { await voice.start(); } catch (e) {
-      onError?.((e as Error).message === 'mic'
+      // Web: the reason in the note above the box (the browser's wording
+      // for a blocked microphone becomes the phone's Settings).
+      setQrNote((e as Error).message === 'mic'
         ? t('Microphone not allowed — turn it on for this app in the phone’s Settings, then try again.')
-        : t('Couldn’t start recording. Please try again.'));
+        : ct('Could not start recording — {reason}.', { reason: (e as Error)?.message || ct('please try again') }));
     }
   };
 
@@ -438,17 +448,20 @@ export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, o
   return (
     <View style={styles.wrap}>
       {mnHits.length && !recording ? (
+        <View style={styles.qrBox}>
+        <Text style={styles.qrHead}>{ct('Mention someone')}</Text>
         <ScrollView style={styles.mnList} keyboardShouldPersistTaps="always">
           {mnHits.map((p) => (
             <Pressable key={`${p.id}:${p.name}`} onPress={() => pickMention(p)} style={({ pressed }) => [styles.mnRow, pressed && { backgroundColor: cw.field }]}>
               <ChatAvatar id={p.id} name={p.name} channel={p.id === 'everyone' ? 'group' : 'person'} size={32} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.mnName} numberOfLines={1}>{p.id === 'everyone' ? t('Everyone') : p.name}</Text>
+                <Text style={styles.mnName} numberOfLines={1}>{capWords(p.name)}</Text>
                 {p.sub ? <Text style={styles.mnSub} numberOfLines={1}>{t(p.sub)}</Text> : null}
               </View>
             </Pressable>
           ))}
         </ScrollView>
+        </View>
       ) : null}
       {qrShown && !recording ? (
         <View style={styles.qrBox}>
@@ -494,7 +507,7 @@ export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, o
         </View>
       ) : null}
       {topBar && !recording ? <View style={styles.topBar}>{topBar}</View> : null}
-      {composerUrl && composerUrl !== hiddenPreview && !recording ? (
+      {workspaceLook && composerUrl && composerUrl !== hiddenPreview && !recording ? (
         <View style={styles.topBar}><LinkPreviewStrip url={composerUrl} onClose={() => setHiddenPreview(composerUrl)} /></View>
       ) : null}
       <Reanimated.View style={[styles.bar, { paddingBottom: navGap + 8 }]} onLayout={e => setBarH(e.nativeEvent.layout.height)}>
@@ -513,7 +526,7 @@ export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, o
                 : voice.levels.map((l, i) => <View key={i} style={[styles.lv, { height: Math.max(3, Math.round(l * 24)) }]} />)}
             </View>
             <KeepKeyboard>
-              <Pressable onPress={() => { void finishVoice(); }} disabled={voice.phase !== 'on'} style={[styles.send, { opacity: voice.phase === 'on' ? 1 : 0.4 }]} accessibilityLabel={t('Send voice message')}>
+              <Pressable onPress={() => { void finishVoice(); }} disabled={voice.phase !== 'on'} style={[styles.send, { opacity: voice.phase === 'on' ? 1 : 0.4 }]} accessibilityLabel={ct('Send voice note')}>
                 {voice.phase === 'starting'
                   ? <Loader2 size={18} color={cw.gold} strokeWidth={2.4} />
                   : <Send size={18} color={cw.gold} strokeWidth={2.2} style={{ marginLeft: -2 }} />}
@@ -523,12 +536,14 @@ export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, o
         ) : (<>
         {onAttach ? (
           <Pressable onPress={() => { Keyboard.dismiss(); setMenu(true); }} style={styles.icon} accessibilityLabel={t('Attach a photo or file')}>
-            <Plus size={22} color={cw.sub} strokeWidth={2} />
+            {workspaceLook ? <Plus size={22} color={cw.sub} strokeWidth={2} /> : <ImagePlus size={16} color="#6b7280" strokeWidth={2.5} />}
           </Pressable>
         ) : null}
+        {workspaceLook ? (
         <Pressable onPress={toggleEmoji} style={[styles.icon, emoji && { backgroundColor: cw.chip }]} accessibilityLabel={t('Emoji')}>
           <Smile size={22} color={cw.sub} strokeWidth={2} />
         </Pressable>
+        ) : null}
         <TextInput
           ref={input}
           value={text}
@@ -540,14 +555,14 @@ export function AdminComposer({ placeholder, onSendText, onSendVoice, onError, o
           }}
           onSelectionChange={e => { sel.current = e.nativeEvent.selection; setCaret(e.nativeEvent.selection.end); }}
           onFocus={() => { if (emoji) { emojiGoal.set(0); setToKeyboard(true); } onFocus?.(); }}
-          placeholder={placeholder ?? t('Type a message')}
+          placeholder={placeholder ?? (workspaceLook ? t('Type a message') : ct('Type a message…'))}
           placeholderTextColor={cw.muted}
           multiline
           style={styles.input}
         />
         <KeepKeyboard>
           <Pressable onPress={mic ? () => { void startVoice(); } : send} disabled={!has && !mic}
-            style={[styles.send, { opacity: has || mic ? 1 : 0.4 }]} accessibilityLabel={mic ? t('Record voice message') : t('Send')}>
+            style={[styles.send, { opacity: has || mic ? 1 : 0.4 }]} accessibilityLabel={mic ? ct('Record a voice note') : t('Send')}>
             {mic
               ? <Mic size={19} color={cw.gold} strokeWidth={2.2} />
               : <Send size={18} color={cw.gold} strokeWidth={2.2} style={{ marginLeft: -2 }} />}
