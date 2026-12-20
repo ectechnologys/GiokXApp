@@ -1,0 +1,533 @@
+// The admin frame, as the web's SidebarLayout: on a phone held upright the
+// menu is a drawer opened from the company logo in each page's toolbar; on a
+// fold phone opened up (or on its side) it is a side menu that collapses to
+// icons. Same items, order, booking counts, subscription line, landing page,
+// stop / resume bookings and sign out. It also carries what the web's
+// SidebarLayout runs for the whole admin: the tenant-wide live refresh, the
+// chat inbox's global half (chimes, unread, live channels) and the alerts.
+import { useQuery } from '@tanstack/react-query';
+import { Image } from 'expo-image';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, Animated, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as SecureStore from 'expo-secure-store';
+import {
+  Bell, BellOff, Calendar, Car, CalendarClock, ChevronLeft, ChevronRight, ExternalLink, FileText, LayoutGrid, List, LogOut,
+  MessageCircle, MessagesSquare, Power, Settings, Users, X, type LucideIcon,
+} from 'lucide-react-native';
+import { readCache, writeCache } from '@/lib/cache';
+import {
+  adminNotificationPermission, adminPushEnabledLocally, adminPushOn, disableAdminPush, enableAdminPush, onAdminPushState,
+} from '@/lib/push';
+import { useAdmin } from './AdminData';
+import { AdminChatGlobal, useAdminChatUnread } from './chatGlobal';
+import { useRealtimeAll } from './realtimeAll';
+import { supabase } from './supabase';
+import { blue, gray, Key, useIsMobile } from './ui';
+import { useBookingStats, useIntegration, useSettings, useTenant, useTenantPublicUrl, useUpdateSettings } from './web/data';
+import { daysLeftLabel, fmtSubDate, planLabel, subscriptionState, type SubState } from './web/subscription';
+import { effectiveTier, tierLabel, type Tier } from './web/plans';
+
+export type PageId = 'appointments' | 'services' | 'addons' | 'customers' | 'fleet' | 'billing' | 'settings' | 'chats';
+
+const NAV: { id: PageId; icon: LucideIcon; label: string }[] = [
+  { id: 'appointments', icon: Calendar, label: 'Appointments' },
+  { id: 'services', icon: List, label: 'Services' },
+  { id: 'addons', icon: LayoutGrid, label: 'Add-ons' },
+  { id: 'customers', icon: Users, label: 'Customers' },
+  { id: 'fleet', icon: Car, label: 'Fleet Map' },
+  { id: 'billing', icon: FileText, label: 'Billing' },
+  { id: 'settings', icon: Settings, label: 'Settings' },
+  { id: 'chats', icon: MessagesSquare, label: 'Chats' },
+];
+
+type MenuCtx = { isMobile: boolean; openMenu: () => void; renderLogo: (size: number) => ReactNode };
+const MenuContext = createContext<MenuCtx>({ isMobile: true, openMenu: () => {}, renderLogo: () => null });
+export const useMenu = () => useContext(MenuContext);
+
+const COLLAPSED_KEY = 'giokx.business.admin.sidebarCollapsed';
+const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export function Shell({ page, onNavigate, onSignOut, children }: {
+  page: PageId; onNavigate: (p: PageId) => void; onSignOut: () => void; children: ReactNode;
+}) {
+  const { tenantId, email } = useAdmin();
+  const insets = useSafeAreaInsets();
+  const isMobile = useIsMobile();
+  const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
+  useEffect(() => { SecureStore.getItemAsync(COLLAPSED_KEY).then((v) => { if (v === 'false') setCollapsed(false); }).catch(() => {}); }, []);
+  const toggleCollapsed = () => setCollapsed((c) => { SecureStore.setItemAsync(COLLAPSED_KEY, String(!c)).catch(() => {}); return !c; });
+  useEffect(() => { if (!isMobile) setOpen(false); }, [isMobile]);
+
+  const { data: settings } = useSettings(tenantId);
+  const { data: stats } = useBookingStats(tenantId);
+  const siteUrl = useTenantPublicUrl(tenantId);
+  const s = (settings ?? {}) as Record<string, any>;
+  const companyName = s.company_name || 'Admin';
+  const logoUrl: string = s.company_logo_url || '';
+  // Single tenant-wide live subscription — keeps every page in step the
+  // moment any row changes, whichever page is open (web useRealtimeAll).
+  useRealtimeAll(tenantId);
+  // Chats is hidden when Customer Chat is off — but NOT when WhatsApp is
+  // connected: those conversations arrive on their own channel, and hiding
+  // the inbox would leave them unanswered and unseen.
+  const { data: waConnected = false } = useQuery({
+    queryKey: ['wa-connected', tenantId],
+    queryFn: async () => {
+      const { data } = await supabase.from('whatsapp_accounts').select('tenant_id').eq('tenant_id', tenantId).maybeSingle();
+      return !!data;
+    },
+    enabled: !!tenantId,
+    staleTime: 5 * 60_000,
+  });
+  const showChat = s.chat_enabled === true || waConnected;
+  // The Chats page also carries the team chat, which only needs Team & Driver on.
+  const showChats = showChat || s.team_driver_enabled === true;
+  // Unread on any chat (booking, enquiry, team): the dot on Chats.
+  const unread = useAdminChatUnread();
+  const hasUnread = unread.total > 0 || unread.booking > 0 || unread.enquiry > 0 || unread.team > 0;
+  // Fleet Map only for a company with GPS tracking on. Its answer arrives a
+  // moment after the menu draws, so the last answer is remembered per company
+  // and used until the live one lands — the menu doesn't jump.
+  const { data: gps } = useIntegration(tenantId, 'protrack365');
+  const fleetKey = `admin-fleet-tab-${tenantId}`;
+  const [fleetRemembered, setFleetRemembered] = useState<boolean>(() => readCache<boolean>(fleetKey) === true);
+  useEffect(() => {
+    if (gps === undefined) return;
+    const on = gps?.enabled === true;
+    setFleetRemembered(on);
+    writeCache(fleetKey, on);
+  }, [gps, fleetKey]);
+  const showFleet = gps === undefined ? fleetRemembered : gps?.enabled === true;
+  const items = NAV.filter((n) => (n.id !== 'fleet' || showFleet) && (n.id !== 'chats' || showChats));
+
+  const Logo = ({ size }: { size: number }) => logoUrl
+    ? <Image source={{ uri: logoUrl }} style={{ width: size, height: size, borderRadius: 4, backgroundColor: '#fff' }} contentFit="contain" />
+    : <View style={{ width: size, height: size, borderRadius: 4, backgroundColor: blue, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{companyName.charAt(0).toUpperCase()}</Text>
+      </View>;
+
+  // Drawer slide, as the web's translate-x transition.
+  const slide = useRef(new Animated.Value(0)).current;
+  useEffect(() => { Animated.timing(slide, { toValue: open ? 1 : 0, duration: 220, useNativeDriver: true }).start(); }, [open, slide]);
+
+  const go = (p: PageId) => { onNavigate(p); setOpen(false); };
+  const expanded = isMobile || !collapsed;
+
+  const menu = (
+    <View style={[sh.aside, isMobile ? { width: 232, paddingTop: insets.top } : { width: collapsed ? 56 : 210 }]}>
+      <View style={[sh.head, !expanded && { justifyContent: 'center' }]}>
+        {isMobile ? (
+          <>
+            <Logo size={30} />
+            <Pressable onPress={() => setOpen(false)} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close menu">
+              <X size={20} color={gray[400]} strokeWidth={2} />
+            </Pressable>
+          </>
+        ) : (
+          <Pressable onPress={toggleCollapsed} accessibilityLabel="Toggle menu"><Logo size={30} /></Pressable>
+        )}
+      </View>
+      <View style={sh.nav}>
+        {items.map((n) => {
+          const on = page === n.id; const Icon = n.icon;
+          const row = (
+            <View style={[sh.navRow, !expanded && { justifyContent: 'center' }]}>
+              <View>
+                <Icon size={16} color={on ? '#fff' : gray[600]} strokeWidth={2} />
+                {n.id === 'chats' && hasUnread && page !== 'chats' && (
+                  <View accessibilityLabel="New messages" style={sh.navDot} />
+                )}
+              </View>
+              {expanded && <Text style={[sh.navText, on && { color: '#fff' }]}>{n.label}</Text>}
+            </View>
+          );
+          return on
+            ? <Key key={n.id} tone="on" onPress={() => go(n.id)} style={sh.navKey}>{row}</Key>
+            : <Pressable key={n.id} onPress={() => go(n.id)} style={({ pressed }) => [sh.navKey, pressed && { backgroundColor: gray[100] }]}>{row}</Pressable>;
+        })}
+      </View>
+      <ScrollView style={sh.lower} contentContainerStyle={{ padding: 8, paddingBottom: 8 + (isMobile ? insets.bottom : 0) }}>
+        {expanded && stats && (
+          <View style={sh.stats}>
+            {[
+              { label: 'Total', val: stats.total, color: '#2563eb' },
+              { label: 'Pending', val: stats.pending, color: '#eab308' },
+              { label: 'Confirmed', val: stats.confirmed, color: '#2563eb' },
+              { label: 'Completed', val: stats.completed, color: '#16a34a' },
+            ].map((r) => (
+              <View key={r.label} style={sh.statRow}>
+                <Text style={sh.statLabel}>{r.label}</Text>
+                <Text style={[sh.statVal, { color: r.color }]}>{r.val ?? '—'}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        <SubscriptionRow tenantId={tenantId} expanded={expanded} />
+        {/* Phone alerts for new chats and bookings. Always mounted: mounting
+            is also what quietly re-registers this phone on every visit. */}
+        <AlertsRow tenantId={tenantId} expanded={expanded} />
+        {/* The company's live site — you don't navigate here, you leave. */}
+        <MenuRow icon={ExternalLink} label="Landing Page" expanded={expanded} onPress={() => { setOpen(false); if (siteUrl) void Linking.openURL(siteUrl); }} />
+        <StopBookings tenantId={tenantId} settings={s} expanded={expanded} />
+        {expanded && <Text style={sh.email} numberOfLines={1}>{email}</Text>}
+        <MenuRow icon={LogOut} label="Sign Out" expanded={expanded} danger onPress={onSignOut} />
+        {!isMobile && (
+          <Pressable onPress={toggleCollapsed} style={sh.collapse}>
+            {collapsed ? <ChevronRight size={16} color={gray[500]} /> : <ChevronLeft size={16} color={gray[500]} />}
+          </Pressable>
+        )}
+      </ScrollView>
+    </View>
+  );
+
+  const ctx: MenuCtx = { isMobile, openMenu: () => setOpen(true), renderLogo: (size) => <Logo size={size} /> };
+
+  return (
+    <MenuContext.Provider value={ctx}>
+      <View style={[sh.app, !isMobile && { paddingTop: insets.top }]}>
+        {!isMobile && menu}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {page === 'chats' && !showChats
+            ? <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: isMobile ? insets.top : 0 }}>
+                {isMobile && <Pressable onPress={() => setOpen(true)} accessibilityLabel="Open menu" style={{ padding: 12 }}><Logo size={42} /></Pressable>}
+                <Text style={sh.chatsOff}>Chats are switched off. Turn on Customer Chat or Team &amp; Driver in Settings, or connect WhatsApp.</Text>
+              </View>
+            : children}
+        </View>
+        {isMobile && showChats && page !== 'chats' && (
+          <Key tone="on" radius={28} onPress={() => go('chats')} label="Chats" style={[sh.chatFab, { bottom: 16 + insets.bottom }]}>
+            <MessageCircle size={24} color="#fff" strokeWidth={2} />
+            {hasUnread && <View accessibilityLabel="New messages" style={sh.fabDot} />}
+          </Key>
+        )}
+        {/* The chat inbox's global half — unread sweeps, chimes, live channels,
+            the outbox — mounted once for the whole admin. */}
+        <AdminChatGlobal />
+        {isMobile && (
+          <>
+            <Animated.View pointerEvents={open ? 'auto' : 'none'}
+              style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.4)', opacity: slide }]}>
+              <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} />
+            </Animated.View>
+            <Animated.View style={[sh.drawer, { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-240, 0] }) }] }]}>
+              {menu}
+            </Animated.View>
+          </>
+        )}
+      </View>
+    </MenuContext.Provider>
+  );
+}
+
+function MenuRow({ icon: Icon, label, expanded, onPress, danger, tint }: {
+  icon: LucideIcon; label: ReactNode; expanded: boolean; onPress: () => void; danger?: boolean; tint?: 'red';
+}) {
+  const col = danger ? '#ef4444' : tint === 'red' ? '#dc2626' : gray[600];
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [sh.navKey, tint === 'red' && { backgroundColor: '#fef2f2' }, pressed && { backgroundColor: danger ? '#fef2f2' : gray[100] }]}>
+      <View style={[sh.navRow, !expanded && { justifyContent: 'center' }]}>
+        <Icon size={16} color={col} strokeWidth={2} />
+        {expanded && (typeof label === 'string'
+          ? <Text style={[sh.navText, { color: col, fontWeight: tint === 'red' ? '600' : '400' }]}>{label}</Text>
+          : label)}
+      </View>
+    </Pressable>
+  );
+}
+
+const SUB_TONE = {
+  none: { dot: gray[300], text: gray[500] },
+  active: { dot: '#34d399', text: '#059669' },
+  soon: { dot: '#fbbf24', text: '#d97706' },
+  expired: { dot: '#ef4444', text: '#dc2626' },
+} as const;
+
+/** The subscription line (web: SubscriptionMarker). Tap for the card. Shown
+ *  once the company has a period or a chosen plan. */
+function SubscriptionRow({ tenantId, expanded }: { tenantId: string; expanded: boolean }) {
+  const { data: tenant } = useTenant(tenantId);
+  const sub = subscriptionState(tenant);
+  const [show, setShow] = useState(false);
+  if (sub.state === 'none' && !tenant?.plan) return null;
+  const tier = effectiveTier(tenant);
+  const tone = SUB_TONE[sub.state];
+  const short = sub.daysLeft == null ? '' : sub.daysLeft < 0 ? 'Expired' : sub.daysLeft === 0 ? 'Today' : `${sub.daysLeft}d left`;
+  return (
+    <>
+      <Pressable onPress={() => setShow(true)}
+        accessibilityLabel={`${tierLabel(tier)} plan${sub.state === 'none' ? '' : `, ${planLabel(sub.plan)}, ${daysLeftLabel(sub)}`}`}
+        style={({ pressed }) => [sh.navKey, pressed && { backgroundColor: gray[100] }]}>
+        <View style={[sh.navRow, !expanded && { justifyContent: 'center' }]}>
+          <View>
+            <CalendarClock size={16} color={gray[600]} strokeWidth={2} />
+            <View style={[sh.subDot, { backgroundColor: tone.dot }]} />
+          </View>
+          {expanded && <Text style={[sh.navText, { flex: 1, fontWeight: '400' }]} numberOfLines={1}>
+            {tierLabel(tier)}{sub.state !== 'none' ? ` · ${sub.plan === 'trial' ? 'Trial' : planLabel(sub.plan)}` : ''}
+          </Text>}
+          {expanded && !!short && <Text style={{ fontSize: 10, fontWeight: '600', color: tone.text }}>{short}</Text>}
+        </View>
+      </Pressable>
+      <Modal transparent visible={show} animationType="fade" onRequestClose={() => setShow(false)}>
+        <Pressable style={sh.dim} onPress={() => setShow(false)}>
+          <SubCard sub={sub} tier={tier} />
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
+function SubCard({ sub, tier }: { sub: SubState; tier: Tier }) {
+  const tone = SUB_TONE[sub.state];
+  const row = (label: string, value: string, color: string = gray[800]) => (
+    <View style={sh.subLine}>
+      <Text style={sh.subK}>{label}</Text>
+      <Text style={[sh.subV, { color }]}>{value}</Text>
+    </View>
+  );
+  return (
+    <View style={sh.subCard}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 }}>
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tone.dot }} />
+        <Text style={{ fontSize: 9, fontWeight: '700', letterSpacing: 0.9, color: tone.text }}>SUBSCRIPTION</Text>
+      </View>
+      <View style={{ gap: 6 }}>
+        {row('Plan', tierLabel(tier))}
+        {sub.state !== 'none' && <>
+          {row('Billing', planLabel(sub.plan))}
+          {row('Start date', fmtSubDate(sub.start))}
+          {row('Expiry date', fmtSubDate(sub.end), sub.state === 'active' ? gray[800] : tone.text)}
+        </>}
+      </View>
+      {sub.state !== 'none' && (
+        <Text style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: gray[100], fontSize: 11, fontWeight: '600', color: tone.text }}>
+          {daysLeftLabel(sub)}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** The admin's sign-in for the alerts server, fresh. */
+async function adminAccessToken(): Promise<string | null> {
+  try { return (await supabase.auth.getSession()).data.session?.access_token ?? null; } catch { return null; }
+}
+
+/** "Alerts on / off" (web NotifyButton, audience admin). Once the phone has
+ *  allowed notifications, every visit quietly registers it again, so alerts
+ *  stay on without tapping; not decided yet, the phone asks on opening (the
+ *  web waits for the first tap, as browsers require). lib/push. */
+function AlertsRow({ tenantId, expanded }: { tenantId: string; expanded: boolean }) {
+  const [on, setOn] = useState(adminPushOn());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void adminPushEnabledLocally().then(v => { if (live) setOn(v); });
+    const off = onAdminPushState(() => setOn(adminPushOn()));
+    return () => { live = false; off(); };
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      if (await adminNotificationPermission() === 'denied') return;
+      const token = await adminAccessToken();
+      if (!token || cancelled) return;
+      const r = await enableAdminPush({ tenantId, accessToken: token });
+      if (!cancelled && r.ok) setOn(true);
+    })();
+    return () => { cancelled = true; };
+  }, [tenantId]);
+
+  const toggle = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const token = await adminAccessToken();
+      if (!token) { Alert.alert('Could not enable notifications.\n\nDetail: not signed in'); return; }
+      if (on) {
+        await disableAdminPush(tenantId, token);
+        setOn(false);
+      } else {
+        const r = await enableAdminPush({ tenantId, accessToken: token });
+        if (r.ok) setOn(true);
+        else if (r.reason === 'denied') Alert.alert('Notifications are blocked. Allow them for this app in the phone\'s settings, then try again.');
+        else if (r.reason?.startsWith('server-404')) Alert.alert('Notifications aren’t set up on the server yet (admin-push not deployed). Once the backend is deployed this will work.');
+        else Alert.alert('Could not enable notifications.\n\nDetail: ' + (r.reason || 'unknown'));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const col = on ? '#1f80ff' : gray[400];
+  const Icon = on ? Bell : BellOff;
+  return (
+    <Pressable onPress={toggle} disabled={busy}
+      accessibilityLabel={on ? 'Notifications on' : 'Turn on notifications'}
+      style={({ pressed }) => [sh.navKey, pressed && { backgroundColor: gray[100] }]}>
+      <View style={[sh.navRow, !expanded && { justifyContent: 'center' }]}>
+        <Icon size={16} color={col} strokeWidth={2} />
+        {expanded && <Text style={{ fontSize: 14, color: col }}>{on ? 'Alerts on' : 'Alerts off'}</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
+/** Stop / resume taking bookings (the web's kill switch), with the same two
+ *  choices: until a date, or until resumed. Resuming is instant. */
+function StopBookings({ tenantId, settings, expanded }: { tenantId: string; settings: Record<string, any>; expanded: boolean }) {
+  const update = useUpdateSettings();
+  const [ask, setAsk] = useState(false);
+  const [mode, setMode] = useState<'date' | 'resume'>('date');
+  const [date, setDate] = useState('');
+  const todayKey = keyOf(new Date());
+  const paused = settings.bookings_paused === true;
+  const from = String(settings.customer_booking_from ?? '').slice(0, 10);
+  const closedUntil = /^\d{4}-\d{2}-\d{2}$/.test(from) && from > todayKey ? from : null;
+  const stopped = paused || !!closedUntil;
+  const untilLabel = closedUntil ? new Date(`${closedUntil}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const save = (updates: Record<string, unknown>) => update.mutateAsync({ tenantId, updates: updates as any });
+
+  return (
+    <>
+      <MenuRow icon={Power} expanded={expanded} tint={stopped ? 'red' : undefined}
+        label={stopped
+          ? <View style={{ flex: 1 }}>
+              <Text style={[sh.navText, { color: '#dc2626', fontWeight: '600' }]}>Resume bookings</Text>
+              {!!closedUntil && !paused && <Text style={{ fontSize: 11, color: '#dc2626', opacity: 0.8 }}>Closed before {untilLabel}</Text>}
+            </View>
+          : 'Stop bookings'}
+        onPress={() => {
+          if (update.isPending) return;
+          if (stopped) { void save({ bookings_paused: false, customer_booking_from: '' }); return; }
+          setMode('date'); setDate(''); setAsk(true);
+        }} />
+      <Modal transparent visible={ask} animationType="fade" onRequestClose={() => setAsk(false)}>
+        <Pressable style={sh.dim} onPress={() => setAsk(false)}>
+          <Pressable style={sh.dialog} onPress={() => {}}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: gray[900] }}>Stop taking bookings</Text>
+            <Text style={{ fontSize: 13, color: gray[500], marginTop: 4 }}>Existing bookings are not affected, and you can still add bookings yourself.</Text>
+            <ScrollView style={{ maxHeight: 460 }}>
+              <Pressable onPress={() => setMode('date')} style={[sh.choice, mode === 'date' && sh.choiceOn]}>
+                <View style={[sh.radio, mode === 'date' && sh.radioOn]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={sh.choiceTitle}>Stop until a date</Text>
+                  <Text style={sh.choiceText}>Customers can book this date onwards; every date before it stays closed. Ends by itself on that day.</Text>
+                  <StopDateCalendar value={date} todayKey={todayKey} onPick={(d) => { setDate(d); setMode('date'); }} />
+                </View>
+              </Pressable>
+              <Pressable onPress={() => setMode('resume')} style={[sh.choice, mode === 'resume' && sh.choiceOn]}>
+                <View style={[sh.radio, mode === 'resume' && sh.radioOn]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={sh.choiceTitle}>Stop until I resume</Text>
+                  <Text style={sh.choiceText}>No dates can be booked. The booking page says you are not taking bookings right now.</Text>
+                </View>
+              </Pressable>
+            </ScrollView>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+              <Pressable onPress={() => setAsk(false)} style={sh.btnGhost}><Text style={{ color: gray[600], fontSize: 14 }}>Cancel</Text></Pressable>
+              <Pressable disabled={update.isPending || (mode === 'date' && !(date > todayKey))}
+                onPress={async () => {
+                  await save(mode === 'date' ? { bookings_paused: false, customer_booking_from: date } : { bookings_paused: true, customer_booking_from: '' });
+                  setAsk(false);
+                }}
+                style={({ pressed }) => [sh.btnRed, (update.isPending || (mode === 'date' && !(date > todayKey))) && { opacity: 0.5 }, pressed && { backgroundColor: '#dc2626' }]}>
+                <Text style={{ color: '#fff', fontWeight: '600', fontSize: 14 }}>Stop bookings</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
+/** The web's StopDateCalendar: only days after today can be picked. */
+export function StopDateCalendar({ value, todayKey, onPick }: { value: string; todayKey: string; onPick: (k: string) => void }) {
+  const [month, setMonth] = useState(() => { const b = value ? new Date(`${value}T00:00:00`) : new Date(); return new Date(b.getFullYear(), b.getMonth(), 1); });
+  const thisMonth = (() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), 1); })();
+  const canPrev = month > thisMonth;
+  const first = month.getDay();
+  const daysIn = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells: (Date | null)[] = [...Array.from({ length: first }, () => null), ...Array.from({ length: daysIn }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))];
+  while (cells.length % 7) cells.push(null);
+  const step = (n: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  const picked = value ? new Date(`${value}T00:00:00`) : null;
+  return (
+    <View style={sh.cal}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <Pressable disabled={!canPrev} onPress={() => step(-1)} style={[sh.calNav, !canPrev && { opacity: 0.3 }]}><ChevronLeft size={16} color={gray[600]} /></Pressable>
+        <Text style={{ fontSize: 14, fontWeight: '600', color: gray[900] }}>{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</Text>
+        <Pressable onPress={() => step(1)} style={sh.calNav}><ChevronRight size={16} color={gray[600]} /></Pressable>
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <Text key={i} style={sh.calHead}>{d}</Text>)}
+      </View>
+      {Array.from({ length: cells.length / 7 }, (_, r) => (
+        <View key={r} style={{ flexDirection: 'row' }}>
+          {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
+            if (!d) return <View key={i} style={{ flex: 1, height: 36 }} />;
+            const kk = keyOf(d); const off = kk <= todayKey; const on = kk === value; const today = kk === todayKey;
+            return (
+              <Pressable key={i} disabled={off} onPress={() => onPick(kk)} style={{ flex: 1, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+                <View style={[sh.calDay, on && { backgroundColor: blue }, today && !on && { borderWidth: 1, borderColor: gray[300] }]}>
+                  <Text style={{ fontSize: 13, color: on ? '#fff' : off ? gray[300] : gray[800], fontWeight: on ? '600' : '400' }}>{d.getDate()}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+      <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: gray[100] }}>
+        <Text style={{ fontSize: 12.5, textAlign: 'center', color: picked ? gray[700] : gray[400] }}>
+          {picked
+            ? <>Customers can book from <Text style={{ fontWeight: '700', color: gray[900] }}>{picked.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text></>
+            : 'Pick the first date customers can book'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const sh = StyleSheet.create({
+  app: { flex: 1, flexDirection: 'row', backgroundColor: gray[50] },
+  aside: { flex: 1, backgroundColor: '#fff', borderRightWidth: 1, borderRightColor: gray[100] },
+  drawer: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 232, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 20, elevation: 16 },
+  head: { height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: gray[100], gap: 8 },
+  nav: { padding: 8, gap: 2 },
+  navKey: { borderRadius: 8, alignItems: 'stretch' },
+  navRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  navText: { fontSize: 14, fontWeight: '500', color: gray[600] },
+  lower: { flex: 1, borderTopWidth: 1, borderTopColor: gray[100] },
+  stats: { marginHorizontal: 4, marginBottom: 8, borderRadius: 12, backgroundColor: gray[50], borderWidth: 1, borderColor: gray[100], padding: 12, gap: 6 },
+  statRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  statLabel: { fontSize: 12, color: gray[400] },
+  statVal: { fontSize: 14, fontWeight: '700' },
+  navDot: { position: 'absolute', top: -4, right: -4, width: 10, height: 10, borderRadius: 5, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#fff' },
+  fabDot: { position: 'absolute', top: 4, right: 4, width: 12, height: 12, borderRadius: 6, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#fff' },
+  chatsOff: { padding: 32, fontSize: 14, color: gray[500] },
+  subDot: { position: 'absolute', top: -2, right: -3, width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: '#fff' },
+  email: { paddingHorizontal: 12, paddingVertical: 4, fontSize: 12, color: gray[400] },
+  collapse: { marginTop: 2, paddingVertical: 8, borderRadius: 8, backgroundColor: gray[100], alignItems: 'center' },
+  chatFab: { position: 'absolute', right: 16, width: 56, height: 56 },
+  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  dialog: { width: '100%', maxWidth: 400, backgroundColor: '#fff', borderRadius: 16, padding: 20 },
+  subCard: { width: 200, backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: gray[200], shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, elevation: 6 },
+  subLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  subK: { fontSize: 11, color: gray[500] },
+  subV: { fontSize: 12, fontWeight: '600', color: gray[800] },
+  choice: { marginTop: 12, flexDirection: 'row', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: gray[200] },
+  choiceOn: { borderColor: blue, backgroundColor: '#eff6ff' },
+  radio: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: gray[400], marginTop: 3 },
+  radioOn: { borderWidth: 5, borderColor: blue },
+  choiceTitle: { fontSize: 14, fontWeight: '500', color: gray[900] },
+  choiceText: { fontSize: 12.5, color: gray[500], marginTop: 2 },
+  btnGhost: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 },
+  btnRed: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, backgroundColor: '#ef4444' },
+  cal: { marginTop: 8, borderRadius: 12, borderWidth: 1, borderColor: gray[200], backgroundColor: '#fff', padding: 12 },
+  calNav: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  calHead: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '500', color: gray[400], paddingVertical: 4 },
+  calDay: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+});

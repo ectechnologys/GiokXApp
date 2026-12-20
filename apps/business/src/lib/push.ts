@@ -14,7 +14,9 @@ import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { call } from '@/lib/api';
+import * as SecureStore from 'expo-secure-store';
+
+import { call, SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/api';
 import { payload, ringFromPush, showPickupPopup } from '@/lib/backgroundJobs';
 import { notePickupRinging } from '@/lib/jobAlarms';
 import { chimeDueIn, isViewing, playIncoming, setBannerSink, SOUND_ONLY } from '@/lib/sounds';
@@ -194,4 +196,152 @@ export function usePush(session: string | undefined) {
     const to = typeof url === 'string' ? target(url) : null;
     if (to) setTimeout(to.open, 0);
   }, [response, session]);
+}
+
+// ─── Admin alerts (the admin screens; web components/NotifyButton) ──────────
+//
+// The website registers an admin's browser with push-subscribe (Web Push,
+// table push_subscriptions, audience 'admin'). A phone app has no Web Push
+// subscription, only a Firebase / APNs token, and push-subscribe takes only
+// a browser subscription — so the app registers its token with its own
+// function, ADMIN_PUSH_FN, which the server does not have yet (see the
+// report: it needs an `admin-push` function, a table for admin phone tokens,
+// and the admin notifications sent to them). Until then enabling answers
+// "server-404" and the menu says "Alerts off", exactly as the web does
+// before push-subscribe was deployed.
+//
+// A tapped admin notification carries the web's address: "/?chat=<booking>",
+// "/?support=<thread>" or "/?team=<key>" (also under /login?…). It opens the
+// Chats page on that conversation (web SidebarLayout's deep link).
+
+
+/** The edge function the app registers an admin's phone with. */
+export const ADMIN_PUSH_FN = 'admin-push';
+const ADMIN_PUSH_ON_KEY = 'giokx.business.admin.pushOn';
+
+let adminOn = false;
+let adminOnLoaded = false;
+const adminOnSubs = new Set<() => void>();
+const setAdminOn = (v: boolean) => {
+  adminOn = v;
+  SecureStore.setItemAsync(ADMIN_PUSH_ON_KEY, v ? '1' : '0').catch(() => {});
+  adminOnSubs.forEach(f => f());
+};
+/** Web pushEnabledLocally(), read once from the phone's storage. */
+export async function adminPushEnabledLocally(): Promise<boolean> {
+  if (!adminOnLoaded) {
+    adminOnLoaded = true;
+    try { adminOn = (await SecureStore.getItemAsync(ADMIN_PUSH_ON_KEY)) === '1'; } catch { /* keep false */ }
+  }
+  return adminOn;
+}
+/** Web PUSH_STATE_EVENT: alerts were switched on or off somewhere. */
+export function onAdminPushState(f: () => void) { adminOnSubs.add(f); return () => { adminOnSubs.delete(f); }; }
+export const adminPushOn = () => adminOn;
+
+let adminToken: string | null = null;
+
+async function postAdminPush(body: Record<string, unknown>, accessToken: string) {
+  return fetch(`${SUPABASE_URL}/functions/v1/${ADMIN_PUSH_FN}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Web notificationPermission(): 'granted' | 'denied' | 'default'. */
+export async function adminNotificationPermission(): Promise<'granted' | 'denied' | 'default'> {
+  try {
+    const p = await Notifications.getPermissionsAsync();
+    return p.status === 'granted' ? 'granted' : p.status === 'denied' && !p.canAskAgain ? 'denied' : 'default';
+  } catch { return 'default'; }
+}
+
+/** Web enablePush for the admin audience: ask, take this phone's token and
+ *  register it with the server. */
+export async function enableAdminPush(opts: { tenantId: string; accessToken: string }): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    await makeChannel();
+    let { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
+    if (status !== 'granted') return { ok: false, reason: 'denied' };
+    let token = '';
+    try {
+      const t = await Notifications.getDevicePushTokenAsync();
+      token = typeof t.data === 'string' ? t.data : '';
+    } catch (e) {
+      return { ok: false, reason: 'subscribe-failed: ' + ((e as Error)?.message || 'unknown') };
+    }
+    if (!token) return { ok: false, reason: 'subscribe-failed: no token' };
+    let res: Response;
+    try {
+      res = await postAdminPush({ ...device(token), tenantId: opts.tenantId, audience: 'admin' }, opts.accessToken);
+    } catch (e) {
+      return { ok: false, reason: 'server-unreachable: ' + ((e as Error)?.message || 'unknown') };
+    }
+    if (!res.ok) {
+      const detail = res.status === 404 ? `${ADMIN_PUSH_FN} function not deployed` : await res.text().catch(() => '');
+      return { ok: false, reason: `server-${res.status}: ${detail}`.slice(0, 160) };
+    }
+    adminToken = token;
+    setAdminOn(true);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: (e as Error)?.message || 'error' };
+  }
+}
+
+/** Web disablePush: this phone stops getting the admin's alerts. */
+export async function disableAdminPush(tenantId: string, accessToken: string): Promise<void> {
+  try {
+    let token = adminToken;
+    if (!token) {
+      try { const t = await Notifications.getDevicePushTokenAsync(); token = typeof t.data === 'string' ? t.data : null; } catch { /* none */ }
+    }
+    if (token) await postAdminPush({ action: 'unregister', tenantId, token }, accessToken).catch(() => {});
+  } finally {
+    adminToken = null;
+    setAdminOn(false);
+  }
+}
+
+/** Signing out of the admin: the phone stops getting its alerts (the switch
+ *  is left as it was, so the next admin sign-in turns them back on). */
+export async function unregisterAdminPush(tenantId: string, accessToken: string): Promise<void> {
+  const token = adminToken;
+  adminToken = null;
+  if (!token) return;
+  await postAdminPush({ action: 'unregister', tenantId, token }, accessToken).catch(() => {});
+}
+
+/** An admin notification's address → the Chats page's conversation id
+ *  (b: booking chat, t: WhatsApp / website enquiry, g: Team chat). */
+export function adminChatFromUrl(url: string): string | null {
+  const q = /^\/(?:login)?\?(.*)$/.exec(url) ?? /^\/[^?]*\?(.*)$/.exec(url);
+  if (!q) return null;
+  const p = new Map<string, string>();
+  for (const part of q[1].split('&')) {
+    const [k, v = ''] = part.split('=');
+    try { p.set(decodeURIComponent(k), decodeURIComponent(v.replace(/\+/g, ' '))); } catch { /* skip */ }
+  }
+  const chat = p.get('chat'), support = p.get('support'), team = p.get('team');
+  return chat ? `b:${chat}` : support ? `t:${support}` : team ? `g:${team}` : null;
+}
+
+const adminHandled = new Set<string>();
+/** While the admin is open: a tapped admin notification opens its chat. */
+export function useAdminPushTaps(open: (chat: string) => void) {
+  const response = Notifications.useLastNotificationResponse();
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    if (!response) return;
+    const id = `${response.notification.request.identifier}:${response.notification.date}`;
+    if (adminHandled.has(id)) return;
+    const url = response.notification.request.content.data?.url;
+    const chat = typeof url === 'string' ? adminChatFromUrl(url) : null;
+    if (!chat) return;
+    adminHandled.add(id);
+    setTimeout(() => openRef.current(chat), 0);
+  }, [response]);
 }

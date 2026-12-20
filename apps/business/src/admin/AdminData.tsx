@@ -1,0 +1,84 @@
+// Connects the admin screens to the database with the admin's sign-in, and
+// keeps the sign-in fresh while the app is open (the website does the same in
+// the browser). A sign-in ended elsewhere (the company's device limit, a
+// password change) signs the admin out here.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import { useSession } from '@/lib/session';
+import { installOffline, OfflineBanner } from './offline';
+import { supabase } from './supabase';
+
+// The web's lib/queryClient defaults: a long stale window, because the
+// tenant-wide live subscription (admin/realtimeAll) refreshes the cache the
+// moment a row changes; no refetch on coming back to the app (live updates
+// cover it; admin/offline refreshes after a real absence); and back online →
+// refetch even fresh queries, so an admin left open through a dropout
+// catches up by itself.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60_000,
+      gcTime: 30 * 60_000,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: 'always',
+      retry: 1,
+    },
+  },
+});
+
+type State = 'connecting' | 'ready' | 'ended' | 'offline';
+const Ctx = createContext<{ tenantId: string; email: string }>({ tenantId: '', email: '' });
+export const useAdmin = () => useContext(Ctx);
+
+export function AdminData({ children, fallback }: { children: ReactNode; fallback: (s: State) => ReactNode }) {
+  const { admin, updateAdminTokens, dropAdmin } = useSession();
+  const [state, setState] = useState<State>('connecting');
+
+  useEffect(() => {
+    if (!admin) return;
+    let alive = true;
+    supabase.auth.setSession({ access_token: admin.accessToken, refresh_token: admin.refreshToken })
+      .then(({ data, error }) => {
+        if (!alive) return;
+        if (error || !data.session) {
+          const status = (error as { status?: number } | null)?.status ?? 0;
+          if (status >= 400 && status < 500) { setState('ended'); void dropAdmin(); }
+          else setState('offline');
+          return;
+        }
+        void updateAdminTokens(data.session.access_token, data.session.refresh_token, data.session.expires_at ?? 0);
+        setState('ready');
+      });
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (s && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN')) {
+        void updateAdminTokens(s.access_token, s.refresh_token, s.expires_at ?? 0);
+      }
+    });
+    // Renew only while the app is on screen (Supabase's advice for apps).
+    supabase.auth.startAutoRefresh();
+    const app = AppState.addEventListener('change', (st) => {
+      if (st === 'active') supabase.auth.startAutoRefresh(); else supabase.auth.stopAutoRefresh();
+    });
+    return () => { alive = false; sub.subscription.unsubscribe(); app.remove(); supabase.auth.stopAutoRefresh(); };
+    // The sign-in is handed over once; renewals come back through onAuthStateChange.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [admin?.userId]);
+
+  // App focus and connection drive React Query (web: the browser's own
+  // visibility and online events), and a reconnect refreshes what's on screen.
+  useEffect(() => installOffline(queryClient), []);
+
+  if (!admin || state !== 'ready') return <>{fallback(state)}</>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Ctx.Provider value={{ tenantId: admin.tenantId, email: admin.email }}>{children}</Ctx.Provider>
+      <OfflineBanner />
+    </QueryClientProvider>
+  );
+}
+
+/** Logging out: forget the cached data so the next admin starts clean. */
+export function clearAdminData() {
+  queryClient.clear();
+}

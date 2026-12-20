@@ -5,7 +5,7 @@ import { clearCache } from '@/lib/cache';
 import { clearJobAlarms } from '@/lib/jobAlarms';
 import { unregisterPush } from '@/lib/push';
 import * as SecureStore from 'expo-secure-store';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, staffLogin, type StaffProfile } from './api';
 import { adminRefresh, adminSignIn as adminPasswordSignIn, adminSignOut, type AdminSession } from './adminAuth';
 
@@ -43,6 +43,11 @@ interface Ctx {
   /** Asks the server whether the admin sign-in still holds (another device can
    *  end it). Ended: the admin is signed out here and this returns false. */
   checkAdmin: () => Promise<boolean>;
+  /** The admin screens' data connection renews the sign-in by itself; it
+   *  hands each new sign-in back here so it is kept for next time. */
+  updateAdminTokens: (accessToken: string, refreshToken: string, expiresAt: number) => Promise<void>;
+  /** The admin's sign-in was ended elsewhere: forget it on this phone. */
+  dropAdmin: () => Promise<void>;
   signIn: (s: Omit<Session, 'token' | 'staff'>) => Promise<void>;
   signOut: () => Promise<void>;
   /** Run a call with the token; on an expired token, sign in again once and retry. */
@@ -87,6 +92,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [admin, saveAdmin]);
 
+  const adminRef = useRef<AdminSession | null>(null);
+  adminRef.current = admin;
+  const updateAdminTokens = useCallback(async (accessToken: string, refreshToken: string, expiresAt: number) => {
+    const a = adminRef.current;
+    if (!a || (a.accessToken === accessToken && a.refreshToken === refreshToken)) return;
+    await saveAdmin({ ...a, accessToken, refreshToken, expiresAt });
+  }, [saveAdmin]);
+  const dropAdmin = useCallback(() => saveAdmin(null), [saveAdmin]);
+
   const save = useCallback(async (s: Session | null) => {
     setSession(s);
     if (s) await SecureStore.setItemAsync(KEY, JSON.stringify(s));
@@ -124,8 +138,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [session, save]);
 
-  const value = useMemo(() => ({ session, admin, ready, signIn, signInAdmin, checkAdmin, signOut, authed }),
-    [session, admin, ready, signIn, signInAdmin, checkAdmin, signOut, authed]);
+  const value = useMemo(() => ({ session, admin, ready, signIn, signInAdmin, checkAdmin, updateAdminTokens, dropAdmin, signOut, authed }),
+    [session, admin, ready, signIn, signInAdmin, checkAdmin, updateAdminTokens, dropAdmin, signOut, authed]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

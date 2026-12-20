@@ -1,91 +1,137 @@
-// Where an admin lands after signing in with email and password. The admin
-// tools come to the app next; for now this says who is signed in, opens the
-// website, and logs out (which also frees this phone's device place).
+// The admin, rebuilt as app screens that look and work like the website's
+// admin (App.tsx TenantApp, components/layout/SidebarLayout on the web).
 import { Redirect, router } from 'expo-router';
-import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ExternalLink, LogOut, ShieldCheck } from 'lucide-react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LangSwitch } from '@/components/LangSwitch';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AdminData, clearAdminData, useAdmin } from '@/admin/AdminData';
+import { Appointments } from '@/admin/Appointments';
+import { AddonsPage } from '@/admin/pages/AddonsPage';
+import { BillingPage } from '@/admin/pages/BillingPage';
+import { ChatsPage } from '@/admin/pages/ChatsPage';
+import { CustomersPage } from '@/admin/pages/CustomersPage';
+import { FleetPage } from '@/admin/pages/FleetPage';
+import { ServicesPage } from '@/admin/pages/ServicesPage';
+import { SettingsPage } from '@/admin/pages/SettingsPage';
+import { Shell, type PageId } from '@/admin/Shell';
+import { SubscriptionGate } from '@/admin/SubscriptionGate';
+import { blue, gray } from '@/admin/ui';
+import { supabase } from '@/admin/supabase';
 import { useT } from '@/lib/i18n';
+import { unregisterAdminPush, useAdminPushTaps } from '@/lib/push';
 import { useSession } from '@/lib/session';
-import { c } from '@/lib/theme';
 
-export default function AdminHome() {
-  const { admin, ready, checkAdmin, signOut } = useSession();
+export default function AdminScreen() {
+  const { admin, ready, signOut } = useSession();
   const { t } = useT();
-  const [wide, setWide] = useState(false);
-
-  // Opening the app: is this sign-in still on? A newer device can end it.
+  const [page, setPageState] = useState<PageId>('appointments');
+  // Web: an in-app page change adds a history entry, so Back walks the pages.
+  const history = useRef<PageId[]>([]);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const setPage = (p: PageId) => {
+    if (p === pageRef.current) return;
+    history.current.push(pageRef.current);
+    if (history.current.length > 50) history.current.shift();
+    setPageState(p);
+  };
   useEffect(() => {
-    if (!admin) return;
-    checkAdmin().then((ok) => {
-      if (!ok) { Alert.alert(t('admin.signedInAs'), t('admin.ended')); router.replace('/sign-in'); }
+    // Registered once, so a screen's own Back handler (registered later, e.g.
+    // an open chat) still runs first. At the first page Back works as before.
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const prev = history.current.pop();
+      if (!prev) return false;
+      setPageState(prev);
+      return true;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => sub.remove();
   }, []);
+
+  // A tapped admin notification (web ?chat= / ?support= / ?team=) opens Chats
+  // on that conversation.
+  const [deepChat, setDeepChat] = useState<string | undefined>(undefined);
+  const [deepChatNonce, setDeepChatNonce] = useState(0);
+  useAdminPushTaps((chat) => { setDeepChat(chat); setDeepChatNonce((n) => n + 1); setPage('chats'); });
+  // Leaving Chats spends the deep link, so the same one can open it again.
+  useEffect(() => { if (page !== 'chats') setDeepChat(undefined); }, [page]);
+
+  // Fleet Map is kept mounted (just hidden) after its first visit: its map is
+  // a billed load each time one is CREATED, so coming back reuses it.
+  const [fleetOpened, setFleetOpened] = useState(false);
+  useEffect(() => { if (page === 'fleet') setFleetOpened(true); }, [page]);
 
   if (ready && !admin) return <Redirect href="/sign-in" />;
   if (!admin) return <View />;
 
-  const logout = () => Alert.alert(t('app.logoutAsk'), t('admin.logoutBody'), [
-    { text: t('app.cancel'), style: 'cancel' },
-    { text: t('dashboard.logout'), style: 'destructive', onPress: async () => { await signOut(); router.replace('/sign-in'); } },
-  ]);
+  // Web: Sign Out signs out at once, no question.
+  const logout = async () => {
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      if (token) await unregisterAdminPush(admin.tenantId, token);
+    } catch { /* signing out anyway */ }
+    supabase.auth.stopAutoRefresh();
+    clearAdminData();
+    await signOut();
+    router.replace('/sign-in');
+  };
+
+  const render = () => {
+    switch (page) {
+      case 'appointments': return <Appointments />;
+      case 'fleet': return null;
+      case 'chats': return <ChatsPage openChat={deepChat} openChatNonce={deepChatNonce} />;
+      case 'services': return <ServicesPage />;
+      case 'addons': return <AddonsPage />;
+      case 'customers': return <CustomersPage />;
+      case 'billing': return <BillingPage />;
+      case 'settings': return <SettingsPage />;
+      default: return <Appointments />;
+    }
+  };
 
   return (
-    <SafeAreaView style={s.root}>
-      <View style={s.top}><LangSwitch /></View>
-      <View style={s.head}>
-        {admin.logoUrl
-          ? <Image source={{ uri: admin.logoUrl }} contentFit="contain" style={wide ? s.wordmark : s.logo}
-              onLoad={(e) => setWide(e.source.width / e.source.height > 1.3)} />
-          : <View style={[s.logo, s.logoBlank]}><Text style={s.logoText}>{admin.company[0]}</Text></View>}
-        <Text style={s.name}>{admin.company}</Text>
-        <View style={s.badge}>
-          <ShieldCheck size={14} color="#fff" />
-          <Text style={s.badgeText}>{t('admin.signedInAs')}</Text>
+    <>
+      <StatusBar style="dark" />
+      <AdminData fallback={(st) => (
+        <View style={s.center}>
+          {st === 'connecting' && <ActivityIndicator size="large" color={blue} />}
+          {st === 'ended' && <EndedNotice message={t('admin.ended')} />}
+          {st === 'offline' && <Text style={s.note}>No connection. Check the internet and open the app again.</Text>}
         </View>
-        <Text style={s.email}>{admin.email}</Text>
-      </View>
+      )}>
+        <Gate onSignOut={logout}>
+          <Shell page={page} onNavigate={setPage} onSignOut={logout}>
+            {(fleetOpened || page === 'fleet') && (
+              // Web passes active={page === 'fleet'} to pause its polling while hidden.
+              <View style={{ flex: 1, display: page === 'fleet' ? 'flex' : 'none' }}>
+                <FleetPage active={page === 'fleet'} />
+              </View>
+            )}
+            {page !== 'fleet' && render()}
+          </Shell>
+        </Gate>
+      </AdminData>
+    </>
+  );
+}
 
-      <View style={s.card}>
-        <Text style={s.soon}>{t('admin.soon')}</Text>
-        {!!admin.host && (
-          <Pressable onPress={() => Linking.openURL(`https://${admin.host}/login`)}
-            style={({ pressed }) => [s.button, pressed && s.pressed]}>
-            <ExternalLink size={18} color="#fff" />
-            <Text style={s.buttonText}>{t('admin.openWeb')}</Text>
-          </Pressable>
-        )}
-      </View>
+/** Web SubscriptionGate around the whole admin (needs the admin's data). */
+function Gate({ onSignOut, children }: { onSignOut: () => void; children: ReactNode }) {
+  const { tenantId } = useAdmin();
+  return <SubscriptionGate tenantId={tenantId} onSignOut={onSignOut}>{children}</SubscriptionGate>;
+}
 
-      <Pressable onPress={logout} style={({ pressed }) => [s.logout, pressed && s.pressed]}>
-        <LogOut size={18} color={c.red} />
-        <Text style={s.logoutText}>{t('dashboard.logout')}</Text>
-      </Pressable>
-    </SafeAreaView>
+function EndedNotice({ message }: { message: string }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 16, padding: 24 }}>
+      <Text style={s.note}>{message}</Text>
+      <Pressable onPress={() => router.replace('/sign-in')} style={s.btn}><Text style={{ color: '#fff', fontWeight: '600' }}>OK</Text></Pressable>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.ground, paddingHorizontal: 20 },
-  top: { alignItems: 'flex-end', paddingTop: 12 },
-  head: { alignItems: 'center', paddingTop: 32, paddingBottom: 28 },
-  logo: { width: 80, height: 80, borderRadius: 18, marginBottom: 16 },
-  wordmark: { width: 220, height: 64, marginBottom: 16 },
-  logoBlank: { backgroundColor: '#1f80ff', alignItems: 'center', justifyContent: 'center' },
-  logoText: { color: '#fff', fontSize: 30, fontWeight: '700' },
-  name: { fontSize: 20, fontWeight: '700', color: c.ink, letterSpacing: -0.3 },
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.ink, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, marginTop: 12 },
-  badgeText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  email: { fontSize: 13, color: c.sub, marginTop: 8 },
-  card: { backgroundColor: c.card, borderRadius: 16, padding: 18 },
-  soon: { fontSize: 14, color: c.sub, lineHeight: 20 },
-  button: { marginTop: 16, height: 50, borderRadius: 12, backgroundColor: c.ink, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  pressed: { opacity: 0.85 },
-  logout: { marginTop: 14, height: 50, borderRadius: 12, backgroundColor: c.card, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  logoutText: { color: c.red, fontSize: 16, fontWeight: '600' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16, backgroundColor: '#fff' },
+  note: { fontSize: 15, color: gray[500], textAlign: 'center', lineHeight: 22 },
+  btn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: gray[900], paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12 },
 });

@@ -11,8 +11,18 @@ import type { ExpoConfig } from 'expo/config';
  * Git-ignored files in ./private/ (optional):
  *   signing.json + upload key   Play Store upload signing
  *   google-services.json        Firebase, for message notifications
+ *   keys.json                   { "googleMapsKey": "..." } Google key restricted
+ *                               to com.giokx.business (Maps SDK for Android,
+ *                               Places API (New), Geocoding API), for the
+ *                               admin's address search and pin map
  */
 const priv = path.join(__dirname, 'private');
+const keysFile = path.join(priv, 'keys.json');
+const keys: { googleMapsKey?: string; googleMapsKeyIos?: string } =
+  fs.existsSync(keysFile) ? JSON.parse(fs.readFileSync(keysFile, 'utf8')) : {};
+/** SHA-1 of the key that signs this build (debug key until a Play upload key
+ *  exists); sent with Places calls so the Android-restricted key accepts them. */
+const androidCertSha1 = '5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25';
 const version = { name: '1.0.0', code: 1 };
 
 const config: ExpoConfig = {
@@ -44,6 +54,21 @@ const config: ExpoConfig = {
   web: { favicon: './assets/images/favicon.png' },
   plugins: [
     'expo-router',
+    ['react-native-maps', { androidGoogleMapsApiKey: keys.googleMapsKey }],
+    // Release builds shrink code with R8. WorkManager (pulled in by Google
+    // Play services, with the map) opens its Room database by reflection, so
+    // the generated *_Impl classes must survive shrinking or the app crashes
+    // on start ("Failed to create an instance of WorkDatabase"), as in the
+    // customer app.
+    ['expo-build-properties', {
+      android: {
+        extraProguardRules: [
+          '-keep class * extends androidx.room.RoomDatabase { <init>(); }',
+          '-keep class androidx.work.impl.WorkDatabase_Impl { *; }',
+          '-keep class androidx.work.** { *; }',
+        ].join('\n'),
+      },
+    }],
     './plugins/withHttpConcurrency',
     ['./plugins/withReleaseSigning', { tenantDir: priv }],
     ['expo-secure-store', { faceIDPermission: false }],
@@ -61,11 +86,21 @@ const config: ExpoConfig = {
       cameraPermission: 'GiokX Business uses the camera so you can share pictures in job chats.',
       microphonePermission: 'GiokX Business uses the microphone so you can send voice messages in job chats.',
     }],
+    // Admin chats: "Save photo" to the gallery, and videos played in the chat.
+    ['expo-media-library', { photosPermission: 'GiokX Business uses your photos so you can share pictures in job chats.', savePhotosPermission: 'GiokX Business saves chat photos to your gallery when you tap Save.', isAccessMediaLocationEnabled: false }],
+    'expo-video',
     [
       'expo-splash-screen',
       { backgroundColor: '#f6f6f8', image: './assets/images/splash-blank.png', imageWidth: 1 },
     ],
   ],
+  extra: {
+    googleMapsKey: keys.googleMapsKey ?? '',
+    googleMapsKeyIos: keys.googleMapsKeyIos ?? '',
+    androidPackage: 'com.giokx.business',
+    iosBundleId: 'com.giokx.business',
+    androidCertSha1,
+  },
   experiments: { typedRoutes: true, reactCompiler: true },
 };
 
