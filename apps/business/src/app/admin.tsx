@@ -23,7 +23,7 @@ import { ServicesPage } from '@/admin/pages/ServicesPage';
 import { SettingsPage } from '@/admin/pages/SettingsPage';
 import { Shell, type PageId } from '@/admin/Shell';
 import { SubscriptionGate } from '@/admin/SubscriptionGate';
-import { AdminThemeProvider, useAdminDark } from '@/admin/theme/dark';
+import { AdminThemeProvider, HoldTheme, useAdminDark } from '@/admin/theme/dark';
 import { blue, gray } from '@/admin/ui';
 import { supabase } from '@/admin/supabase';
 import { unregisterAdminPush, useAdminPushTaps } from '@/lib/push';
@@ -152,7 +152,7 @@ export default function AdminScreen() {
             {(fleetOpened || page === 'fleet') && (
               // Web passes active={page === 'fleet'} to pause its polling while hidden.
               <View style={{ flex: 1, display: page === 'fleet' ? 'flex' : 'none' }}>
-                <FleetPage active={page === 'fleet'} />
+                <HoldTheme lag={page === 'fleet' ? 0 : 1200}><FleetPage active={page === 'fleet'} /></HoldTheme>
               </View>
             )}
             {warm && <WarmPages />}
@@ -172,7 +172,7 @@ export default function AdminScreen() {
                 if (width > 10 && height > 10) setCalSize({ width, height });
               } : undefined}>
               <View ref={calBox} collapsable={false} style={calOn || !calSize ? { flex: 1 } : { position: 'absolute', top: 0, left: 100000, width: calSize.width, height: calSize.height }}>
-                <PageActiveCtx.Provider value={calOn}><Appointments /></PageActiveCtx.Provider>
+                <HoldTheme lag={calOn ? 0 : 700}><PageActiveCtx.Provider value={calOn}><Appointments /></PageActiveCtx.Provider></HoldTheme>
               </View>
             </View>
             {page !== 'fleet' && page !== 'appointments' && renderPage(page)}

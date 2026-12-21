@@ -12,8 +12,8 @@
 // <KeepLight> is the web's `.doc-sheet` (invoices stay on white paper) and,
 // with `dim`, its `.cal-fullbody` (calendar cards keep their light fill,
 // dimmed 10%).
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { createContext, startTransition, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { readCache, writeCache } from '@/lib/cache';
 
 /** Web THEME_KEY ('bys-admin-theme' in localStorage); here per phone. */
@@ -264,10 +264,24 @@ function remapStyleRaw(style: any, mode: Mode, opts: { defaultText?: boolean }):
 }
 
 // ─── State ──────────────────────────────────────────────────────────────────
+// Each part that sets its own mode (KeepLight, HoldTheme, DarkChat) gets a
+// channel (context) of its own, which the parts inside it read, and the whole
+// admin's dark / light switch reaches only the parts that read the top one.
+// With one shared channel React still redrew every part inside a part that
+// kept its colours (the calendar's kept weeks, every booking card's insides)
+// on each switch, even though nothing there changed.
 type Ctx = { dark: boolean; setDark: (v: boolean) => void };
 const ThemeCtx = createContext<Ctx>({ dark: false, setDark: () => {} });
-/** 'off' outside the admin / dark off; 'light' inside <KeepLight>; 'dim' inside <KeepLight dim>. */
-const ModeCtx = createContext<Mode>('off');
+/** 'off' outside the admin / dark off; 'light' inside <KeepLight>; 'chat' in Chats. */
+const RootMode = createContext<Mode>('off');
+const RootDark = createContext(false);
+/** Which channel the parts here read. */
+const ModeSrc = createContext<React.Context<Mode>>(RootMode);
+const DarkSrc = createContext<React.Context<boolean>>(RootDark);
+function useOwnChannel<T>(): React.Context<T> {
+  const [c] = useState(() => createContext<T>(undefined as unknown as T));
+  return c;
+}
 
 export function AdminThemeProvider({ children }: { children: ReactNode }) {
   const [dark, setDarkState] = useState(() => readCache<string>(THEME_KEY) === 'dark');
@@ -275,31 +289,82 @@ export function AdminThemeProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ dark, setDark: setDarkState }), [dark]);
   return (
     <ThemeCtx.Provider value={value}>
-      <ModeCtx.Provider value={dark ? 'dark' : 'off'}>{children}</ModeCtx.Provider>
+      <RootDark.Provider value={dark}>
+        <RootMode.Provider value={dark ? 'dark' : 'off'}>{children}</RootMode.Provider>
+      </RootDark.Provider>
     </ThemeCtx.Provider>
   );
 }
 
 /** Web `dark` / `setDark` in SidebarLayout. */
 export const useAdminTheme = () => useContext(ThemeCtx);
-export const useAdminDark = () => useContext(ThemeCtx).dark;
-export const useThemeMode = () => useContext(ModeCtx);
+export const useAdminDark = () => useContext(useContext(DarkSrc));
+export const useThemeMode = () => useContext(useContext(ModeSrc));
+
+/** Parts inside read `mode` through a channel of their own. */
+function OwnMode({ mode, children }: { mode: Mode; children: ReactNode }) {
+  const C = useOwnChannel<Mode>();
+  return <ModeSrc.Provider value={C}><C.Provider value={mode}>{children}</C.Provider></ModeSrc.Provider>;
+}
 
 /** A part that keeps its light colours in dark mode: invoices (web
- *  .doc-sheet) and, with `dim`, the calendar cards (web .cal-fullbody,
- *  brightness 0.9). */
+ *  .doc-sheet). With `dim` (the calendar cards, web .cal-fullbody,
+ *  brightness 0.9) the part is drawn exactly as in light mode and a
+ *  <DimVeil/> inside it darkens it, so a dark / light switch changes only the
+ *  veil, not every box and text in every card.
+ *  The same shape in both modes: a wrapper that came and went made React
+ *  throw away and rebuild everything inside on each switch. */
 export function KeepLight({ children, dim }: { children: ReactNode; dim?: boolean }) {
-  const mode = useContext(ModeCtx);
-  if (mode === 'off') return <>{children}</>;
-  return <ModeCtx.Provider value={dim && isDarkMode(mode) ? 'dim' : mode === 'dim' ? 'dim' : 'light'}>{children}</ModeCtx.Provider>;
+  const mode = useThemeMode();
+  const inner: Mode = dim || mode === 'off' ? 'off' : 'light';
+  return <OwnMode mode={inner}>{children}</OwnMode>;
+}
+
+/** The 10% darkening of a <KeepLight dim> part in dark mode (web filter:
+ *  brightness(0.9) is the same as black at 10% over it). Put it last inside
+ *  the part's box; it reaches over the box's border too. */
+export function DimVeil({ radius = 0 }: { radius?: number }) {
+  if (!useAdminDark()) return null;
+  return <View pointerEvents="none" style={{ position: 'absolute', top: -2, left: -2, right: -2, bottom: -2, zIndex: 50, borderRadius: radius, backgroundColor: 'rgba(0,0,0,0.1)' }} />;
+}
+
+/** A part that is built but out of sight (the calendar's other weeks, the
+ *  calendar or Fleet Map while another page is open) takes a dark / light
+ *  switch `lag` ms later, as a background update that gives way to taps and
+ *  swipes. The switch itself then redraws only what is on screen.
+ *  lag 0: follows at once (the part is on screen). `queue`: run the update
+ *  through the caller's own queue (the calendar's, which waits for fingers).
+ *  `soon`: an ordinary update rather than a background one (which can wait
+ *  far longer than `lag` when the phone is busy): for a part on screen. */
+export function HoldTheme({ lag, queue, soon, children }: { lag: number; queue?: (fn: () => void) => () => void; soon?: boolean; children: ReactNode }) {
+  'use no memo';
+  const mode = useThemeMode();
+  const dark = useAdminDark();
+  const [shown, setShown] = useState({ mode, dark });
+  const stale = shown.mode !== mode || shown.dark !== dark;
+  useEffect(() => {
+    if (!stale) return;
+    if (!lag) { setShown({ mode, dark }); return; }
+    const go = soon ? () => setShown({ mode, dark }) : () => startTransition(() => setShown({ mode, dark }));
+    let stop = () => {};
+    const id = setTimeout(() => { if (queue) stop = queue(go); else go(); }, lag);
+    return () => { clearTimeout(id); stop(); };
+  }, [stale, lag, mode, dark, queue, soon]);
+  const v = lag ? shown : { mode, dark };
+  const M = useOwnChannel<Mode>();
+  const D = useOwnChannel<boolean>();
+  return (
+    <ModeSrc.Provider value={M}><DarkSrc.Provider value={D}>
+      <M.Provider value={v.mode}><D.Provider value={v.dark}>{children}</D.Provider></M.Provider>
+    </DarkSrc.Provider></ModeSrc.Provider>
+  );
 }
 
 /** The Chats workspace (web ChatWorkspace theme={dark ? 'dark' : 'light'}):
  *  its own dark palette while the dashboard is dark. */
 export function DarkChat({ children }: { children: ReactNode }) {
-  const mode = useContext(ModeCtx);
-  if (mode !== 'dark') return <>{children}</>;
-  return <ModeCtx.Provider value="chat">{children}</ModeCtx.Provider>;
+  const mode = useThemeMode();
+  return <OwnMode mode={mode === 'dark' ? 'chat' : mode}>{children}</OwnMode>;
 }
 
 /** Inside a <Text>: a nested Text without its own colour inherits the outer

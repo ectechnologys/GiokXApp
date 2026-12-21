@@ -17,7 +17,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react-native';
-import { remapStyle, useThemeMode } from './theme/dark';
+import { HoldTheme, remapStyle, useThemeMode } from './theme/dark';
 import { readCache, writeCache } from '@/lib/cache';
 import { useAdmin } from './AdminData';
 import { useMenu } from './Shell';
@@ -252,10 +252,15 @@ function saveCalSize(patch: Partial<CalSize>) {
  * alone still has every full redraw (the phone turning) re-record its
  * thousands of views, which froze the screen for most of a second.
  */
-function KeptPane({ hidden, ...rest }: ViewProps & { hidden: boolean }) {
+// A kept period's dark / light switch goes through the build queue: one period
+// at a time, never while a finger is on the calendar or the days are sliding.
+const themeQueue = (pri: number) => (fn: () => void) => queueBuild(fn, pri, ++buildSeq);
+const THEME_Q = [themeQueue(0), themeQueue(1)];
+function KeptPane({ hidden, lag, children, ...rest }: ViewProps & { hidden: boolean; lag: number }) {
   const ref = useRef<React.ComponentRef<typeof View>>(null);
   useLayoutEffect(() => { setNativeHidden(ref.current, hidden); }, [hidden]);
-  return <View ref={ref} collapsable={false} {...rest} />;
+  // Off screen, it takes a dark / light switch a moment later, in the background.
+  return <View ref={ref} collapsable={false} {...rest}><HoldTheme lag={lag} queue={lag ? THEME_Q[hidden ? 1 : 0] : undefined}>{children}</HoldTheme></View>;
 }
 
 export function Appointments() {
@@ -1203,13 +1208,17 @@ export function Appointments() {
             // layout, so showing it again is only a move. Off screen nothing
             // is drawn and it takes no touches.
             <View collapsable={false} pointerEvents={on ? 'auto' : 'none'} style={on ? { flex: 1 } : s.parked}>
+              {/* Put away, it takes a dark / light switch later, in the background. */}
+              <HoldTheme lag={on ? 0 : 400} queue={on ? undefined : THEME_Q[1]}>
               <MonthView currentDate={m.currentDate} bookings={m.bookings} holidayMap={m.holidayMap} serviceColorMap={serviceColorMap}
                 onDayPress={monthDayCb} onBookingPress={monthBookingCb} />
+              </HoldTheme>
             </View>
           );
         })()}
         {(view !== 'month' || kept.length > 0) && (
           <View collapsable={false} pointerEvents={view !== 'month' && !isLoading ? 'auto' : 'none'} style={view !== 'month' && !isLoading ? { flex: 1 } : s.parked}>
+          <HoldTheme lag={view !== 'month' && !isLoading ? 0 : 400} queue={view !== 'month' && !isLoading ? undefined : THEME_Q[1]}>
           <>
             {/* Day header (sticky on the web): the + stays, the days slide. */}
             <View style={{ flexDirection: 'row', height: HEADER_H, borderBottomWidth: 1, borderBottomColor: gray[100], zIndex: 20 }}>
@@ -1227,7 +1236,7 @@ export function Appointments() {
                     // keep their layout, so showing one is only a move. (By
                     // position, and see-through: Android then skips drawing
                     // them on every frame of a swipe, keeping what they drew.)
-                    <KeptPane key={pn.key} hidden={hidden} renderToHardwareTextureAndroid={!hidden}
+                    <KeptPane key={pn.key} hidden={hidden} lag={!hidden && pn.offset === 0 ? 0 : 300} renderToHardwareTextureAndroid={!hidden}
                       style={{ position: 'absolute', top: 0, bottom: 0, flexDirection: 'row', width: (hidden ? keptW : bodyW) || '100%', left: hidden ? -100000 : (page + pn.offset) * bodyW, opacity: hidden ? 0 : 1 }}>
                       <PeriodHead p={pn} active={!hidden && pn.active} e={hidden ? envOf(pn) : paneEnv} />
                     </KeptPane>
@@ -1286,7 +1295,7 @@ export function Appointments() {
                     // keep their layout, so showing one is only a move. (By
                     // position, and see-through: Android then skips drawing
                     // them on every frame of a swipe, keeping what they drew.)
-                    <KeptPane key={pn.key} hidden={hidden} renderToHardwareTextureAndroid={!hidden}
+                    <KeptPane key={pn.key} hidden={hidden} lag={!hidden && pn.offset === 0 ? 0 : 300} renderToHardwareTextureAndroid={!hidden}
                       style={[{ position: 'absolute', top: 0, flexDirection: 'row', width: (hidden ? keptW : bodyW) || '100%', left: hidden ? -100000 : (page + pn.offset) * bodyW, opacity: hidden ? 0 : 1 }, hidden ? { height: keptH } : { bottom: 0 }]}>
                       <PeriodGrid p={pn} active={!hidden && pn.active} full={hidden} bpri={bpriOf(pn)} e={hidden ? envOf(pn) : paneEnv} />
                     </KeptPane>
@@ -1302,6 +1311,7 @@ export function Appointments() {
               )}
             </ScrollView>
           </>
+          </HoldTheme>
           </View>
         )}
       </Animated.View>

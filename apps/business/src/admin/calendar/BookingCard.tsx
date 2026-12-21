@@ -5,7 +5,7 @@
 // and the assignee strip. A tap opens the details; a long press picks the
 // card up (the web's touch drag), handled by the calendar through `gesture`.
 import { memo, useRef } from 'react';
-import { KeepLight } from '../theme/dark';
+import { DimVeil, KeepLight } from '../theme/dark';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Line, Pattern, Rect } from 'react-native-svg';
 import { Crown, StickyNote, UserPlus } from 'lucide-react-native';
@@ -196,6 +196,7 @@ export const BookingCard = memo(function BookingCard(p: {
             )
         )
       )}
+      <DimVeil radius={10} />
     </View>
     </KeepLight>
   );
@@ -215,6 +216,7 @@ export const CardStub = memo(function CardStub({ top, totalH, svcH, left, w, bg,
         zIndex: 10, backgroundColor: bufferH > 0 ? CAL_BG.buffer : bg, borderColor: border,
       }]}>
         {bufferH > 0 && <View style={{ height: svcH - 1, backgroundColor: bg }} />}
+        <DimVeil radius={10} />
       </View>
     </KeepLight>
   );

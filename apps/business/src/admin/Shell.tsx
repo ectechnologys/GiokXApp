@@ -14,7 +14,7 @@ import {
   Bell, BellOff, Calendar, Car, CalendarClock, ChevronLeft, ChevronRight, ExternalLink, FileText, List, LogOut,
   MessageCircle, MessagesSquare, Moon, Power, Settings, Sun, Users, X, type LucideIcon,
 } from 'lucide-react-native';
-import { KeepLight, useAdminDark, useAdminTheme } from './theme/dark';
+import { HoldTheme, KeepLight, useAdminDark, useAdminTheme } from './theme/dark';
 import { useMonoLogo } from './logoTone';
 import { readCache, writeCache } from '@/lib/cache';
 import {
@@ -258,12 +258,17 @@ export function Shell({ page, onNavigate, onSignOut, children }: {
         <SafeAreaView edges={isMobile ? [] : ['top']} style={{ flex: 1, flexDirection: 'row' }}>
         {!isMobile && renderMenu(false)}
         <View style={{ flex: 1, minWidth: 0 }}>
+          {/* While the menu is open, a dark / light switch from it redraws the
+              menu at once and the page behind it right after: the switch
+              shows the moment it's tapped. */}
+          <HoldTheme lag={0} soon>
           {page === 'chats' && !showChats
             ? <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: isMobile ? insets.top : 0 }}>
                 {isMobile && <Pressable onPress={() => setOpen(true)} accessibilityLabel="Open menu" style={{ padding: 12 }}><ShellLogo logoUrl={logoUrl} companyName={companyName} size={42} /></Pressable>}
                 <Text style={sh.chatsOff}>Chats are switched off. Turn on Customer Chat or Team &amp; Driver in Settings, or connect WhatsApp.</Text>
               </View>
             : children}
+          </HoldTheme>
         </View>
         </SafeAreaView>
         {isMobile && showChats && page !== 'chats' && (
@@ -471,23 +476,31 @@ function AlertsRow({ tenantId, expanded }: { tenantId: string; expanded: boolean
     return () => { cancelled = true; if (off) { off(); autoAskArmed = false; } };
   }, [tenantId]);
 
+  // The switch shows its new state the moment it's tapped; the phone and the
+  // server are told after, and a failure puts it back (and says why).
   const toggle = async () => {
     if (busy) return;
+    const want = !on;
+    setOn(want);
     setBusy(true);
     try {
-      if (autoRef.current) { await autoRef.current; if (adminPushOn()) return; }
+      if (autoRef.current) { await autoRef.current; if (want && adminPushOn()) return; }
       const token = await adminAccessToken();
-      if (!token) { void tell('Could not enable notifications.\n\nDetail: not signed in'); return; }
-      if (on) {
+      if (!token) { setOn(!want); void tell('Could not ' + (want ? 'enable' : 'turn off') + ' notifications.\n\nDetail: not signed in'); return; }
+      if (!want) {
         await disableAdminPush(tenantId, token);
-        setOn(false);
       } else {
         const r = await enableAdminPush({ tenantId, accessToken: token });
-        if (r.ok) setOn(true);
-        else if (r.reason === 'denied') void tell('Notifications are blocked. Allow them for this app in the phone\'s settings, then try again.');
-        else if (r.reason?.startsWith('server-404')) void tell('Notifications aren’t set up on the server yet (admin-push not deployed). Once the backend is deployed this will work.');
-        else void tell('Could not enable notifications.\n\nDetail: ' + (r.reason || 'unknown'));
+        if (!r.ok) {
+          setOn(false);
+          if (r.reason === 'denied') void tell('Notifications are blocked. Allow them for this app in the phone\'s settings, then try again.');
+          else if (r.reason?.startsWith('server-404')) void tell('Notifications aren’t set up on the server yet (admin-push not deployed). Once the backend is deployed this will work.');
+          else void tell('Could not enable notifications.\n\nDetail: ' + (r.reason || 'unknown'));
+        }
       }
+    } catch (e: any) {
+      setOn(!want);
+      void tell('Could not ' + (want ? 'enable' : 'turn off') + ' notifications.\n\nDetail: ' + (e?.message || 'unknown'));
     } finally {
       setBusy(false);
     }
