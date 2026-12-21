@@ -306,23 +306,29 @@ export function CustomersPage() {
   // A phone is too narrow for the web's w-28 / w-16 date and action columns in
   // the Blocked attempts list; they shrink there so the entered text still shows.
   const narrow = width < 520
+  const searchBox = (
+    <View style={{ flex: 1, maxWidth: narrow ? undefined : 384 }}>
+      <Search size={16} color={gray[400]} strokeWidth={2} style={{ position: 'absolute', left: 12, top: 11, zIndex: 1 }} />
+      <TextInput placeholder="Search by name, email, or phone..." placeholderTextColor={gray[400]}
+        value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false}
+        style={p.search} />
+    </View>
+  )
 
   return (
     <View style={{ flex: 1, backgroundColor: gray[50], paddingTop: menu.isMobile ? insets.top : 0 }}>
       {/* Toolbar */}
       <View style={p.toolbar}>
+        {/* A phone is too narrow for search + buttons + count on one line (the
+            search shrank to its icon): there the search gets its own line. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           {menu.isMobile && (
             <Pressable onPress={menu.openMenu} accessibilityLabel="Open menu" style={{ justifyContent: 'center' }}>
               {menu.renderLogo(42)}
             </Pressable>
           )}
-          <View style={{ flex: 1, maxWidth: 384 }}>
-            <Search size={16} color={gray[400]} strokeWidth={2} style={{ position: 'absolute', left: 12, top: 11, zIndex: 1 }} />
-            <TextInput placeholder="Search by name, email, or phone..." placeholderTextColor={gray[400]}
-              value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false}
-              style={p.search} />
-          </View>
+          {!narrow && searchBox}
+          {narrow && <View style={{ flex: 1 }} />}
           <Btn variant="primary" onPress={() => setShowAdd(true)}>
             <Plus size={16} color="#fff" strokeWidth={2} />
             {wide && <Text style={{ color: '#fff', fontSize: 14, fontWeight: '500' }}>Add Customer</Text>}
@@ -337,9 +343,10 @@ export function CustomersPage() {
           )}
           <View style={[p.line, { gap: 4, flexShrink: 1 }]}>
             <User size={16} color={gray[500]} strokeWidth={2} />
-            <Text style={{ fontSize: 14, color: gray[500], flexShrink: 1 }}>{customers.length} customers</Text>
+            <Text style={{ fontSize: 14, color: gray[500], flexShrink: 1 }} numberOfLines={1}>{customers.length} customers</Text>
           </View>
         </View>
+        {narrow && <View style={{ marginTop: 12, flexDirection: 'row' }}>{searchBox}</View>}
       </View>
 
       {isLoading ? (

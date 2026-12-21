@@ -184,30 +184,36 @@ export function PublicHolidaysSettings({ tenantId }: { tenantId: string }) {
 
       {/* ── Importer ────────────────────────────────────────────────────────── */}
       <SettingCard title="Import by country" subtitle="Pre-loaded calendars for Malaysia, Singapore, and Thailand. Existing dates aren't duplicated.">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8, marginBottom: 12 }}>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
-            <Select label="Country" title="COUNTRY" value={country} options={COUNTRIES.map(c => ({ value: c.code, label: c.name }))}
-              onChange={v => {
-                const c = v as CountryCode
-                setCountry(c)
-                const def = COUNTRIES.find(co => co.code === c)
-                setState(def?.states[0]?.code ?? '')
-              }} />
-          </View>
-          {countryDef.states.length > 0 && (
-            <View style={{ flexGrow: 1, flexBasis: 140 }}>
-              <Select label="State" title="STATE" value={state} onChange={setState}
-                options={countryDef.states.map(s => ({ value: s.code, label: s.name }))} />
+        {/* Two set rows, not one wrapping row: a wrapped row's second line was
+            measured short and Year / Import slid down over the list below. */}
+        <View style={{ gap: 8, marginBottom: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Select label="Country" title="COUNTRY" value={country} options={COUNTRIES.map(c => ({ value: c.code, label: c.name }))}
+                onChange={v => {
+                  const c = v as CountryCode
+                  setCountry(c)
+                  const def = COUNTRIES.find(co => co.code === c)
+                  setState(def?.states[0]?.code ?? '')
+                }} />
             </View>
-          )}
-          <View style={{ width: 96 }}>
-            <Select label="Year" title="YEAR" value={String(year)} onChange={v => setYear(parseInt(v))}
-              options={[thisYear - 1, thisYear, thisYear + 1].map(y => ({ value: String(y), label: String(y) }))} />
+            {countryDef.states.length > 0 && (
+              <View style={{ flex: 1 }}>
+                <Select label="State" title="STATE" value={state} onChange={setState}
+                  options={countryDef.states.map(s => ({ value: s.code, label: s.name }))} />
+              </View>
+            )}
           </View>
-          <Button variant="primary" size="sm" icon={Download} onPress={onImport} loading={importHols.isPending}
-            disabled={preview.length === 0} style={{ paddingVertical: 10 }}>
-            {`Import ${preview.length}`}
-          </Button>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+            <View style={{ width: 96 }}>
+              <Select label="Year" title="YEAR" value={String(year)} onChange={v => setYear(parseInt(v))}
+                options={[thisYear - 1, thisYear, thisYear + 1].map(y => ({ value: String(y), label: String(y) }))} />
+            </View>
+            <Button variant="primary" size="sm" icon={Download} onPress={onImport} loading={importHols.isPending}
+              disabled={preview.length === 0} style={{ paddingVertical: 10 }}>
+              {`Import ${preview.length}`}
+            </Button>
+          </View>
         </View>
         {!!importStatus && (
           <View style={{ backgroundColor: gray[50], borderWidth: 1, borderColor: gray[200], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 }}>
@@ -251,17 +257,20 @@ export function PublicHolidaysSettings({ tenantId }: { tenantId: string }) {
 
       {/* ── Manual add ──────────────────────────────────────────────────────── */}
       <SettingCard title="Add a custom holiday" subtitle="For company-specific or local holidays not in the standard country lists.">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 }}>
-          <View style={{ flexGrow: 1, flexBasis: 160, maxWidth: twoCol ? 200 : undefined }}>
+        {/* Set rows (a wrapping row was measured short, as in the importer). */}
+        <View style={{ flexDirection: twoCol ? 'row' : 'column', alignItems: twoCol ? 'flex-end' : 'stretch', gap: 8 }}>
+          <View style={twoCol ? { width: 200 } : undefined}>
             <DateField label="Date" value={manualDate} onChange={setManualDate} />
           </View>
-          <View style={{ flexGrow: 1, flexBasis: 180 }}>
-            <Input label="Name" value={manualName} onChangeText={setManualName} placeholder="e.g. Company anniversary" />
+          <View style={{ flex: twoCol ? 1 : undefined, flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Input label="Name" value={manualName} onChangeText={setManualName} placeholder="e.g. Company anniversary" />
+            </View>
+            <Button variant="primary" size="sm" icon={Plus} onPress={onManualAdd} loading={add.isPending}
+              disabled={!manualDate || !manualName.trim()} style={{ paddingVertical: 10 }}>
+              Add
+            </Button>
           </View>
-          <Button variant="primary" size="sm" icon={Plus} onPress={onManualAdd} loading={add.isPending}
-            disabled={!manualDate || !manualName.trim()} style={{ paddingVertical: 10 }}>
-            Add
-          </Button>
         </View>
       </SettingCard>
     </View>
