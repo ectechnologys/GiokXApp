@@ -44,6 +44,8 @@ const BG: Record<string, string> = {
   '#fefce8': 'rgba(210,153,34,0.17)', '#fef9c3': 'rgba(210,153,34,0.17)',
   // purple / violet / indigo
   '#faf5ff': 'rgba(163,113,247,0.16)', '#f3e8ff': 'rgba(163,113,247,0.16)',
+  '#eef2ff': 'rgba(163,113,247,0.16)',   // indigo-50 (Settings hints, chosen days)
+  '#f1f5f9': '#202730', '#f7f9ff': '#161b22',
   '#ede9fe': 'rgba(163,113,247,0.16)', '#e0e7ff': 'rgba(163,113,247,0.16)',
   // pink
   '#fdf2f8': 'rgba(247,110,150,0.16)', '#fce7f3': 'rgba(247,110,150,0.16)',
@@ -140,7 +142,29 @@ const map = (table: Record<string, string>, first?: Record<string, string>) => {
     return r;
   };
 };
-export const darkBg = map(BG);
+// A see-through light tint (the web's bg-blue-50/70, bg-gray-50/50, a white
+// card at 90 %) darkens like its solid colour, as the web's admin-theme.css
+// does; without this it stayed light under light text (Fleet Map's chosen car).
+// Faint white washes (under 40 %) sit on dark photo viewers and stay as they are.
+const solidBg = map(BG);
+const TINT = /^rgba\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)[\s,/]+([\d.]+)\s*\)$/;
+const tintMemo = new Map<string, unknown>();
+export const darkBg = (c: unknown): unknown => {
+  const r = solidBg(c);
+  if (r !== c || typeof c !== 'string') return r;
+  let t = tintMemo.get(c);
+  if (t === undefined) {
+    t = c;
+    const m = TINT.exec(c.trim().toLowerCase());
+    if (m && Number(m[4]) >= 0.4 && Math.min(+m[1], +m[2], +m[3]) >= 200) {
+      const hex = '#' + [m[1], m[2], m[3]].map(n => Number(n).toString(16).padStart(2, '0')).join('');
+      const d = solidBg(hex);
+      if (d !== hex) t = d;
+    }
+    if (tintMemo.size < 5000) tintMemo.set(c, t);
+  }
+  return t;
+};
 export const darkText = map(TEXT);
 export const darkBorder = map(BORDER);
 const chatBg = map(BG, CHAT_BG);
