@@ -45,7 +45,7 @@ const BG: Record<string, string> = {
   // purple / violet / indigo
   '#faf5ff': 'rgba(163,113,247,0.16)', '#f3e8ff': 'rgba(163,113,247,0.16)',
   '#eef2ff': 'rgba(163,113,247,0.16)',   // indigo-50 (Settings hints, chosen days)
-  '#f1f5f9': '#202730', '#f7f9ff': '#161b22',
+  '#f1f5f9': '#0d1117', '#f7f9ff': '#161b22',   // slate-100 as the web
   '#ede9fe': 'rgba(163,113,247,0.16)', '#e0e7ff': 'rgba(163,113,247,0.16)',
   // pink
   '#fdf2f8': 'rgba(247,110,150,0.16)', '#fce7f3': 'rgba(247,110,150,0.16)',
@@ -62,6 +62,7 @@ const TEXT: Record<string, string> = {
   '#ea580c': '#f0883e', '#c2410c': '#f0883e', '#9a3412': '#f0883e',
   '#f59e0b': '#e3b341', '#d97706': '#e3b341', '#b45309': '#e3b341',
   '#eab308': '#e3b341', '#ca8a04': '#e3b341', '#a16207': '#e3b341', '#854d0e': '#e3b341',
+  '#4f46e5': '#c297ff', '#475569': '#a7b1bd',   // indigo-600, slate-600 (web)
   '#9333ea': '#c297ff', '#7e22ce': '#c297ff', '#6b21a8': '#c297ff', '#6d28d9': '#c297ff', '#4338ca': '#c297ff',
   '#db2777': '#ff9bce', '#be185d': '#ff9bce',
 };
@@ -69,6 +70,7 @@ const TEXT: Record<string, string> = {
 const BORDER: Record<string, string> = {
   '#f9fafb': '#1c222b', '#f3f4f6': '#232a34', '#e5e7eb': '#2f3742', '#d1d5db': '#3a424d',
   '#ffffff': '#161b22', '#1f80ff': '#3d8bff',
+  '#e0e7ff': 'rgba(163,113,247,0.28)', '#c7d2fe': 'rgba(163,113,247,0.35)',   // indigo-100 / -200 (web)
 };
 
 // The Chats workspace has its own palette (web chatWorkspace.css: .cw and
