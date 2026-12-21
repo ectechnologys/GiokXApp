@@ -14,7 +14,8 @@ import {
   Bell, BellOff, Calendar, Car, CalendarClock, ChevronLeft, ChevronRight, ExternalLink, FileText, List, LogOut,
   MessageCircle, MessagesSquare, Moon, Power, Settings, Sun, Users, X, type LucideIcon,
 } from 'lucide-react-native';
-import { KeepLight, useAdminTheme } from './theme/dark';
+import { KeepLight, useAdminDark, useAdminTheme } from './theme/dark';
+import { useMonoLogo } from './logoTone';
 import { readCache, writeCache } from '@/lib/cache';
 import {
   adminNotificationPermission, adminPushEnabledLocally, adminPushOn, disableAdminPush, enableAdminPush, onAdminPushState,
@@ -52,9 +53,15 @@ const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 // The company logo (or its first letter on a blue square). A component of its
 // own so it isn't rebuilt each time the menu refreshes.
 function ShellLogo({ size, logoUrl, companyName }: { size: number; logoUrl: string; companyName: string }) {
+  // Dark mode: a plain dark logo on a see-through background (a black
+  // wordmark) is drawn white with no tile, as the website does; any other
+  // logo stays on its white tile, where it was made to be seen.
+  const dark = useAdminDark();
+  const mono = useMonoLogo(logoUrl);
+  const white = dark && mono === true;
   return logoUrl
-    // Stays on its white box in dark mode: a dark logo would vanish on the dark menu.
-    ? <KeepLight><Image source={{ uri: logoUrl }} style={{ width: size, height: size, borderRadius: 4, backgroundColor: '#fff' }} contentFit="contain" /></KeepLight>
+    ? <KeepLight><Image source={{ uri: logoUrl }} tintColor={white ? '#ffffff' : undefined}
+        style={{ width: size, height: size, borderRadius: 4, backgroundColor: white ? 'transparent' : '#fff' }} contentFit="contain" /></KeepLight>
     : <View style={{ width: size, height: size, borderRadius: 4, backgroundColor: blue, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{companyName.charAt(0).toUpperCase()}</Text>
       </View>;
