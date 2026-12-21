@@ -9,7 +9,8 @@ import {
   BarChart3, ChevronDown, ClipboardList, Copy, CreditCard, Eye, FileText, Pencil, Plus, Receipt, RotateCcw, Trash2, Wallet,
   type LucideIcon,
 } from 'lucide-react-native';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useProgressive } from '../progressive';
 import {
   Modal as RNModal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
@@ -58,6 +59,8 @@ export function BillingPage() {
   useRealtimeBilling(tenantId)
   useRealtimeCustomers(tenantId)
   const [tab, setTab] = useState('invoices')
+  const [rowLimit, setRowLimit] = useState(ROW_STEP)
+  useEffect(() => { setRowLimit(ROW_STEP) }, [tab])
   const [tabMenuOpen, setTabMenuOpen] = useState(false)
   const currentTab = TABS.find(t => t.id === tab) ?? TABS[0]
   const CurrentIcon = currentTab.icon
@@ -128,8 +131,14 @@ export function BillingPage() {
         </View>
       )}
       <View style={{ flex: 1 }}>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: md ? 24 : 16, paddingBottom: (md ? 24 : 16) + insets.bottom }}
-          keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView key={tab} style={{ flex: 1 }} contentContainerStyle={{ padding: md ? 24 : 16, paddingBottom: (md ? 24 : 16) + insets.bottom }}
+          keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+          scrollEventThrottle={200} onScroll={(e) => {
+            // Rows are drawn as you scroll down (all 500 at once froze the phone for seconds).
+            const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent
+            if (contentOffset.y + layoutMeasurement.height > contentSize.height - 1200) setRowLimit((l) => l + ROW_STEP)
+          }}>
+          <RowLimitCtx.Provider value={rowLimit}>
           {tab === 'invoices'    && <InvoicesTab    tenantId={tenantId} onCopyTo={handleCopyTo} copyPayload={copyPayload} onCopyConsumed={() => setCopyPayload(null)} />}
           {tab === 'cashbills'   && <CashBillsTab   tenantId={tenantId} onCopyTo={handleCopyTo} copyPayload={copyPayload} onCopyConsumed={() => setCopyPayload(null)} />}
           {tab === 'refunds'     && <RefundsTab     tenantId={tenantId} />}
@@ -137,6 +146,7 @@ export function BillingPage() {
           {tab === 'payvouchers' && <PlanGate tenantId={tenantId} feature="extra_documents"><PayVouchersTab tenantId={tenantId} onCopyTo={handleCopyTo} copyPayload={copyPayload} onCopyConsumed={() => setCopyPayload(null)} /></PlanGate>}
           {tab === 'salaryslips' && <PlanGate tenantId={tenantId} feature="extra_documents"><SalarySlipsTab tenantId={tenantId} onCopyTo={handleCopyTo} copyPayload={copyPayload} onCopyConsumed={() => setCopyPayload(null)} /></PlanGate>}
           {tab === 'report'      && <ReportTab      tenantId={tenantId} />}
+          </RowLimitCtx.Provider>
         </ScrollView>
         {/* Tap outside the open tab picker closes it (web: a fixed backdrop). */}
         {tabMenuOpen && !md && <Pressable style={StyleSheet.absoluteFill} onPress={() => setTabMenuOpen(false)} />}
@@ -252,7 +262,12 @@ function BillingTable({
   showPayment?: boolean
 }) {
   const md = useWindowDimensions().width >= 768
-  if (!data.length) {
+  const all = data
+  // A screenful first, then the rest of the step over the next frames (25
+  // cards at once froze the page's first frame for ~200 ms).
+  const limit = Math.min(all.length, useContext(RowLimitCtx))
+  data = all.slice(0, useProgressive(limit, 6))
+  if (!all.length) {
     return <View style={p.empty}><Text style={{ fontSize: 14, color: gray[400] }}>No records found</Text></View>
   }
   const payPill = (pay: string) => pay === 'unpaid'
@@ -688,3 +703,6 @@ const p = StyleSheet.create({
   th: { fontSize: 12, fontWeight: '500', color: gray[500], paddingHorizontal: 16, paddingVertical: 12 },
   td: { paddingHorizontal: 16, paddingVertical: 12 },
 });
+
+const ROW_STEP = 25
+const RowLimitCtx = createContext(ROW_STEP)

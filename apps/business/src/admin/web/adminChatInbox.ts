@@ -35,8 +35,9 @@ function getBookingReads(): Record<string, number> {
 function rememberBookingRead(id: string, ms: number) {
   if (!id || !(ms > 0)) return
   try {
+    // Already known (the usual case on every sweep): no copy, no save.
+    if ((readStore(BK_READ_KEY)[id] ?? 0) >= ms) return
     const m = getBookingReads()
-    if ((m[id] ?? 0) >= ms) return
     m[id] = ms
     // Bounded: only the most recent few hundred bookings matter.
     const keys = Object.keys(m)
@@ -46,7 +47,7 @@ function rememberBookingRead(id: string, ms: number) {
 }
 /** True when this booking chat has a message NEWER than what was last read. */
 export function bookingChatUnread(id: string, latestMs: number): boolean {
-  return latestMs > (getBookingReads()[id] ?? 0)
+  return latestMs > (readStore(BK_READ_KEY)[id] ?? 0)
 }
 // When each dot went up, so a sweep that began before a live message arrived
 // can't take that message's dot down again.
@@ -132,7 +133,7 @@ function getSupportReads(): Record<string, number> {
 }
 /** True when this thread has a message NEWER than what the admin last read. */
 export function supportThreadUnread(threadId: string, latestMs: number): boolean {
-  return latestMs > (getSupportReads()[threadId] ?? 0)
+  return latestMs > (readStore(SUP_READ_KEY)[threadId] ?? 0)
 }
 
 // When each dot went up, so a sweep that started BEFORE a live message
@@ -143,8 +144,8 @@ export function markSupportUnread(threadId: string) {
 }
 function rememberRead(threadId: string, ms: number) {
   try {
+    if ((readStore(SUP_READ_KEY)[threadId] ?? 0) >= ms) return
     const m = getSupportReads()
-    if ((m[threadId] ?? 0) >= ms) return
     m[threadId] = ms
     saveStore(SUP_READ_KEY, m)
   } catch { /* private mode / quota */ }

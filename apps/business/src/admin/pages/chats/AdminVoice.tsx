@@ -29,15 +29,69 @@ export const stopAdminVoice = () => { stopCurrent?.(); };
 /** Web loadVoice gives up on a file after 25 s. */
 const LOAD_LIMIT_MS = 25_000;
 
+// Setting up an audio player is slow on a phone, and a chat can show many
+// voice notes at once. Each note first draws a still copy of the player (it
+// looks the same as one not loaded yet), then gets its real player in turn,
+// one every QUEUE_GAP_MS, starting a moment after it appears so a chat opening
+// or a list scrolling isn't held up. A tap on a still note loads it at once.
+const START_DELAY_MS = 600;
+const QUEUE_GAP_MS = 180;
+const queue: (() => void)[] = [];
+let pumping: ReturnType<typeof setTimeout> | null = null;
+function pump() {
+  if (pumping || !queue.length) return;
+  pumping = setTimeout(() => { pumping = null; queue.shift()?.(); pump(); }, QUEUE_GAP_MS);
+}
+
 export function AdminVoicePlayer({ src, mine, meta }: { src: string; mine: boolean; meta: string }) {
+  const [live, setLive] = useState<'auto' | 'play' | null>(null);
+  useEffect(() => {
+    if (live) return;
+    let queued: (() => void) | null = null;
+    const id = setTimeout(() => {
+      queued = () => setLive(l => l ?? 'auto');
+      queue.push(queued);
+      pump();
+    }, START_DELAY_MS);
+    return () => {
+      clearTimeout(id);
+      if (queued) { const i = queue.indexOf(queued); if (i >= 0) queue.splice(i, 1); }
+    };
+  }, [live]);
+  if (live) return <LiveVoice src={src} mine={mine} meta={meta} playNow={live === 'play'} />;
+  return <StillVoice mine={mine} meta={meta} onPlay={() => setLive('play')} />;
+}
+
+// What LiveVoice draws before its audio has loaded, without a player.
+function StillVoice({ mine, meta, onPlay }: { mine: boolean; meta: string; onPlay: () => void }) {
   const { t } = useChatT();
-  // The audio loads a moment after the bubble appears, not while a chat is
-  // sliding open (loading every voice message then dropped frames).
-  const [loadSrc, setLoadSrc] = useState<string | null>(null);
-  useEffect(() => { const id = setTimeout(() => setLoadSrc(src), 600); return () => clearTimeout(id); }, [src]);
-  const player = useAudioPlayer(loadSrc, { updateInterval: 200 });
+  const knob = mine ? '#fff' : cw.accent;
+  return (
+    <View style={styles.voice}>
+      <Pressable onPress={onPlay} hitSlop={6} accessibilityLabel={t('Play voice message')}
+        style={[styles.btn, { backgroundColor: mine ? 'rgba(255,255,255,0.22)' : cw.accent }]}>
+        <Play size={16} color="#fff" fill="#fff" strokeWidth={0} style={{ marginLeft: 2 }} />
+      </Pressable>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View accessibilityLabel={t('Playback position')} style={styles.track}>
+          <View pointerEvents="none" style={[styles.bar, { backgroundColor: mine ? 'rgba(255,255,255,0.35)' : cw.line }]}>
+            <View style={{ width: '0%', height: '100%', borderRadius: 2, backgroundColor: knob }} />
+          </View>
+          <View pointerEvents="none" style={[styles.knob, { left: '0%', backgroundColor: knob }]} />
+        </View>
+        <Text style={[styles.time, { color: meta }]}>{fmtDur(0)}</Text>
+      </View>
+      <Mic size={16} color={mine ? meta : cw.accent} strokeWidth={2.2} />
+    </View>
+  );
+}
+
+function LiveVoice({ src, mine, meta, playNow }: { src: string; mine: boolean; meta: string; playNow: boolean }) {
+  const { t } = useChatT();
+  const player = useAudioPlayer(src, { updateInterval: 200 });
   const s = useAudioPlayerStatus(player);
-  const [wait, setWait] = useState(false);
+  // Tapped while still: show the spinner and play once loaded.
+  const [wait, setWait] = useState(playNow);
   const [err, setErr] = useState(false);
   const [w, setW] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
@@ -45,7 +99,7 @@ export function AdminVoicePlayer({ src, mine, meta }: { src: string; mine: boole
   const dur = s.duration || 0;
 
   // Play tapped before the audio was loaded: play once it is.
-  const playWhenLoaded = useRef(false);
+  const playWhenLoaded = useRef(playNow);
   useEffect(() => {
     if (!s.isLoaded || !playWhenLoaded.current) return;
     playWhenLoaded.current = false;
@@ -77,7 +131,7 @@ export function AdminVoicePlayer({ src, mine, meta }: { src: string; mine: boole
     if (playing) { player.pause(); return; }
     setErr(false);
     stopCurrent?.();
-    if (!s.isLoaded) { playWhenLoaded.current = true; setWait(true); if (!loadSrc) setLoadSrc(src); return; }
+    if (!s.isLoaded) { playWhenLoaded.current = true; setWait(true); return; }
     if (s.duration && s.currentTime >= s.duration - 0.05) void player.seekTo(0);
     player.play();
   };

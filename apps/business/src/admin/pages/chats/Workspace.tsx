@@ -9,7 +9,7 @@ import { Image } from 'expo-image';
 import {
   CalendarDays, Check, CheckCheck, CircleAlert, Clock, Crown, Globe, MailOpen, MessageCircle, MessageSquareDot, Moon, Pin, PinOff, Search, Sun, User, Users, X,
 } from 'lucide-react-native';
-import { createContext, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, memo, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
@@ -18,6 +18,8 @@ import { useDrafts, useDraftTimes } from '../../web/chatDrafts';
 import { onOutbox, outboxFor } from '../../web/chatOutbox';
 import { useEffect } from 'react';
 import { useChatT, weekdayLong, type ChatLang } from './chatT';
+import { useLatest, useStableList } from './stable';
+import { usePageActive } from '../../pageActive';
 
 const DRAFT = '#1a9e4b';
 /** The long-press menu's width (web: 180). */
@@ -156,6 +158,69 @@ function ListTicks({ status }: { status?: WsStatus | null }) {
   return <Check size={15} color={cw.muted} strokeWidth={2.4} />;
 }
 
+/** Rows drawn at once when the list appears; then this many more per step.
+ *  The first few screens follow straight after; the rest of a long list in
+ *  steps with a pause between them, so the phone is free to answer taps in
+ *  between (scrolling towards the last row drawn draws on at once). */
+const FIRST_ROWS = 18;
+const MORE_ROWS = 12;
+const EAGER_ROWS = 48;
+const MORE_ROWS_GAP_MS = 16;
+const LATER_ROWS_GAP_MS = 200;
+
+/** One row of the list, drawn again only when what it shows changes. */
+const WsRow = memo(function WsRow({ c, sel, unread, isPinned, draft, timeFormat, t, lang, onRowLayout, onRowPress, onRowLongPress }: {
+  c: WsConversation
+  sel: boolean
+  unread: boolean
+  isPinned: boolean
+  draft: string
+  timeFormat: '12h' | '24h'
+  t: (s: string) => string
+  lang: ChatLang
+  /** Today's date — only there so the time labels move on after midnight. */
+  day: string
+  onRowLayout: (id: string, e: LayoutChangeEvent) => void
+  onRowPress: (id: string) => void
+  onRowLongPress: (id: string, e: GestureResponderEvent) => void
+}) {
+  return (
+    <Pressable onLayout={e => onRowLayout(c.id, e)} onPress={() => onRowPress(c.id)} onLongPress={e => onRowLongPress(c.id, e)} delayLongPress={450}
+      style={({ pressed }) => [s.row, { backgroundColor: sel ? cw.sel : pressed ? 'rgba(0,0,0,0.03)' : 'transparent' }]}>
+      <WsAvatar c={c} />
+      <View style={{ flex: 1, minWidth: 0, paddingVertical: 2 }}>
+        <View style={s.line}>
+          {c.member && <Crown size={14} color="#fbbf24" strokeWidth={2.2} />}
+          <Text style={[s.rowName, { fontWeight: unread ? '600' : '500' }]} numberOfLines={1}>{c.name}</Text>
+          <Text style={[s.rowTime, { color: unread ? cw.accent : cw.muted, fontWeight: unread ? '600' : '400' }]}>{listTime(c.at, timeFormat, t, lang)}</Text>
+        </View>
+        <View style={[s.line, { marginTop: 2 }]}>
+          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            {draft ? (
+              <Text style={s.preview} numberOfLines={1}>
+                <Text style={{ fontWeight: '600', color: DRAFT }}>{t('Draft')}: </Text>{draft}
+              </Text>
+            ) : (<>
+              {c.previewMine && <ListTicks status={c.previewStatus} />}
+              <Text style={s.preview} numberOfLines={1}>{c.preview}</Text>
+            </>)}
+          </View>
+          {isPinned && <Pin size={14} color={cw.muted} strokeWidth={2.2} style={{ transform: [{ rotate: '45deg' }] }} />}
+          {unread && (typeof c.unread === 'number'
+            ? <View style={s.count}><Text style={s.countText}>{c.unread}</Text></View>
+            : <View style={s.dot} />)}
+        </View>
+        {(c.tags?.length || c.closed) ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+            {c.closed && <Text style={[s.tag, { backgroundColor: cw.chip, color: cw.sub }]}>{t('Closed')}</Text>}
+            {c.tags?.map(tag => <Text key={tag} style={s.tag}>{tag}</Text>)}
+          </View>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+});
+
 /** OTHER chats with unread messages, for the badge on the back arrow. */
 export const BackUnreadContext = createContext(0);
 
@@ -196,9 +261,12 @@ export function ChatWorkspace({
   const { t, lang } = useChatT();
   // The list's last line, as WhatsApp shows it: a message still waiting in the
   // outbox is the latest thing in that chat, with a clock (⚠ if refused).
-  const [, bumpBox] = useState(0);
+  const [boxN, bumpBox] = useState(0);
   useEffect(() => onOutbox(() => bumpBox(n => n + 1)), []);
-  const conversations = listed.map(c => {
+  // Worked out again only when the list, the outbox or the language changes
+  // (not on every redraw, e.g. each step of drawing the rows below).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const overlaid = useMemo(() => listed.map(c => {
     const key = draftKeyFor?.(c.id);
     const box = key ? outboxFor(key) : [];
     const e = box[box.length - 1];
@@ -216,7 +284,10 @@ export function ChatWorkspace({
       previewStatus: e.state === 'refused' ? 'failed' as const : 'pending' as const,
       at,
     };
-  });
+  }), [listed, boxN, draftKeyFor, t]);
+  // Unchanged conversations stay the same objects (and the list the same
+  // list), so only the rows that changed are drawn again.
+  const conversations = useStableList(overlaid);
   // Unsent text per chat, for the "Draft:" line — not for the chat that is open.
   const drafts = useDrafts();
   const draftOf = (id: string) => (draftKeyFor && id !== activeId
@@ -261,8 +332,8 @@ export function ChatWorkspace({
     setMenu({ id, x: Math.max(8, Math.min(pageX, width - W - 8)), y: Math.max(8, Math.min(pageY, height - H - 8)) });
   };
   const isUnread = (c: WsConversation) => c.unread === true || (typeof c.unread === 'number' && c.unread > 0);
-  const unreadCount = conversations.filter(isUnread).length;
-  const backUnread = conversations.filter(c => c.id !== activeId && isUnread(c)).length;
+  const unreadCount = useMemo(() => conversations.filter(isUnread).length, [conversations]);
+  const backUnread = useMemo(() => conversations.filter(c => c.id !== activeId && isUnread(c)).length, [conversations, activeId]);
   const channels = useMemo(() => new Set(conversations.map(c => c.channel)), [conversations]);
   const pills = FILTERS.filter(([f]) => f !== 'team' || channels.has('team'));
 
@@ -279,6 +350,13 @@ export function ChatWorkspace({
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const digits = needle.replace(/\D/g, '');
+    // Each chat's time worked out once (not in every comparison of the sort).
+    const atMemo = new Map<string, number>();
+    const sortAtOnce = (c: WsConversation) => {
+      let v = atMemo.get(c.id);
+      if (v == null) { v = sortAt(c); atMemo.set(c.id, v); }
+      return v;
+    };
     return conversations
       .filter(c => {
         if (filter === 'closed') { if (!c.closed) return false; }
@@ -295,7 +373,7 @@ export function ChatWorkspace({
       .sort((a, b) => {
         const pa = pinRank.get(a.id), pb = pinRank.get(b.id);
         if (pa != null || pb != null) return (pb ?? -1) - (pa ?? -1);
-        return (sortAt(b) - sortAt(a)) || a.id.localeCompare(b.id);
+        return (sortAtOnce(b) - sortAtOnce(a)) || a.id.localeCompare(b.id);
       });
   }, [conversations, filter, q, pinRank, searchMatches, draftTimes, activeId, openDraftAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -310,11 +388,14 @@ export function ChatWorkspace({
   // the rest of the list stays where it was. Already at the very top: stay at
   // the top (that's where the draft chat now is).
   const listRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
   const scrollY = useRef(0);
   const rowAt = useRef(new Map<string, { y: number; h: number }>());
   const anchorRef = useRef<{ id: string; off: number } | null>(null);
   const restoreRef = useRef(false);
   const listShown = wide || !hasActive;
+  const listShownRef = useRef(listShown);
+  listShownRef.current = listShown;
   const noteAnchor = (skip?: string | null) => {
     if (!listShown) return;                          // hidden (a chat is open)
     if (scrollY.current < 4) { anchorRef.current = null; return; }
@@ -360,6 +441,42 @@ export function ChatWorkspace({
   };
   const menuConv = menu ? conversations.find(c => c.id === menu.id) : undefined;
 
+  // The rows' handlers never change (each row is memoised), and always run
+  // the latest code.
+  const rowLayout = useLatest(onRowLayout);
+  const rowPress = useLatest(select);
+  const rowLongPress = useLatest(openMenu);
+  // Today's date: a row's "10:30 AM" turns into "Yesterday" after midnight.
+  const today = new Date().toDateString();
+
+  // Drawn a screenful first, the rest after it in small batches (see
+  // FIRST_ROWS), so opening the list never holds the phone up drawing
+  // hundreds of rows at once. Always drawn at least down to the
+  // row the list is put back to, so it is laid out for the restore above.
+  // A new filter or search starts again from a screenful too.
+  const drawKey = `${filter}|${q}`;
+  const [drawUpTo, setDrawUpTo] = useState({ key: drawKey, n: FIRST_ROWS });
+  const drawLimit = drawUpTo.key === drawKey ? drawUpTo.n : FIRST_ROWS;
+  const anchorAt = anchorRef.current ? shown.findIndex(c => c.id === anchorRef.current!.id) : -1;
+  const drawCount = Math.max(drawLimit, anchorAt + FIRST_ROWS);
+  const drawn = drawCount >= shown.length ? shown : shown.slice(0, drawCount);
+  // On a phone the list stays built (hidden) while a chat is open, so coming
+  // back has nothing to draw: the steps only pause while it is hidden.
+  // Nor while the Chats page is kept built behind another page.
+  const pageActive = usePageActive();
+  useEffect(() => {
+    if (!listShown || !pageActive || drawCount >= shown.length) return;
+    const tm = setTimeout(() => setDrawUpTo(d => (d.key === drawKey && d.n > drawCount ? d : { key: drawKey, n: drawCount + MORE_ROWS })),
+      drawCount < EAGER_ROWS ? MORE_ROWS_GAP_MS : LATER_ROWS_GAP_MS);
+    return () => clearTimeout(tm);
+  }, [listShown, pageActive, drawCount, shown.length, drawKey]);
+  /** Scrolled close to the last row drawn: draw on straight away. */
+  const drawAhead = (offsetY: number, viewH: number, contentH: number) => {
+    if (drawCount >= shown.length || offsetY + viewH * 2 < contentH) return;
+    const n = drawCount + MORE_ROWS * 2;
+    setDrawUpTo(d => (d.key === drawKey && d.n >= n ? d : { key: drawKey, n }));
+  };
+
   const list = (
     <View style={[s.aside, wide ? { width: width >= 1024 ? 370 : 320, borderRightWidth: 1, borderRightColor: cw.line } : { flex: 1 }]}>
       <View style={[s.headBlock, { paddingTop: topInset + 14 }]}>
@@ -377,7 +494,7 @@ export function ChatWorkspace({
       <View style={s.searchWrap}>
         <View style={s.search}>
           <Search size={16} color={cw.sub} strokeWidth={2} />
-          <TextInput value={q} onChangeText={setQuery} placeholder={t('Search name, phone or message')} placeholderTextColor={cw.muted}
+          <TextInput ref={searchRef} value={q} onChangeText={setQuery} placeholder={t('Search name, phone or message')} placeholderTextColor={cw.muted}
             style={s.searchInput} autoCorrect={false} />
           {!!q && (
             <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel={t('Clear search')}>
@@ -403,49 +520,25 @@ export function ChatWorkspace({
       </View>
       <ScrollView ref={listRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottomInset }} keyboardShouldPersistTaps="handled"
         scrollEventThrottle={64}
-        onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; if (!restoreRef.current) noteAnchor(activeId); }}>
+        onScroll={e => {
+          const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+          scrollY.current = contentOffset.y;
+          // (The list kept hidden under an open chat keeps the handler it was
+          // last drawn with: it notes nothing while hidden.)
+          if (!listShownRef.current) return;
+          if (!restoreRef.current) noteAnchor(activeId);
+          drawAhead(contentOffset.y, layoutMeasurement.height, contentSize.height);
+        }}>
         {shown.length === 0 ? (
           <Text style={s.empty}>
             {loading ? t('Loading chats…') : q ? `${t('No chats match')} "${q}".` : filter === 'unread' ? t("You're all caught up.") : t('No chats here yet.')}
           </Text>
-        ) : shown.map(c => {
-          const sel = c.id === activeId;
-          const unread = isUnread(c);
-          const isPinned = pinRank.has(c.id);
+        ) : drawn.map(c => {
+          const draft = draftOf(c.id);
           return (
-            <Pressable key={c.id} onLayout={e => onRowLayout(c.id, e)} onPress={() => select(c.id)} onLongPress={e => openMenu(c.id, e)} delayLongPress={450}
-              style={({ pressed }) => [s.row, { backgroundColor: sel ? cw.sel : pressed ? 'rgba(0,0,0,0.03)' : 'transparent' }]}>
-              <WsAvatar c={c} />
-              <View style={{ flex: 1, minWidth: 0, paddingVertical: 2 }}>
-                <View style={s.line}>
-                  {c.member && <Crown size={14} color="#fbbf24" strokeWidth={2.2} />}
-                  <Text style={[s.rowName, { fontWeight: unread ? '600' : '500' }]} numberOfLines={1}>{c.name}</Text>
-                  <Text style={[s.rowTime, { color: unread ? cw.accent : cw.muted, fontWeight: unread ? '600' : '400' }]}>{listTime(c.at, timeFormat, t, lang)}</Text>
-                </View>
-                <View style={[s.line, { marginTop: 2 }]}>
-                  <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    {draftOf(c.id) ? (
-                      <Text style={s.preview} numberOfLines={1}>
-                        <Text style={{ fontWeight: '600', color: DRAFT }}>{t('Draft')}: </Text>{draftOf(c.id)}
-                      </Text>
-                    ) : (<>
-                      {c.previewMine && <ListTicks status={c.previewStatus} />}
-                      <Text style={s.preview} numberOfLines={1}>{c.preview}</Text>
-                    </>)}
-                  </View>
-                  {isPinned && <Pin size={14} color={cw.muted} strokeWidth={2.2} style={{ transform: [{ rotate: '45deg' }] }} />}
-                  {unread && (typeof c.unread === 'number'
-                    ? <View style={s.count}><Text style={s.countText}>{c.unread}</Text></View>
-                    : <View style={s.dot} />)}
-                </View>
-                {(c.tags?.length || c.closed) ? (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-                    {c.closed && <Text style={[s.tag, { backgroundColor: cw.chip, color: cw.sub }]}>{t('Closed')}</Text>}
-                    {c.tags?.map(t => <Text key={t} style={s.tag}>{t}</Text>)}
-                  </View>
-                ) : null}
-              </View>
-            </Pressable>
+            <WsRow key={c.id} c={c} sel={c.id === activeId} unread={isUnread(c)} isPinned={pinRank.has(c.id)}
+              draft={draft} timeFormat={timeFormat} t={t} lang={lang} day={today}
+              onRowLayout={rowLayout} onRowPress={rowPress} onRowLongPress={rowLongPress} />
           );
         })}
       </ScrollView>
@@ -467,9 +560,32 @@ export function ChatWorkspace({
     </View>
   );
 
+  // Phone: while a chat is open the list stays built underneath it, unseen,
+  // untouchable and out of the screen reader's way, and isn't redrawn (the
+  // same element is handed back, so React skips it) — "Back to chats" only
+  // shows it again, and opening a chat doesn't take it apart. It keeps its
+  // size, so its scroll position stays as it was (the restore above still
+  // runs on the way back). Opened straight into a chat (a notification), the
+  // list is first built on the way back, as before.
+  const kept = useRef<ReactNode>(null);
+  // eslint-disable-next-line react-hooks/refs -- only the last element drawn is kept; nothing is read from it while drawing
+  if (listShown) kept.current = list;
+  const listHidden = !listShown;
+  const listEl = listShown ? list : kept.current;
+  // What taking the list apart used to do on the way into a chat: the search
+  // box lets go of the keyboard, and a notice under the list goes.
+  useEffect(() => {
+    if (!listHidden) return;
+    searchRef.current?.blur();
+    setNotice(null);
+  }, [listHidden]);
+
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: '#fff' }}>
-      {(wide || !hasActive) && list}
+      <View style={listHidden ? s.listHidden : wide ? s.listWide : s.listPhone} pointerEvents={listHidden ? 'none' : 'auto'}
+        importantForAccessibility={listHidden ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={listHidden}>
+        {listEl}
+      </View>
       {(wide || hasActive) && pane}
       {menu && (
         <Modal transparent visible animationType="fade" onRequestClose={() => setMenu(null)} statusBarTranslucent>
@@ -506,6 +622,11 @@ export function ChatWorkspace({
 }
 
 const s = StyleSheet.create({
+  // The list's holder: lays the list out exactly as when it sat in the row
+  // itself (wide: its own width, full height; phone: the whole screen).
+  listWide: { flexDirection: 'row' },
+  listPhone: { flex: 1, flexDirection: 'row' },
+  listHidden: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', opacity: 0 },
   badge: { position: 'absolute', right: -2, bottom: -2, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   aside: { backgroundColor: '#fff', minHeight: 0 },
   headBlock: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8, backgroundColor: '#fff' },

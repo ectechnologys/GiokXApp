@@ -231,7 +231,7 @@ export function useRealtimeBookings(tenantId: string) {
       qc.invalidateQueries({ queryKey: ['assignments'] })
     }
     const pg = supabase
-      .channel(`rt-appointments-${tenantId}`)
+      .channel(`rt-appointments-${tenantId}-${++rtSeq}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
@@ -268,3 +268,7 @@ export function useRealtimeAssignments(tenantId: string) {
     qc.invalidateQueries({ queryKey: ['admin-inbox-crew', tenantId] })
   })
 }
+
+// Each mount gets its own channel: pages kept open together used the same
+// name, and supabase.channel() handed back the already-subscribed one (crash).
+let rtSeq = 0

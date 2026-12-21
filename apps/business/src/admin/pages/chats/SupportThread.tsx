@@ -174,7 +174,9 @@ export function SupportThread({ tenantId, thread, loadingThread = false, adminLa
       const cut = Date.parse(String(rows[0].created_at)) || 0;
       const older = prev.filter(m => !String(m.id).startsWith('temp-') && (Date.parse(String(m.created_at)) || 0) < cut);
       const olderIds = new Set(older.map(m => m.id));
-      return [...older, ...reconcileChat(`inbox:${tid}`, prev.filter(m => !olderIds.has(m.id)), rows, { byTime: true })];
+      const next = [...older, ...reconcileChat(`inbox:${tid}`, prev.filter(m => !olderIds.has(m.id)), rows, { byTime: true })];
+      // Nothing changed: keep the same list, so the chat isn't redrawn.
+      return next.length === prev.length && next.every((m, i) => m === prev[i]) ? prev : next;
     });
     setLoading(false);
   };

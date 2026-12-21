@@ -3,7 +3,7 @@
 // the browser). A sign-in ended elsewhere (the company's device limit, a
 // password change) signs the admin out here.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { useSession } from '@/lib/session';
 import { installOffline, OfflineBanner } from './offline';
@@ -20,7 +20,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 5 * 60_000,
-      gcTime: 30 * 60_000,
+      // Kept for the session (12 h), so a page opened again later shows what
+      // it had at once (refreshing behind) instead of a loading spinner.
+      gcTime: 12 * 60 * 60_000,
       refetchOnWindowFocus: false,
       refetchOnReconnect: 'always',
       retry: 1,
@@ -90,10 +92,13 @@ export function AdminData({ children, fallback }: { children: ReactNode; fallbac
   // visibility and online events), and a reconnect refreshes what's on screen.
   useEffect(() => installOffline(queryClient), []);
 
+  // One value per sign-in: a new object on every render made React walk the
+  // whole admin for readers of this context each time.
+  const ctxValue = useMemo(() => ({ tenantId: admin?.tenantId as string, email: admin?.email as string }), [admin?.tenantId, admin?.email]);
   if (!admin || state !== 'ready') return <>{fallback(state)}</>;
   return (
     <QueryClientProvider client={queryClient}>
-      <Ctx.Provider value={{ tenantId: admin.tenantId, email: admin.email }}>{children}</Ctx.Provider>
+      <Ctx.Provider value={ctxValue}>{children}</Ctx.Provider>
       <OfflineBanner />
     </QueryClientProvider>
   );

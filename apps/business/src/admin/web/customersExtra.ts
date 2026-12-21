@@ -598,7 +598,7 @@ export function useRealtimeCustomers(tenantId: string) {
   useEffect(() => {
     if (!tenantId) return
     const channel = supabase
-      .channel(`rt-customers-${tenantId}`)
+      .channel(`rt-customers-${tenantId}-${++rtSeq}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
@@ -616,3 +616,7 @@ export function useRealtimeCustomers(tenantId: string) {
   }, [tenantId, qc])
 }
 
+
+// Each mount gets its own channel: pages kept open together used the same
+// name, and supabase.channel() handed back the already-subscribed one (crash).
+let rtSeq = 0

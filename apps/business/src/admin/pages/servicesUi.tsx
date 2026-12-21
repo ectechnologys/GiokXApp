@@ -54,7 +54,15 @@ export function Toggle({ on, onChange, size = 'md' }: { on: boolean; onChange?: 
   const w = size === 'sm' ? 36 : 44, h = size === 'sm' ? 20 : 24, t = size === 'sm' ? 16 : 20;
   const travel = size === 'sm' ? 18 : 22;
   const x = useRef(new Animated.Value(on ? travel : 2)).current;
-  useEffect(() => { Animated.spring(x, { toValue: on ? travel : 2, useNativeDriver: true, speed: 20, bounciness: 6 }).start(); }, [on, travel, x]);
+  // No spring on mount: the knob already starts where it belongs (a spring per
+  // switch made a page of cards slow to open).
+  const target = useRef(on ? travel : 2);
+  useEffect(() => {
+    const to = on ? travel : 2;
+    if (target.current === to) return;
+    target.current = to;
+    Animated.spring(x, { toValue: to, useNativeDriver: true, speed: 20, bounciness: 6 }).start();
+  }, [on, travel, x]);
   return (
     <Pressable onPress={() => onChange?.(!on)} accessibilityRole="switch" accessibilityState={{ checked: on }} hitSlop={6}
       style={{ width: w, height: h, borderRadius: h / 2, flexShrink: 0 }}>

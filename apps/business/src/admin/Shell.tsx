@@ -7,10 +7,9 @@
 // chat inbox's global half (chimes, unread, live channels) and the alerts.
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as SecureStore from 'expo-secure-store';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bell, BellOff, Calendar, Car, CalendarClock, ChevronLeft, ChevronRight, ExternalLink, FileText, List, LogOut,
   MessageCircle, MessagesSquare, Moon, Power, Settings, Sun, Users, X, type LucideIcon,
@@ -48,8 +47,18 @@ type MenuCtx = { isMobile: boolean; openMenu: () => void; renderLogo: (size: num
 const MenuContext = createContext<MenuCtx>({ isMobile: true, openMenu: () => {}, renderLogo: () => null });
 export const useMenu = () => useContext(MenuContext);
 
-const COLLAPSED_KEY = 'giokx.business.admin.sidebarCollapsed';
 const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// The company logo (or its first letter on a blue square). A component of its
+// own so it isn't rebuilt each time the menu refreshes.
+function ShellLogo({ size, logoUrl, companyName }: { size: number; logoUrl: string; companyName: string }) {
+  return logoUrl
+    // Stays on its white box in dark mode: a dark logo would vanish on the dark menu.
+    ? <KeepLight><Image source={{ uri: logoUrl }} style={{ width: size, height: size, borderRadius: 4, backgroundColor: '#fff' }} contentFit="contain" /></KeepLight>
+    : <View style={{ width: size, height: size, borderRadius: 4, backgroundColor: blue, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{companyName.charAt(0).toUpperCase()}</Text>
+      </View>;
+}
 
 export function Shell({ page, onNavigate, onSignOut, children }: {
   page: PageId; onNavigate: (p: PageId) => void; onSignOut: () => void; children: ReactNode;
@@ -58,10 +67,10 @@ export function Shell({ page, onNavigate, onSignOut, children }: {
   const insets = useSafeAreaInsets();
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(true);
-  useEffect(() => { SecureStore.getItemAsync(COLLAPSED_KEY).then((v) => { if (v === 'false') setCollapsed(false); }).catch(() => {}); }, []);
-  const toggleCollapsed = () => setCollapsed((c) => { SecureStore.setItemAsync(COLLAPSED_KEY, String(!c)).catch(() => {}); return !c; });
-  useEffect(() => { if (!isMobile) setOpen(false); }, [isMobile]);
+  // Every screen but an upright phone (a phone held sideways, a tablet): a
+  // narrow icon bar stays at the side, and its logo slides the same menu out
+  // as upright instead of widening the bar (as the website does).
+  const iconBar = !isMobile;
 
   const { data: settings } = useSettings(tenantId);
   const { data: stats } = useBookingStats(tenantId);
@@ -105,43 +114,49 @@ export function Shell({ page, onNavigate, onSignOut, children }: {
   const showFleet = gps === undefined ? fleetRemembered : gps?.enabled === true;
   const items = NAV.filter((n) => (n.id !== 'fleet' || showFleet) && (n.id !== 'chats' || showChats));
 
-  const Logo = ({ size }: { size: number }) => logoUrl
-    // Stays on its white box in dark mode: a dark logo would vanish on the dark menu.
-    ? <KeepLight><Image source={{ uri: logoUrl }} style={{ width: size, height: size, borderRadius: 4, backgroundColor: '#fff' }} contentFit="contain" /></KeepLight>
-    : <View style={{ width: size, height: size, borderRadius: 4, backgroundColor: blue, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{companyName.charAt(0).toUpperCase()}</Text>
-      </View>;
 
   // Drawer slide, as the web's translate-x transition.
   const slide = useRef(new Animated.Value(0)).current;
-  useEffect(() => { Animated.timing(slide, { toValue: open ? 1 : 0, duration: 220, useNativeDriver: true }).start(); }, [open, slide]);
+  // Closed by picking a page: the menu slides away like the website's, but
+  // only once the new page is on screen (two frames later) — sliding while the
+  // page was still being built stuttered.
+  const slideLater = useRef(false);
+  useLayoutEffect(() => {
+    const run = () => Animated.timing(slide, { toValue: open ? 1 : 0, duration: 220, useNativeDriver: true }).start();
+    if (!open && slideLater.current) {
+      slideLater.current = false;
+      let f = requestAnimationFrame(() => { f = requestAnimationFrame(run); });
+      return () => cancelAnimationFrame(f);
+    }
+    run();
+  }, [open, slide]);
 
-  const go = (p: PageId) => { onNavigate(p); setOpen(false); };
+  // Tap → the row lights at once; the new page starts building a frame later
+  // and, when it's ready, it appears and the menu goes in that same frame.
+  // (Sliding the menu away while the page was built made the slide stutter.)
+  const [pending, setPending] = useState<PageId | null>(null);
+  const go = (p: PageId) => {
+    if (p === page) { setOpen(false); return; }
+    setPending(p);
+    const nav = () => {
+      if (open) { slideLater.current = true; setOpen(false); }
+      onNavigate(p); setPending(null);
+    };
+    requestAnimationFrame(() => setTimeout(nav, 0));
+  };
   const [asideH, setAsideH] = useState(0);
-  const expanded = isMobile || !collapsed;
-
-  const menu = (
-    <View style={[sh.aside, isMobile ? { width: 232, paddingTop: insets.top } : { width: collapsed ? 56 : 210 }]}
-      onLayout={(e) => setAsideH(e.nativeEvent.layout.height)}>
-      <View style={[sh.head, !expanded && { justifyContent: 'center' }]}>
-        {isMobile ? (
-          <>
-            <Logo size={30} />
-            <Pressable onPress={() => setOpen(false)} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close menu">
-              <X size={20} color={gray[400]} strokeWidth={2} />
-            </Pressable>
-          </>
-        ) : (
-          <Pressable onPress={toggleCollapsed} accessibilityLabel="Toggle menu"><Logo size={30} /></Pressable>
-        )}
-      </View>
-      {/* The page list stays put; the lower block scrolls instead. The list only
-          scrolls itself if the screen can't hold it plus 7rem of the lower
-          block (a phone on its side) — web max-h-[calc(100%-7rem)]. */}
-      <ScrollView style={{ flexGrow: 0, maxHeight: asideH ? Math.max(0, asideH - 56 - (isMobile ? insets.top : 0) - 112) : undefined }}
+  // `drawer`: the slide-out copy (every screen); otherwise the icon bar beside
+  // the page (every screen but an upright phone).
+  const renderMenu = (drawer: boolean) => {
+  const expanded = drawer;
+  // Opened from the icon bar: the whole slide-out menu scrolls as one list,
+  // so every page shows before the booking counts (a sideways phone is short).
+  const oneScroll = drawer && iconBar;
+  const lists = (<>
+      <ScrollView scrollEnabled={!oneScroll} style={{ flexGrow: 0, maxHeight: !oneScroll && asideH ? Math.max(0, asideH - 56 - (drawer ? insets.top : 0) - 112) : undefined }}
         contentContainerStyle={sh.nav} showsVerticalScrollIndicator={false}>
         {items.map((n) => {
-          const on = page === n.id; const Icon = n.icon;
+          const on = (pending ?? page) === n.id; const Icon = n.icon;
           const row = (
             <View style={[sh.navRow, !expanded && { justifyContent: 'center' }]}>
               <View>
@@ -159,7 +174,7 @@ export function Shell({ page, onNavigate, onSignOut, children }: {
                 style={({ pressed }) => [sh.navKey, pressed && { backgroundColor: gray[100] }]}>{row}</Pressable>;
         })}
       </ScrollView>
-      <ScrollView style={sh.lower} contentContainerStyle={{ padding: 8, paddingBottom: 8 + (isMobile ? insets.bottom : 0) }}>
+      <ScrollView scrollEnabled={!oneScroll} style={[sh.lower, oneScroll && { flex: 0 }]} contentContainerStyle={{ padding: 8, paddingBottom: 8 + (drawer ? insets.bottom : 0) }}>
         {expanded && stats && (
           <View style={sh.stats}>
             {[
@@ -186,40 +201,64 @@ export function Shell({ page, onNavigate, onSignOut, children }: {
         <StopBookings tenantId={tenantId} settings={s} expanded={expanded} />
         {expanded && <Text style={sh.email} numberOfLines={1}>{email}</Text>}
         <MenuRow icon={LogOut} label="Sign Out" expanded={expanded} danger onPress={onSignOut} />
-        {!isMobile && (
-          <Pressable onPress={toggleCollapsed} style={sh.collapse}>
-            {collapsed ? <ChevronRight size={16} color={gray[500]} /> : <ChevronLeft size={16} color={gray[500]} />}
-          </Pressable>
-        )}
       </ScrollView>
+  </>);
+  return (
+    <View style={[sh.aside, drawer ? { width: 232, paddingTop: insets.top } : { width: 56, flex: 0 }]}
+      onLayout={(e) => { if (drawer === isMobile) setAsideH(e.nativeEvent.layout.height); }}>
+      <View style={[sh.head, !expanded && { justifyContent: 'center' }]}>
+        {drawer ? (
+          <>
+            <ShellLogo logoUrl={logoUrl} companyName={companyName} size={30} />
+            <Pressable onPress={() => setOpen(false)} hitSlop={10} style={{ marginLeft: 'auto' }} accessibilityLabel="Close menu">
+              <X size={20} color={gray[400]} strokeWidth={2} />
+            </Pressable>
+          </>
+        ) : (
+          <Pressable onPress={() => setOpen(true)} accessibilityLabel="Toggle menu"><ShellLogo logoUrl={logoUrl} companyName={companyName} size={30} /></Pressable>
+        )}
+      </View>
+      {/* The page list stays put; the lower block scrolls instead. The list only
+          scrolls itself if the screen can't hold it plus 7rem of the lower
+          block (a phone on its side) — web max-h-[calc(100%-7rem)]. */}
+      {oneScroll ? <ScrollView style={{ flex: 1 }}>{lists}</ScrollView> : lists}
     </View>
   );
+  };
 
   // Web MobileMenuLogo: the menu is hidden on a phone, so the page header's
   // logo carries the booking-chat unread dot instead.
-  const ctx: MenuCtx = {
+  // Kept the same object between renders: a new one makes React re-check
+  // every screen element under the menu for readers of it.
+  const bookingDot = isMobile && unread.booking > 0;
+  const ctx = useMemo<MenuCtx>(() => ({
     isMobile, openMenu: () => setOpen(true),
     renderLogo: (size) => (
       <View>
-        <Logo size={size} />
-        {isMobile && unread.booking > 0 && <View accessibilityLabel="New chat messages" style={sh.logoDot} />}
+        <ShellLogo logoUrl={logoUrl} companyName={companyName} size={size} />
+        {bookingDot && <View accessibilityLabel="New chat messages" style={sh.logoDot} />}
       </View>
     ),
-  };
+  }), [isMobile, bookingDot, logoUrl, companyName]);
 
   return (
     <MenuContext.Provider value={ctx}>
-      <View style={[sh.app, !isMobile && { paddingTop: insets.top }]}
+      <View style={sh.app}
         onStartShouldSetResponderCapture={() => { fireFirstTap(); return false; }}>
-        {!isMobile && menu}
+        {/* The space under the status bar (wide layout): applied on Android's
+            side in the same step as the phone turning, not a moment later
+            (the late value moved the whole calendar a few pixels after a turn). */}
+        <SafeAreaView edges={isMobile ? [] : ['top']} style={{ flex: 1, flexDirection: 'row' }}>
+        {!isMobile && renderMenu(false)}
         <View style={{ flex: 1, minWidth: 0 }}>
           {page === 'chats' && !showChats
             ? <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: isMobile ? insets.top : 0 }}>
-                {isMobile && <Pressable onPress={() => setOpen(true)} accessibilityLabel="Open menu" style={{ padding: 12 }}><Logo size={42} /></Pressable>}
+                {isMobile && <Pressable onPress={() => setOpen(true)} accessibilityLabel="Open menu" style={{ padding: 12 }}><ShellLogo logoUrl={logoUrl} companyName={companyName} size={42} /></Pressable>}
                 <Text style={sh.chatsOff}>Chats are switched off. Turn on Customer Chat or Team &amp; Driver in Settings, or connect WhatsApp.</Text>
               </View>
             : children}
         </View>
+        </SafeAreaView>
         {isMobile && showChats && page !== 'chats' && (
           <Key tone="on" radius={28} onPress={() => go('chats')} label="Chats" style={[sh.chatFab, { bottom: 16 + insets.bottom }]}>
             <MessageCircle size={24} color="#fff" strokeWidth={2} />
@@ -229,17 +268,13 @@ export function Shell({ page, onNavigate, onSignOut, children }: {
         {/* The chat inbox's global half — unread sweeps, chimes, live channels,
             the outbox — mounted once for the whole admin. */}
         <AdminChatGlobal />
-        {isMobile && (
-          <>
-            <Animated.View pointerEvents={open ? 'auto' : 'none'}
-              style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.4)', opacity: slide }]}>
-              <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} />
-            </Animated.View>
-            <Animated.View style={[sh.drawer, { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-240, 0] }) }] }]}>
-              {menu}
-            </Animated.View>
-          </>
-        )}
+        <Animated.View pointerEvents={open ? 'auto' : 'none'}
+          style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.4)', opacity: slide }]}>
+          <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} />
+        </Animated.View>
+        <Animated.View style={[sh.drawer, { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-240, 0] }) }] }]}>
+          {renderMenu(true)}
+        </Animated.View>
       </View>
     </MenuContext.Provider>
   );
@@ -611,7 +646,6 @@ const sh = StyleSheet.create({
   chatsOff: { padding: 32, fontSize: 14, color: gray[500] },
   subDot: { position: 'absolute', top: -6, right: -6, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: '#fff' },
   email: { paddingHorizontal: 12, paddingVertical: 4, fontSize: 12, color: gray[400] },
-  collapse: { marginTop: 2, paddingVertical: 8, borderRadius: 8, backgroundColor: gray[100], alignItems: 'center' },
   chatFab: { position: 'absolute', right: 16, width: 56, height: 56 },
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   dialog: { width: '100%', maxWidth: 400, backgroundColor: '#fff', borderRadius: 16, padding: 20 },

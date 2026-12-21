@@ -8,6 +8,7 @@
 // field and a round accent send button. While the field is empty that button
 // is a mic (WhatsApp, web 2026-12-08): tap to record, then the bar's bin
 // throws the recording away and its arrow sends it.
+import { usePageActive } from '@/admin/pageActive';
 import { Camera, FileText, Image as ImageIcon, ImagePlus, Loader2, Mic, Plus, Send, Smile, Trash2, X } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -193,8 +194,9 @@ export function AdminComposer({ workspaceLook = true, placeholder, onSendText, o
     emojiOn.set(withTiming(0, SLIDE));
   };
   // Back closes the panel first, as WhatsApp does (it used to leave the chat).
+  const pageActive = usePageActive();
   useEffect(() => {
-    if (!emoji) return;
+    if (!emoji || !pageActive) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { hideEmoji(); return true; });
     return () => sub.remove();
   });

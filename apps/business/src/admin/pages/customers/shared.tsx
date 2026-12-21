@@ -274,7 +274,19 @@ export function autoDetectCountryCode(
 // Display-format a customer's phone using libphonenumber-js (e.g. +60 12 977
 // 5955). We prefer the canonical phone_e164 column when present and fall
 // back to assembling country code + raw phone for very old rows.
+// Parsing a number is slow and lists show the same ones again while scrolling.
+const phoneShown = new Map<string, string>()
 export function formatCustomerPhone(c: Pick<Customer, 'phone' | 'phone_country_code' | 'phone_e164'>): string {
+  const key = `${c.phone_e164 ?? ''}|${c.phone ?? ''}|${c.phone_country_code ?? ''}`
+  let hit = phoneShown.get(key)
+  if (hit === undefined) {
+    hit = formatCustomerPhoneRaw(c)
+    if (phoneShown.size > 5000) phoneShown.clear()
+    phoneShown.set(key, hit)
+  }
+  return hit
+}
+function formatCustomerPhoneRaw(c: Pick<Customer, 'phone' | 'phone_country_code' | 'phone_e164'>): string {
   let raw = c.phone_e164 ?? ''
   if (!raw && c.phone) {
     raw = c.phone.startsWith('+')
@@ -299,8 +311,15 @@ export function fmtDate(iso: string) {
   return format(new Date(iso), 'dd MMM yyyy')
 }
 /** "03/05/2026" (en-GB default). */
+const dmyShown = new Map<string, string>()
 export function fmtDMY(iso: string) {
-  return format(new Date(iso), 'dd/MM/yyyy')
+  let hit = dmyShown.get(iso)
+  if (hit === undefined) {
+    hit = format(new Date(iso), 'dd/MM/yyyy')
+    if (dmyShown.size > 5000) dmyShown.clear()
+    dmyShown.set(iso, hit)
+  }
+  return hit
 }
 /** "May 3, 2026" (en-US month short, day numeric, year). */
 export function fmtBookingDate(iso: string) {

@@ -1,11 +1,19 @@
 // The admin, rebuilt as app screens that look and work like the website's
 // admin (App.tsx TenantApp, components/layout/SidebarLayout on the web).
 import { Redirect, router } from 'expo-router';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ActivityIndicator, BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { AdminData, clearAdminData, useAdmin } from '@/admin/AdminData';
 import { Appointments } from '@/admin/Appointments';
+import { supportThreadsQuery, waAccountQuery } from '@/admin/chatGlobal';
+import { PageActiveCtx } from '@/admin/pageActive';
+import { holdForCalendar, rotationNeedsCalendar, rotationReady, setNativeHidden } from '@/admin/rotationGate';
+import { useInvoices } from '@/admin/web/billing';
+import { useCustomers } from '@/admin/web/customersExtra';
+import { useAddons, useServices } from '@/admin/web/data';
 import { AddonsPage } from '@/admin/pages/AddonsPage';
 import { BillingPage } from '@/admin/pages/BillingPage';
 import { ChatsPage } from '@/admin/pages/ChatsPage';
@@ -46,6 +54,20 @@ export default function AdminScreen() {
     return () => sub.remove();
   }, []);
 
+  // The admin turns with the phone (when the phone's Auto-rotate is on); the
+  // rest of the app stays upright, so leaving the admin locks it again.
+  useEffect(() => {
+    void ScreenOrientation.unlockAsync().catch(() => {});
+    return () => { void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {}); };
+  }, []);
+
+  // The phone turned: the shell (and the page on screen) has the new screen
+  // size once this commits. On the calendar Android also waits for the
+  // calendar's own re-fit (it says so itself).
+  const win = useWindowDimensions();
+  useLayoutEffect(() => { rotationReady('win'); }, [win.width, win.height]);
+  useLayoutEffect(() => { rotationNeedsCalendar(page === 'appointments'); }, [page]);
+
   // A tapped admin notification (web ?chat= / ?support= / ?team=) opens Chats
   // on that conversation.
   const [deepChat, setDeepChat] = useState<string | undefined>(undefined);
@@ -58,6 +80,32 @@ export default function AdminScreen() {
   // a billed load each time one is CREATED, so coming back reuses it.
   const [fleetOpened, setFleetOpened] = useState(false);
   useEffect(() => { if (page === 'fleet') setFleetOpened(true); }, [page]);
+
+  // The calendar's size while on screen, so it keeps it while put away.
+  const [calSize, setCalSize] = useState<{ width: number; height: number } | null>(null);
+  const calOn = page === 'appointments';
+  // Put away, the calendar is also left out of Android's drawing altogether:
+  // see-through alone still has every turn of the phone (a full redraw)
+  // re-record its thousands of views before the turn can play.
+  const calBox = useRef<React.ComponentRef<typeof View>>(null);
+  useLayoutEffect(() => { setNativeHidden(calBox.current, !calOn); }, [calOn]);
+  // Back on the calendar after the phone turned elsewhere: it is still at its
+  // old size, so the screen waits for it to re-fit rather than show it wrong.
+  const prevCalOn = useRef(calOn);
+  useLayoutEffect(() => {
+    const back = calOn && !prevCalOn.current;
+    prevCalOn.current = calOn;
+    if (back && calSize && (calSize.width > calSize.height) !== (win.width > win.height)) holdForCalendar();
+  }, [calOn]);
+
+  // A few seconds after opening, the other pages' first lists load in the
+  // background (once), so opening them later shows no loading spinner.
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    const on = setTimeout(() => setWarm(true), 6000);
+    const off = setTimeout(() => setWarm(false), 30000);
+    return () => { clearTimeout(on); clearTimeout(off); };
+  }, []);
 
   if (ready && !admin) return <Redirect href="/sign-in" />;
   if (!admin) return <View />;
@@ -74,10 +122,8 @@ export default function AdminScreen() {
     router.replace('/sign-in');
   };
 
-  const render = () => {
-    switch (page) {
-      case 'appointments': return <Appointments />;
-      case 'fleet': return null;
+  const renderPage = (p: PageId) => {
+    switch (p) {
       case 'chats': return <ChatsPage openChat={deepChat} openChatNonce={deepChatNonce} />;
       case 'services': return <ServicesPage />;
       case 'addons': return <AddonsPage />;
@@ -109,12 +155,45 @@ export default function AdminScreen() {
                 <FleetPage active={page === 'fleet'} />
               </View>
             )}
-            {page !== 'fleet' && render()}
+            {warm && <WarmPages />}
+            {/* The calendar stays built while another page is open, so coming
+                back shows it at once. Its screen views stay too: while away
+                it sits out of sight, see-through (not drawn), at its own
+                size. Hiding it with display: 'none' instead threw its ~5,000
+                views away, and making them again took a 230 ms frame on
+                coming back. */}
+            <View style={calOn ? { flex: 1 } : [StyleSheet.absoluteFill, { opacity: 0 }]} pointerEvents={calOn ? 'auto' : 'none'}
+              collapsable={false}
+              // Measured only on screen: a turn on another page leaves the put-
+              // away calendar alone (re-fitting it then froze that turn), and
+              // coming back re-fits it with the screen held meanwhile.
+              onLayout={calOn ? (e) => {
+                const { width, height } = e.nativeEvent.layout;
+                if (width > 10 && height > 10) setCalSize({ width, height });
+              } : undefined}>
+              <View ref={calBox} collapsable={false} style={calOn || !calSize ? { flex: 1 } : { position: 'absolute', top: 0, left: 100000, width: calSize.width, height: calSize.height }}>
+                <PageActiveCtx.Provider value={calOn}><Appointments /></PageActiveCtx.Provider>
+              </View>
+            </View>
+            {page !== 'fleet' && page !== 'appointments' && renderPage(page)}
           </Shell>
         </Gate>
       </AdminData>
     </AdminThemeProvider>
   );
+}
+
+/** Loads the other pages' first lists (same queries and keys as the pages),
+ *  so they're on the phone before the page is first opened. */
+function WarmPages() {
+  const { tenantId } = useAdmin();
+  useServices(tenantId);
+  useAddons(tenantId);
+  useCustomers(tenantId, '');
+  useInvoices(tenantId, '');
+  useQuery(waAccountQuery(tenantId));
+  useQuery(supportThreadsQuery(tenantId));
+  return null;
 }
 
 function AdminStatusBar() {

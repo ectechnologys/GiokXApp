@@ -3,6 +3,7 @@
 // plate pill above it (web FleetPage vanIcon). The web's two pulse rings are
 // SVG <animate>s; a native map marker is a still picture, so the rings are
 // drawn once, part-way out, while the van is live.
+import { View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Rect, Text as SvgText } from 'react-native-svg';
 
 /** Half the square the pulse grows inside; markers are 2 × this wide. */
@@ -73,15 +74,25 @@ export function VanIcon({ plate, color, selected, course = 0, pulse = false }: {
   const text = plate || 'Car';
   const b = vanIconBox(plate, selected);
   const heading = normHeading(course);
+  // The car is turned by a view rotation, not an SVG rotate: on Android the
+  // map snapshots the marker at the size of everything inside it, and a turned
+  // SVG group reports a wider box — the picture grew, the car slid off-centre
+  // and sat beside its real spot (far off zoomed out, close zoomed in).
   return (
-    <Svg width={b.w} height={b.totalH} viewBox={`0 0 ${b.w} ${b.totalH}`}>
-      <Rect x={(b.w - b.pill) / 2 + 1} y={1} rx={11} ry={11} width={b.pill - 2} height={b.h - 2} fill={color} stroke="#fff" strokeWidth={selected ? 2.5 : 1.5} />
-      <SvgText x={b.cx} y={b.h / 2 + 4} textAnchor="middle" fontSize={11.5} fontWeight="700" fill="#fff">{text}</SvgText>
-      <G transform={`translate(${b.cx} ${b.cy}) scale(${b.scale})`}>
-        <Halo color={color} pulse={pulse} />
-        <G transform={`rotate(${heading})`}><Car /></G>
-      </G>
-    </Svg>
+    <View style={{ width: b.w, height: b.totalH }}>
+      <Svg width={b.w} height={b.totalH} viewBox={`0 0 ${b.w} ${b.totalH}`}>
+        <Rect x={(b.w - b.pill) / 2 + 1} y={1} rx={11} ry={11} width={b.pill - 2} height={b.h - 2} fill={color} stroke="#fff" strokeWidth={selected ? 2.5 : 1.5} />
+        <SvgText x={b.cx} y={b.h / 2 + 4} textAnchor="middle" fontSize={11.5} fontWeight="700" fill="#fff">{text}</SvgText>
+        <G transform={`translate(${b.cx} ${b.cy}) scale(${b.scale})`}>
+          <Halo color={color} pulse={pulse} />
+        </G>
+      </Svg>
+      <View style={{ position: 'absolute', left: b.cx - b.box / 2, top: b.h, width: b.box, height: b.box, transform: [{ rotate: `${heading}deg` }] }}>
+        <Svg width={b.box} height={b.box} viewBox={`0 0 ${b.box} ${b.box}`}>
+          <G transform={`translate(${b.box / 2} ${b.box / 2}) scale(${b.scale})`}><Car /></G>
+        </Svg>
+      </View>
+    </View>
   );
 }
 

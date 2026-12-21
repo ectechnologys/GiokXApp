@@ -352,7 +352,7 @@ export function CustomersPage() {
               data={customers}
               keyExtractor={c => c.id}
               renderItem={({ item }) => renderCard(item)}
-              ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: gray[100] }} />}
+              ItemSeparatorComponent={RowLine}
               ListEmptyComponent={empty}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -575,3 +575,9 @@ const p = StyleSheet.create({
   unblock: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: gray[200] },
   attempt: { paddingVertical: 10, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
 })
+
+// The line between customer cards. Defined once: written inline, each refresh
+// made a new kind of component and every line was torn down and rebuilt.
+function RowLine() {
+  return <View style={{ height: 1, backgroundColor: gray[100] }} />
+}

@@ -4,12 +4,13 @@
 // Available At rows); and the Peak pricing tab with its rules and dialog.
 // Same queries, saves and texts as the web.
 import { CalendarClock, Check, ChevronDown, Pencil, Plus, Settings, Star, Timer, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { LayoutChangeEvent, Modal as RNModal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAdmin } from '../AdminData';
 import { ask } from '../dialogs';
 import { DateField, f, Input, Label, Select } from '../form';
+import { useProgressive } from '../progressive'
 import { useMenu } from '../Shell';
 import { blue, gray } from '../ui';
 import { usePeakPricingRules, useServices, useSettings } from '../web/data';
@@ -112,6 +113,8 @@ export function ServicesPage() {
   const [tab, setTab] = useState<'services' | 'peak'>('services')
   const peakAllowed = usePlan(tenantId).allows('peak_pricing')
   const [peakModalOpen, setPeakModalOpen] = useState(false)
+  // The first screenful of cards when the page opens, the rest over the next frames.
+  const shown = useProgressive(services.length, 4 * cols)
 
   return (
     <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
@@ -142,59 +145,9 @@ export function ServicesPage() {
           action={<Button variant="primary" onPress={() => setCreating(true)}>Add Service</Button>} />
       ) : (
         <View style={s.grid}>
-          {services.map(sv => (
-            <View key={sv.id} style={[s.card, { width: cols === 1 ? '100%' : `${100 / cols}%` }]}>
-              <View style={s.cardIn}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-                  <View style={{ width: 12, height: 12, borderRadius: 6, flexShrink: 0, backgroundColor: sv.calendar_color ?? '#3b82f6' }} />
-                  <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: gray[900] }}>
-                    {sv.name}{sv.name_zh && settings?.customer_chinese_enabled !== false && <Text style={{ fontWeight: '400', color: gray[400] }}>{'  '}· {sv.name_zh}</Text>}
-                  </Text>
-                </View>
-                <Toggle
-                  size="sm"
-                  on={sv.visible}
-                  onChange={v => updateService.mutate({ id: sv.id, updates: { visible: v } })}
-                />
-              </View>
-              {!!sv.description && (
-                <Text style={{ fontSize: 12, color: gray[500], marginBottom: 12, lineHeight: 19 }}>{sv.description}</Text>
-              )}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Timer size={14} color={gray[500]} strokeWidth={2} />
-                  <Text style={s.meta}>{sv.pax} PAX</Text>
-                </View>
-                {sv.buffer_time_minutes > 0 && (
-                  <Text style={s.meta}>{sv.buffer_time_minutes} min buffer</Text>
-                )}
-              </View>
-              {(sv.service_time_slots ?? []).length > 0 && (
-                <View style={{ gap: 4, marginBottom: 12 }}>
-                  {(sv.service_time_slots ?? []).map(slot => (
-                    <View key={slot.id} style={s.slotRow}>
-                      <Text style={{ fontSize: 12, color: gray[600], flexShrink: 1 }}>{fmt24to12(slot.available_time)} · {fmtDuration(slot.duration_minutes)}</Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <Text style={{ fontSize: 12, color: gray[600], fontWeight: '500' }}>{cur}{(slot.price ?? 0).toFixed(2)}</Text>
-                        {slot.member_price != null && slot.member_price > 0 && (
-                          <Text style={{ fontSize: 12, color: '#3b82f6', fontWeight: '500' }}>{cur}{Number(slot.member_price).toFixed(2)}</Text>
-                        )}
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              )}
-              <View style={s.cardFoot}>
-                <Pressable onPress={() => setEditing(sv)} hitSlop={6} style={{ padding: 4 }} accessibilityLabel="Edit">
-                  <Pencil size={16} color={gray[400]} strokeWidth={2} />
-                </Pressable>
-                <Pressable onPress={async () => { if (await ask('Delete this service?')) deleteService.mutate(sv.id) }} hitSlop={6} style={{ padding: 4 }} accessibilityLabel="Delete">
-                  <Trash2 size={16} color="#f87171" strokeWidth={2} />
-                </Pressable>
-              </View>
-              </View>
-            </View>
+          {services.slice(0, shown).map(sv => (
+            <ServiceCard key={sv.id} sv={sv} cols={cols} cur={cur} zhOn={settings?.customer_chinese_enabled !== false}
+              onEdit={setEditing} onToggle={updateService.mutate} onDelete={deleteService.mutate} />
           ))}
         </View>
       )}
@@ -217,6 +170,70 @@ export function ServicesPage() {
     </ScrollView>
   )
 }
+
+/** One service card (memoised: a page update or the next batch of cards
+ *  being drawn leaves the others alone). */
+const ServiceCard = memo(function ServiceCard({ sv, cols, cur, zhOn, onEdit, onToggle, onDelete }: {
+  sv: Service; cols: number; cur: string; zhOn: boolean
+  onEdit: (sv: Service) => void
+  onToggle: ReturnType<typeof useUpdateService>['mutate']
+  onDelete: ReturnType<typeof useDeleteService>['mutate']
+}) {
+  return (
+    <View style={[s.card, { width: cols === 1 ? '100%' : `${100 / cols}%` }]}>
+      <View style={s.cardIn}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+          <View style={{ width: 12, height: 12, borderRadius: 6, flexShrink: 0, backgroundColor: sv.calendar_color ?? '#3b82f6' }} />
+          <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: gray[900] }}>
+            {sv.name}{sv.name_zh && zhOn && <Text style={{ fontWeight: '400', color: gray[400] }}>{'  '}· {sv.name_zh}</Text>}
+          </Text>
+        </View>
+        <Toggle
+          size="sm"
+          on={sv.visible}
+          onChange={v => onToggle({ id: sv.id, updates: { visible: v } })}
+        />
+      </View>
+      {!!sv.description && (
+        <Text style={{ fontSize: 12, color: gray[500], marginBottom: 12, lineHeight: 19 }}>{sv.description}</Text>
+      )}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Timer size={14} color={gray[500]} strokeWidth={2} />
+          <Text style={s.meta}>{sv.pax} PAX</Text>
+        </View>
+        {sv.buffer_time_minutes > 0 && (
+          <Text style={s.meta}>{sv.buffer_time_minutes} min buffer</Text>
+        )}
+      </View>
+      {(sv.service_time_slots ?? []).length > 0 && (
+        <View style={{ gap: 4, marginBottom: 12 }}>
+          {(sv.service_time_slots ?? []).map(slot => (
+            <View key={slot.id} style={s.slotRow}>
+              <Text style={{ fontSize: 12, color: gray[600], flexShrink: 1 }}>{fmt24to12(slot.available_time)} · {fmtDuration(slot.duration_minutes)}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 12, color: gray[600], fontWeight: '500' }}>{cur}{(slot.price ?? 0).toFixed(2)}</Text>
+                {slot.member_price != null && slot.member_price > 0 && (
+                  <Text style={{ fontSize: 12, color: '#3b82f6', fontWeight: '500' }}>{cur}{Number(slot.member_price).toFixed(2)}</Text>
+                )}
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+      <View style={s.cardFoot}>
+        <Pressable onPress={() => onEdit(sv)} hitSlop={6} style={{ padding: 4 }} accessibilityLabel="Edit">
+          <Pencil size={16} color={gray[400]} strokeWidth={2} />
+        </Pressable>
+        <Pressable onPress={async () => { if (await ask('Delete this service?')) onDelete(sv.id) }} hitSlop={6} style={{ padding: 4 }} accessibilityLabel="Delete">
+          <Trash2 size={16} color="#f87171" strokeWidth={2} />
+        </Pressable>
+      </View>
+      </View>
+    </View>
+  )
+})
 
 interface SlotForm {
   available_time: string

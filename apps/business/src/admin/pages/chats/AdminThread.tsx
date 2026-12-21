@@ -4,6 +4,7 @@
 // top — a back arrow that returns to the list (not the app's router), buttons
 // on the right of the header (Quick Book, WhatsApp, Open / End chat, group
 // settings), the office's own messages on the right, and quick replies.
+import { usePageActive } from '@/admin/pageActive';
 import * as Clipboard from 'expo-clipboard';
 import { ChevronDown, ChevronLeft, Crown, Pin, X } from 'lucide-react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -19,6 +20,7 @@ import { AdminComposer as Composer, liftOf, type ChatLift, type ComposerFill, ty
 import { AdminLightbox } from './AdminLightbox';
 import { ClassicBubble, ClassicDay, ClassicNote } from './ClassicBubble';
 import { FileViewer } from './FileViewer';
+import { useLatest } from './stable';
 import { ask, tell } from '../../dialogs';
 import { readDraft } from '../../web/chatDrafts';
 import { flushOutbox, onOutbox, outboxFor, outboxHas, outboxSending, removeOutbox, retryOutbox } from '../../web/chatOutbox';
@@ -228,8 +230,10 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
   }, []);
   const toEnd = (animated: boolean) => list.current?.scrollToOffset({ offset: 0, animated });
   const openPhoto = useCallback((urls: string[], index: number) => setPhoto({ urls, index }), []);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const retry = useCallback((m: Msg) => retryAny(m), [onRetry, shownKey]);
+  // The bubbles' handlers never change (each bubble is memoised) and always
+  // run the latest code, so a redraw of the chat (a parent's refresh, the
+  // pinned date, the jump button) doesn't redraw every bubble.
+  const retry = useLatest((m: Msg) => retryAny(m));
   const removeQueued = useCallback((m: Msg) => removeOutbox(String(m.id)), []);
 
   // ── Reply, edit and the message menu (web ChatPanel) ──
@@ -269,7 +273,7 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
   // menu is up) — not watched, which redrew the whole chat every time the
   // keyboard started to open or close, and dropped frames on slower phones.
   const [menuAnim] = useState(() => new Animated.Value(0));
-  const openMenu = useCallback((m: Msg, rect: BubbleRect) => {
+  const openMenu = useLatest((m: Msg, rect: BubbleRect) => {
     const mid = String(m.id);
     const row = shownRows.find(r => (r.kind === 'msg' && String(r.m.id) === mid) || (r.kind === 'album' && r.items.some(a => String(a.id) === mid)));
     if (!row) return;
@@ -277,7 +281,7 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
     setMenu({ m, rect, row, kb: KeyboardController.isVisible() ? KeyboardController.state().height : 0 });
     menuAnim.setValue(0);
     Animated.timing(menuAnim, { toValue: 1, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [menuAnim, shownRows]);
+  });
   const closeMenu = useCallback(() => {
     Animated.timing(menuAnim, { toValue: 0, duration: 140, easing: Easing.in(Easing.cubic), useNativeDriver: true })
       .start(() => setMenu(null));
@@ -285,21 +289,22 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
   // Android's back key on a phone goes back to the list, as the arrow does.
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
+  const pageActive = usePageActive();
   useEffect(() => {
-    if (!showBack) return;
+    if (!showBack || !pageActive) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { onBackRef.current(); return true; });
     return () => sub.remove();
-  }, [showBack]);
+  }, [showBack, pageActive]);
   useEffect(() => {
-    if (!menuFor) return;
+    if (!menuFor || !pageActive) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { closeMenu(); return true; });
     return () => sub.remove();
-  }, [menuFor, closeMenu]);
-  const startReply = useCallback((m: Msg) => {
+  }, [menuFor, closeMenu, pageActive]);
+  const startReply = useLatest((m: Msg) => {
     setMenu(null);
     if (editing) { setEditing(null); setFill({ text: readDraft(draftKey), at: stamp() }); }
     setReplyTo(m);
-  }, [editing]);
+  });
   const startEdit = (m: Msg) => {
     setMenu(null);
     setReplyTo(null);
@@ -351,12 +356,12 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
   };
 
   // Go to a message (a quote, the pin bar) and wash it blue for a moment.
-  const jumpTo = useCallback((mid: string) => {
+  const jumpTo = useLatest((mid: string) => {
     const index = shownRows.findIndex(r => (r.kind === 'msg' && String(r.m.id) === mid) || (r.kind === 'album' && r.items.some(a => String(a.id) === mid)));
     if (index < 0) return;
     list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
     setFlashId(mid);
-  }, [shownRows]);
+  });
   useEffect(() => {
     if (!flashId) return;
     const tm = setTimeout(() => setFlashId(null), 1400);

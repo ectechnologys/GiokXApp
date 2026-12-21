@@ -111,7 +111,13 @@ export const DARK_TEXT = '#e6edf3';
 export const DARK_PLACEHOLDER = '#5b626d';
 export const DARK_GROUND = '#0d1117';
 
+const normCache = new Map<string, string>();
 function norm(c: string): string {
+  let n = normCache.get(c);
+  if (n === undefined) { n = normRaw(c); if (normCache.size < 5000) normCache.set(c, n); }
+  return n;
+}
+function normRaw(c: string): string {
   const s = c.trim().toLowerCase();
   if (s === 'white') return '#ffffff';
   if (/^#[0-9a-f]{3}$/.test(s)) return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
@@ -125,10 +131,14 @@ function norm(c: string): string {
 type Mode = 'off' | 'dark' | 'chat' | 'light' | 'dim';
 /** Dark mode is on here (the dashboard's, or the Chats workspace's). */
 export const isDarkMode = (m: Mode) => m === 'dark' || m === 'chat';
-const map = (table: Record<string, string>, first?: Record<string, string>) => (c: unknown): unknown => {
-  if (typeof c !== 'string') return c;
-  const n = norm(c);
-  return first?.[n] ?? table[n] ?? c;
+const map = (table: Record<string, string>, first?: Record<string, string>) => {
+  const memo = new Map<string, string>();
+  return (c: unknown): unknown => {
+    if (typeof c !== 'string') return c;
+    let r = memo.get(c);
+    if (r === undefined) { const n = norm(c); r = first?.[n] ?? table[n] ?? c; if (memo.size < 5000) memo.set(c, r); }
+    return r;
+  };
 };
 export const darkBg = map(BG);
 export const darkText = map(TEXT);
@@ -156,8 +166,55 @@ const BORDER_KEYS = ['borderColor', 'borderTopColor', 'borderBottomColor', 'bord
 
 /** The style with its colours swapped for the current mode (the same object
  *  back when nothing changes). `text`: whether `color` is a text colour. */
+// Same style in → same result out, so a redraw redoes no colour work (a busy
+// screen has thousands of boxes and texts; a budget phone feels every one).
+const byStyle = new WeakMap<object, Map<string, any>>();
+const outByKey = new Map<string, any>();
 export function remapStyle(style: any, mode: Mode, opts: { defaultText?: boolean } = {}): any {
   if (mode === 'off' || mode === 'light' || style == null && !opts.defaultText) return style;
+  // A style list (usually written inline, so a new array every redraw) is
+  // done piece by piece: the shared StyleSheet pieces then hit the cache
+  // below instead of the whole list being flattened again each time. Later
+  // pieces still win, exactly as when flattened; a text with no colour of its
+  // own gets the default first, so any colour in the list overrides it.
+  if (Array.isArray(style)) {
+    let changed = false;
+    const parts = style.map((p: any) => {
+      if (!p) return p;
+      const r = remapStyle(p, mode);
+      if (r !== p) changed = true;
+      return r;
+    });
+    const res = changed ? parts : style;
+    if (!opts.defaultText || !isDarkMode(mode)) return res;
+    return [defaultTextStyle(mode), res];
+  }
+  // Most boxes carry no colour at all (sizes, spacing, layout): nothing to
+  // swap, so skip the merge and the cache (inline styles are new objects every
+  // redraw and only filled the cache). In 'dim' only the fill ever changes.
+  if (style != null && typeof style === 'object' && !hasColour(style, mode)) {
+    return opts.defaultText && isDarkMode(mode) ? [defaultTextStyle(mode), style] : style;
+  }
+  const slot = mode + (opts.defaultText ? '+' : '');
+  const keyed = style != null && typeof style === 'object';
+  if (keyed) { const hit = byStyle.get(style)?.get(slot); if (hit !== undefined) return hit; }
+  const res = remapStyleRaw(style, mode, opts);
+  if (keyed) { let m = byStyle.get(style); if (!m) { m = new Map(); byStyle.set(style, m); } m.set(slot, res); }
+  return res;
+}
+const COLOUR_KEYS = new Set<string>(['backgroundColor', 'color', 'textDecorationColor', ...BORDER_KEYS]);
+function hasColour(o: any, mode: Mode): boolean {
+  if (mode === 'dim') return o.backgroundColor != null;
+  for (const k in o) if (o[k] != null && COLOUR_KEYS.has(k)) return true;
+  return false;
+}
+const defaultTextStyles = new Map<Mode, { color: string }>();
+function defaultTextStyle(mode: Mode) {
+  let st = defaultTextStyles.get(mode);
+  if (!st) { st = { color: tablesFor(mode).defaultText }; defaultTextStyles.set(mode, st); }
+  return st;
+}
+function remapStyleRaw(style: any, mode: Mode, opts: { defaultText?: boolean }): any {
   const flat: any = StyleSheet.flatten(style) ?? {};
   const out: any = {};
   let changed = false;
@@ -172,7 +229,12 @@ export function remapStyle(style: any, mode: Mode, opts: { defaultText?: boolean
     if (flat.textDecorationColor != null) set('textDecorationColor', t.text(flat.textDecorationColor));
     for (const k of BORDER_KEYS) if (flat[k] != null) set(k, t.border(flat[k]));
   }
-  return changed ? [style, out] : style;
+  if (!changed) return style;
+  // One shared object per colour change, so equal styles stay equal.
+  const key = JSON.stringify(out);
+  let o = outByKey.get(key);
+  if (!o) { o = out; if (outByKey.size < 5000) outByKey.set(key, o); }
+  return [style, o];
 }
 
 // ─── State ──────────────────────────────────────────────────────────────────

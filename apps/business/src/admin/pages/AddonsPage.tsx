@@ -3,12 +3,13 @@
 // Edit Add-on dialog (EN | 中文, Malay name, price, member special, quantity
 // and Assign to Services). Same queries, saves and texts as the web.
 import { Check, Hash, Pencil, Puzzle, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAdmin } from '../AdminData';
 import { ask } from '../dialogs';
 import { f, Input } from '../form';
+import { useProgressive } from '../progressive'
 import { useMenu } from '../Shell';
 import { gray } from '../ui';
 import { useAddons, useServices, useSettings } from '../web/data';
@@ -31,6 +32,8 @@ export function AddonsPage() {
   const updateAddon = useUpdateAddon()
   const [editing, setEditing] = useState<Addon | null>(null)
   const [creating, setCreating] = useState(false)
+  // The first screenful of cards when the page opens, the rest over the next frames.
+  const shown = useProgressive(addons.length, 4 * cols)
 
   const getServiceNames = (addon: Addon) => {
     const ids = (addon.addon_service_assignments ?? []).map(a => a.service_id)
@@ -55,58 +58,10 @@ export function AddonsPage() {
           action={<Button variant="primary" onPress={() => setCreating(true)}>Add Addon</Button>} />
       ) : (
         <View style={a.grid}>
-          {addons.map(ad => {
-            const names = getServiceNames(ad)
-            return (
-              <View key={ad.id} style={[a.cell, { width: cols === 1 ? '100%' : `${100 / cols}%` }]}>
-              <View style={a.card}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4, gap: 8 }}>
-                  <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: gray[900] }}>{ad.name}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    {ad.allow_quantity && (
-                      <View style={a.qty} accessibilityLabel="Quantity selectable">
-                        <Hash size={12} color="#3b82f6" strokeWidth={2.5} />
-                        <Text style={{ fontSize: 12, color: '#3b82f6' }}>Qty</Text>
-                      </View>
-                    )}
-                    <Toggle
-                      size="sm"
-                      on={ad.is_visible}
-                      onChange={v => updateAddon.mutate({ id: ad.id, updates: { is_visible: v } })}
-                    />
-                  </View>
-                </View>
-                {!!(ad.name_ms || (zhOn && ad.name_zh)) && (
-                  <Text style={{ fontSize: 12, color: gray[400], marginBottom: 4 }}>
-                    {[ad.name_ms, zhOn ? ad.name_zh : null].filter(Boolean).join(' · ')}
-                  </Text>
-                )}
-                {!!ad.description && (
-                  <Text style={{ fontSize: 12, color: gray[500], marginBottom: 8, lineHeight: 19 }}>{ad.description}</Text>
-                )}
-                {zhOn && !!ad.description_zh && (
-                  <Text style={{ fontSize: 12, color: gray[400], marginBottom: 8, lineHeight: 19 }}>{ad.description_zh}</Text>
-                )}
-                <Text style={{ fontSize: 14, fontWeight: '600', color: gray[800], marginBottom: 12 }}>{cur}{Number(ad.price).toFixed(2)}</Text>
-                {names.length > 0 && (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 12 }}>
-                    {names.map(n => (
-                      <Text key={n} style={a.svcChip}>{n}</Text>
-                    ))}
-                  </View>
-                )}
-                <View style={a.foot}>
-                  <Pressable onPress={() => setEditing(ad)} hitSlop={6} style={{ padding: 4 }} accessibilityLabel="Edit">
-                    <Pencil size={16} color={gray[400]} strokeWidth={2} />
-                  </Pressable>
-                  <Pressable onPress={async () => { if (await ask('Delete this add-on?')) deleteAddon.mutate(ad.id) }} hitSlop={6} style={{ padding: 4 }} accessibilityLabel="Delete">
-                    <Trash2 size={16} color="#f87171" strokeWidth={2} />
-                  </Pressable>
-                </View>
-              </View>
-              </View>
-            )
-          })}
+          {addons.slice(0, shown).map(ad => (
+            <AddonCard key={ad.id} ad={ad} names={getServiceNames(ad)} cols={cols} cur={cur} zhOn={zhOn}
+              onEdit={setEditing} onToggle={updateAddon.mutate} onDelete={deleteAddon.mutate} />
+          ))}
         </View>
       )}
 
@@ -121,6 +76,67 @@ export function AddonsPage() {
     </ScrollView>
   )
 }
+
+/** One add-on card (memoised: a page update or the next batch of cards
+ *  being drawn leaves the others alone). */
+const AddonCard = memo(function AddonCard({ ad, names, cols, cur, zhOn, onEdit, onToggle, onDelete }: {
+  ad: Addon; names: string[]; cols: number; cur: string; zhOn: boolean
+  onEdit: (ad: Addon) => void
+  onToggle: ReturnType<typeof useUpdateAddon>['mutate']
+  onDelete: ReturnType<typeof useDeleteAddon>['mutate']
+}) {
+  return (
+    <View style={[a.cell, { width: cols === 1 ? '100%' : `${100 / cols}%` }]}>
+    <View style={a.card}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4, gap: 8 }}>
+        <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: gray[900] }}>{ad.name}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {ad.allow_quantity && (
+            <View style={a.qty} accessibilityLabel="Quantity selectable">
+              <Hash size={12} color="#3b82f6" strokeWidth={2.5} />
+              <Text style={{ fontSize: 12, color: '#3b82f6' }}>Qty</Text>
+            </View>
+          )}
+          <Toggle
+            size="sm"
+            on={ad.is_visible}
+            onChange={v => onToggle({ id: ad.id, updates: { is_visible: v } })}
+          />
+        </View>
+      </View>
+      {!!(ad.name_ms || (zhOn && ad.name_zh)) && (
+        <Text style={{ fontSize: 12, color: gray[400], marginBottom: 4 }}>
+          {[ad.name_ms, zhOn ? ad.name_zh : null].filter(Boolean).join(' · ')}
+        </Text>
+      )}
+      {!!ad.description && (
+        <Text style={{ fontSize: 12, color: gray[500], marginBottom: 8, lineHeight: 19 }}>{ad.description}</Text>
+      )}
+      {zhOn && !!ad.description_zh && (
+        <Text style={{ fontSize: 12, color: gray[400], marginBottom: 8, lineHeight: 19 }}>{ad.description_zh}</Text>
+      )}
+      <Text style={{ fontSize: 14, fontWeight: '600', color: gray[800], marginBottom: 12 }}>{cur}{Number(ad.price).toFixed(2)}</Text>
+      {names.length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 12 }}>
+          {names.map(n => (
+            <Text key={n} style={a.svcChip}>{n}</Text>
+          ))}
+        </View>
+      )}
+      <View style={a.foot}>
+        <Pressable onPress={() => onEdit(ad)} hitSlop={6} style={{ padding: 4 }} accessibilityLabel="Edit">
+          <Pencil size={16} color={gray[400]} strokeWidth={2} />
+        </Pressable>
+        <Pressable onPress={async () => { if (await ask('Delete this add-on?')) onDelete(ad.id) }} hitSlop={6} style={{ padding: 4 }} accessibilityLabel="Delete">
+          <Trash2 size={16} color="#f87171" strokeWidth={2} />
+        </Pressable>
+      </View>
+    </View>
+    </View>
+  )
+}, (a, b) => a.ad === b.ad && a.cols === b.cols && a.cur === b.cur && a.zhOn === b.zhOn
+  && a.onEdit === b.onEdit && a.onToggle === b.onToggle && a.onDelete === b.onDelete
+  && a.names.length === b.names.length && a.names.every((n, i) => n === b.names[i]))
 
 function AddonModal({
   tenantId, addon, services, onClose,

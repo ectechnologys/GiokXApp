@@ -37,9 +37,11 @@ async function spliceNewBooking(qc: QueryClient, tenantId: string, id: string) {
 }
 
 function groups(qc: QueryClient) {
-  // Invalidate AND refetch at once, even for pages not on screen
-  // (refetchType: 'all'), so the next page opened is already current.
-  const inv = (key: string) => qc.invalidateQueries({ queryKey: [key], refetchType: 'all' })
+  // Refetch what is in use now (kept pages count); anything else is marked
+  // stale and refetches when its screen opens. ('all' reloaded every cached
+  // list — e.g. all customers, paged — on each booking change, which kept a
+  // budget phone busy for seconds.)
+  const inv = (key: string) => qc.invalidateQueries({ queryKey: [key], refetchType: 'active' })
   const invalidateBookingDerived = () => {
     inv('bookings'); inv('booking'); inv('booking-stats')
     inv('booking-redeem-map'); inv('booking-billing-map')

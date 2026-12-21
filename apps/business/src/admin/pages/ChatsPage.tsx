@@ -13,13 +13,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DarkChat, useAdminTheme } from '../theme/dark';
 import { Plus, Settings2, Trash2, UsersRound } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cw } from '@/components/chatUi';
 import { useAdmin } from '../AdminData';
 import { ask, tell } from '../dialogs';
+import { usePageActive } from '../pageActive';
 import { useMenu } from '../Shell';
 import { supabase } from '../supabase';
 import {
@@ -41,12 +42,24 @@ import {
   useCustByPhone, useStaffByPhone, waIdent,
 } from './chats/chatData';
 import { SupportThread } from './chats/SupportThread';
+import { samePropsIgnoringFns, useStableSet } from './chats/stable';
 import { TeamThread } from './chats/TeamThread';
 import { ChatWorkspace, useWideChats, type WsConversation } from './chats/Workspace';
 
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const VISIBLE_STATUS = new Set(['arrived', 'in_progress', 'done']);
 const rolesForMode = (mode: string) => mode === 'driver' ? ['driver'] : mode === 'team' ? ['cleaner'] : ['cleaner', 'driver'];
+
+/** Empty answers that stay the same object, so nothing below redraws for them. */
+const NO_THREADS: any[] = [];
+const NO_PREVIEWS: Record<string, { text: string; at: string; from: string; st?: string | null }> = {};
+const NO_IDS: string[] = [];
+
+// The open chat is drawn again only when what it is given changes — not each
+// time one of the list's queries comes back. (Their onBack / onChanged only
+// call state setters and refetches, which never change.)
+const BookingChatPane = memo(BookingChat, samePropsIgnoringFns as any);
+const SupportThreadPane = memo(SupportThread, samePropsIgnoringFns as any);
 
 /** The team chat before the shell's AdminChatGlobal has published it. */
 const NO_TEAM = {
@@ -71,12 +84,11 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   const saveSettings = useUpdateSettings();
   const unreadIds = useAdminChatUnread();
   // The page is open whenever it is on screen (web: the panel open); the
-  // shared layer counts the app in the background as not reading.
-  const open = true;
-  useEffect(() => {
-    setChatsView({ open: true });
-    return () => setChatsView({ open: false, activeId: null, activeThreadId: null, activeTeamKey: null });
-  }, []);
+  // shared layer counts the app in the background as not reading. A page
+  // kept built but hidden behind another one is not on screen.
+  const open = usePageActive();
+  useEffect(() => { setChatsView({ open }); }, [open]);
+  useEffect(() => () => setChatsView({ open: false, activeId: null, activeThreadId: null, activeTeamKey: null }), []);
   const asgStart = isoDay(Date.now() - 2 * 86_400_000);
   const asgEnd = isoDay(Date.now() + 2 * 86_400_000);
   const { data: assignMap } = useAssignments(tenantId, asgStart, asgEnd);
@@ -102,8 +114,8 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   const waConnected = !waKnown || !!waAccount;
 
   // The shared layer polls this list every 10 s while the page is on screen.
-  const { data: allThreads = [], isSuccess: threadsLoaded, refetch: refetchThreads } = useQuery(supportThreadsQuery(tenantId));
-  const { data: threadPreview = {}, refetch: refetchPreviews } = useQuery({
+  const { data: allThreads = NO_THREADS, isSuccess: threadsLoaded, refetch: refetchThreads } = useQuery(supportThreadsQuery(tenantId));
+  const { data: threadPreview = NO_PREVIEWS, refetch: refetchPreviews } = useQuery({
     queryKey: ['support-previews', tenantId],
     queryFn: async () => {
       const { data, error } = await supabase.from('chat_messages')
@@ -169,7 +181,8 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
     if (threads.some(t => t.id === activeThreadId)) { activeListedRef.current = activeThreadId; return; }
     if (activeListedRef.current === activeThreadId) setActiveThreadId(null);
   }, [threads, activeThreadId]);
-  const supportUnreadSet = new Set(useSupportUnread());
+  const supportUnreadIds = useSupportUnread();
+  const supportUnreadSet = useMemo(() => new Set(supportUnreadIds), [supportUnreadIds]);
   const [hidden] = useState<Set<string>>(new Set());
 
   const { data: convoData } = useQuery({
@@ -198,7 +211,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   type Last = { text: string; at: string; from: string; name: string };
   const pinged = useBookingPings();
   const { convoIds, convoLast } = useMemo(() => {
-    const ids = convoData?.ids ?? [];
+    const ids = convoData?.ids ?? NO_IDS;
     const fetched = convoData?.last ?? {};
     const ms = (s: string | undefined) => Date.parse(String(s ?? '')) || 0;
     const fresh = Object.keys(pinged).filter(id => !hidden.has(id) && ms(pinged[id].at) > ms(fetched[id]?.at));
@@ -235,33 +248,25 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   const timingFor = (id: string) =>
     chatCloseTiming(asgTimes?.[id]?.booking_date, asgTimes?.[id]?.start_time, asgTimes?.[id]?.duration_min, openBeforeMin, closeMode, nowTick);
   const timeMode = openBeforeMin > 0;
-  const liveOpenSet = useMemo(() => {
-    const s = new Set<string>();
-    if (chatEnabled && assignMap) {
-      for (const [apptId, g] of assignMap) {
-        const t = timingFor(apptId);
-        if (computeChatOpen(mode, true, groupRows(g), t.timeOpen, timeMode, closeMode, t.pastClose)) s.add(apptId);
-      }
-    }
-    return s;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assignMap, chatEnabled, mode, asgTimes, openBeforeMin, closeMode, nowTick]);
-  const liveVisibleSet = useMemo(() => {
-    const s = new Set<string>();
+  // Both sets in one pass over the assignments; each kept the same object
+  // while it holds the same bookings (the 5 s clock mostly changes nothing).
+  const liveSets = useMemo(() => {
+    const opened = new Set<string>(), visible = new Set<string>();
     if (chatEnabled && assignMap) {
       const roles = rolesForMode(mode);
       for (const [apptId, g] of assignMap) {
         const rows = groupRows(g);
         const t = timingFor(apptId);
-        if (computeChatOpen(mode, true, rows, t.timeOpen, timeMode, closeMode, t.pastClose)
-          || rows.some(a => roles.includes(a.role) && VISIBLE_STATUS.has(a.job_status))) {
-          s.add(apptId);
-        }
+        const isOpen = computeChatOpen(mode, true, rows, t.timeOpen, timeMode, closeMode, t.pastClose);
+        if (isOpen) opened.add(apptId);
+        if (isOpen || rows.some(a => roles.includes(a.role) && VISIBLE_STATUS.has(a.job_status))) visible.add(apptId);
       }
     }
-    return s;
+    return { open: opened, visible };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assignMap, chatEnabled, mode, asgTimes, openBeforeMin, closeMode, nowTick]);
+  const liveOpenSet = useStableSet(liveSets.open);
+  const liveVisibleSet = useStableSet(liveSets.visible);
   const openIds = useMemo(() => {
     const seen = new Set<string>(); const ids: string[] = [];
     const push = (id: string | null) => { if (id && !seen.has(id) && !hidden.has(id)) { seen.add(id); ids.push(id); } };
@@ -427,7 +432,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   }, [initialChatId, openChatNonce]);
 
 
-  const openById = useMemo(() => {
+  const openByIdRaw = useMemo(() => {
     const s = new Set<string>();
     if (chatEnabled && crewMap) {
       for (const [id, g] of Object.entries(crewMap)) {
@@ -438,6 +443,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
     return s;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [crewMap, chatEnabled, mode, info, openBeforeMin, closeMode, nowTick]);
+  const openById = useStableSet(openByIdRaw);
   const isClosed = (id: string) => crewMap ? !openById.has(id) : !liveOpenSet.has(id);
 
   const activeSeenRef = useRef<string | null>(null);
@@ -469,10 +475,13 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   useEffect(() => {
     if (activeTeamKey && !team.exists(activeTeamKey)) setActiveTeamKey(null);
   }, [activeTeamKey, team.exists]);
-  const markedUnread = new Set<string>(
-    Array.isArray((settings as any)?.chat_marked_unread) ? (settings as any).chat_marked_unread.map(String) : [],
-  );
-  const wsConversations: WsConversation[] = (() => {
+  const markedRaw = (settings as any)?.chat_marked_unread;
+  const markedUnread = useMemo(() => new Set<string>(
+    Array.isArray(markedRaw) ? markedRaw.map(String) : [],
+  ), [markedRaw]);
+  // The one list, worked out again only when something it is made from
+  // changes (not on every redraw of the page).
+  const wsConversations: WsConversation[] = useMemo(() => {
     const out: WsConversation[] = [];
     if (chatEnabled) {
       for (const id of openIds) {
@@ -551,7 +560,9 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
       }
     }
     return markedUnread.size ? out.map(c => (markedUnread.has(c.id) ? { ...c, unread: true } : c)) : out;
-  })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatEnabled, openIds, info, convoLast, timeFormat, unreadSet, custByPhone, crewMap, openById, liveOpenSet,
+    listThreads, threadPreview, staffByPhone, supportUnreadSet, team.data, team.byKey, team.unread, markedUnread]);
   const wsActive = activeTeamKey ? `g:${activeTeamKey}` : activeThreadId ? `t:${activeThreadId}` : activeId ? `b:${activeId}` : null;
   const saveMarkedUnread = (next: string[]) => saveSettings.mutate(
     { tenantId, updates: { chat_marked_unread: next } as any },
@@ -581,7 +592,8 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
       void supabase.functions.invoke('whatsapp-send', { body: { thread_id: id, action: 'read' } }).catch(() => {});
     }
   };
-  const pinned: string[] = Array.isArray((settings as any)?.chat_pinned) ? (settings as any).chat_pinned.map(String) : [];
+  const pinnedRaw = (settings as any)?.chat_pinned;
+  const pinned: string[] = useMemo(() => (Array.isArray(pinnedRaw) ? pinnedRaw.map(String) : []), [pinnedRaw]);
   const removeGroup = async (g: TeamGroup) => {
     if (!(await ask(`Delete "${g.name}"? The group and all its messages are removed for everyone.`, 'Delete group'))) return;
     try {
@@ -592,6 +604,14 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
       void tell(`Could not delete the group: ${(e as Error)?.message ?? e}`);
     }
   };
+
+  const draftKeyFor = useCallback((id: string) => id.startsWith('b:') ? `admin:b:${id.slice(2)}`
+    : id.startsWith('t:') ? `admin:t:${id.slice(2)}`
+    : id.startsWith('g:') ? `team:a:${tenantId}:${id.slice(2)}` : null, [tenantId]);
+  const listed = useMemo(() => (hits ? wsConversations.map(c => {
+    const hit = c.id.startsWith('t:') ? hits.msgThread[c.id.slice(2)] : c.id.startsWith('b:') ? hits.msgBooking[c.id.slice(2)] : undefined;
+    return hit ? { ...c, preview: hit, previewMine: false, previewStatus: null } : c;
+  }) : wsConversations), [hits, wsConversations]);
 
   // Phone: the open chat fills the screen under the status bar. Wide: the
   // header of each pane sits under the page's own top padding.
@@ -640,7 +660,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
     }
     if (activeThreadId) {
       return (
-        <SupportThread
+        <SupportThreadPane
           key={activeThreadId}
           tenantId={tenantId}
           thread={activeThread}
@@ -660,7 +680,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
       const wa = waFor(activeId);
       const b = info?.[activeId];
       return (
-        <BookingChat
+        <BookingChatPane
           key={activeId}
           tenantId={tenantId}
           appointmentId={activeId}
@@ -683,13 +703,8 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   return (
     <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: menu.isMobile ? insets.top : 0 }}>
       <ChatWorkspace
-        draftKeyFor={id => id.startsWith('b:') ? `admin:b:${id.slice(2)}`
-          : id.startsWith('t:') ? `admin:t:${id.slice(2)}`
-          : id.startsWith('g:') ? `team:a:${tenantId}:${id.slice(2)}` : null}
-        conversations={hits ? wsConversations.map(c => {
-          const hit = c.id.startsWith('t:') ? hits.msgThread[c.id.slice(2)] : c.id.startsWith('b:') ? hits.msgBooking[c.id.slice(2)] : undefined;
-          return hit ? { ...c, preview: hit, previewMine: false, previewStatus: null } : c;
-        }) : wsConversations}
+        draftKeyFor={draftKeyFor}
+        conversations={listed}
         onSearchChange={setSearchQ}
         searchMatches={searchMatches}
         activeId={wsActive}

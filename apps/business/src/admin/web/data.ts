@@ -12,9 +12,11 @@ import type { Addon, Booking, BookingStatus, Service, TenantSettings, WorkingHou
 
 // ─── BOOKINGS ────────────────────────────────────────────────────────────────
 
-export function useBookings(tenantId: string, options?: { startDate?: string; endDate?: string; status?: BookingStatus }) {
-  return useQuery({
-    queryKey: ['bookings', tenantId, options],
+/** The bookings query, shared by useBookings and the calendar's look-ahead
+ *  (it loads the period either side before a swipe gets there). */
+export function bookingsQuery(tenantId: string, options?: { startDate?: string; endDate?: string; status?: BookingStatus }) {
+  return {
+    queryKey: ['bookings', tenantId, options] as const,
     queryFn: async () => {
       let q = supabase
         .from('bookings')
@@ -29,8 +31,11 @@ export function useBookings(tenantId: string, options?: { startDate?: string; en
       if (error) throw error;
       return withoutDeleting((data ?? []) as Booking[]);
     },
-    enabled: !!tenantId,
-  });
+  };
+}
+
+export function useBookings(tenantId: string, options?: { startDate?: string; endDate?: string; status?: BookingStatus }) {
+  return useQuery({ ...bookingsQuery(tenantId, options), enabled: !!tenantId });
 }
 
 export function useBookingStats(tenantId: string) {
@@ -53,6 +58,23 @@ export function useBookingStats(tenantId: string) {
     },
     enabled: !!tenantId,
   });
+}
+
+export function publicHolidaysQuery(tenantId: string, startDate: string, endDate: string) {
+  return {
+    queryKey: ['public-holidays', tenantId, startDate, endDate] as const,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('public_holidays')
+        .select('holiday_date, name')
+        .eq('tenant_id', tenantId)
+        .eq('is_enabled', true)
+        .gte('holiday_date', startDate)
+        .lte('holiday_date', endDate);
+      if (error) throw error;
+      return (data ?? []) as { holiday_date: string; name: string }[];
+    },
+  };
 }
 
 export function usePublicHolidays(tenantId: string, startDate: string, endDate: string) {
@@ -254,6 +276,18 @@ export function useTenantPublicUrl(tenantId: string) {
 }
 
 /** Who is on the team: the off-day chip in the calendar's day header. */
+export function staffOffDaysQuery(tenantId: string, startDate: string, endDate: string) {
+  return {
+    queryKey: ['staff-off-days', tenantId, startDate, endDate] as const,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('staff_off_days').select('id, tenant_id, team_member_id, off_date, note, created_at')
+        .eq('tenant_id', tenantId).order('off_date').gte('off_date', startDate).lte('off_date', endDate);
+      if (error) throw error;
+      return (data ?? []) as { id: string; team_member_id: string; off_date: string }[];
+    },
+  };
+}
+
 export function useStaffOffDays(tenantId: string, startDate?: string, endDate?: string) {
   return useQuery({
     queryKey: ['staff-off-days', tenantId, startDate ?? '', endDate ?? ''],

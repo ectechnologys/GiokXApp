@@ -225,9 +225,46 @@ export function reconcileChat<T extends { id: string }>(
   opts?: { byTime?: boolean },
 ): T[] {
   const e = onScreen.get(key)
-  if (e?.settled) return keepChatOrder(prev, fresh, Date.now(), !!opts?.byTime)
+  if (e?.settled) return keepSame(prev, keepChatOrder(prev, fresh, Date.now(), !!opts?.byTime))
   if (e) e.settled = true
-  return adoptChatOrder(prev, fresh)
+  return keepSame(prev, adoptChatOrder(prev, fresh))
+}
+
+/** Same value, field by field (a nested object — a cart, an ad — by content). */
+function sameMsg(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>
+  for (const k in x) {
+    const p = x[k], q = y[k]
+    if (p === q) continue
+    if (p && q && typeof p === 'object' && typeof q === 'object') {
+      try { if (JSON.stringify(p) === JSON.stringify(q)) continue } catch { /* not comparable */ }
+    }
+    return false
+  }
+  for (const k in y) if (!(k in x) && y[k] !== undefined) return false
+  return true
+}
+
+/**
+ * A refresh that changed nothing hands back the very same list (and every
+ * unchanged message the very same object), so a poll every few seconds
+ * doesn't redraw the whole chat and rewrite its saved copy. What is shown is
+ * exactly what the merge produced.
+ */
+function keepSame<T extends { id: string }>(prev: readonly T[] | undefined | null, next: T[]): T[] {
+  if (!prev?.length) return next
+  const byId = new Map<string, T>()
+  for (const m of prev) byId.set(String(m.id), m)
+  let same = prev.length === next.length
+  const out = next.map((m, i) => {
+    const old = byId.get(String(m.id))
+    const keep = old && sameMsg(old, m) ? old : m
+    if (same && keep !== prev[i]) same = false
+    return keep
+  })
+  return same ? (prev as T[]) : out
 }
 
 // ─── Booking chats: one shared timeline ──────────────────────────────────────

@@ -272,7 +272,7 @@ export function useRealtimeCustomers(tenantId: string) {
   useEffect(() => {
     if (!tenantId) return
     const channel = supabase
-      .channel(`rt-customers-${tenantId}`)
+      .channel(`rt-customers-${tenantId}-${++rtSeq}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
@@ -296,7 +296,7 @@ export function useRealtimeBilling(tenantId: string) {
   useEffect(() => {
     if (!tenantId) return
     const channel = supabase
-      .channel(`rt-billing-${tenantId}`)
+      .channel(`rt-billing-${tenantId}-${++rtSeq}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
@@ -373,3 +373,7 @@ export function useBillingReport(tenantId: string, startDate: string, endDate: s
     enabled: !!tenantId && !!startDate && !!endDate,
   })
 }
+
+// Each mount gets its own channel: pages kept open together used the same
+// name, and supabase.channel() handed back the already-subscribed one (crash).
+let rtSeq = 0
