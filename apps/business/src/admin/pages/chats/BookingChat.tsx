@@ -114,15 +114,20 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
   useEffect(() => {
     let alive = true;
     setLiveOpen(null);
-    void supabase.from('app_settings').select('id, value').eq('tenant_id', tenantId).in('id', ['chat_enabled', 'chat_admin_label', 'time_format'])
-      .then(({ data }) => {
+    // A failed read is not "chat turned off": that blanked the whole chat (no
+    // messages, no note at the bottom) until it was opened again. Try again.
+    let tries = 0;
+    const loadCfg = () => { void supabase.from('app_settings').select('id, value').eq('tenant_id', tenantId).in('id', ['chat_enabled', 'chat_admin_label', 'time_format'])
+      .then(({ data, error }) => {
         if (!alive) return;
+        if (error || !data) { if (++tries < 5) setTimeout(loadCfg, 1500 * tries); return; }
         const cfg: Record<string, any> = {};
         for (const r of (data ?? []) as any[]) cfg[r.id] = (r.value as any)?.value ?? r.value;
         setEnabled(cfg['chat_enabled'] === true);
         setAdminLabel(String(cfg['chat_admin_label'] || 'Support'));
         setTimeFormat(cfg['time_format'] === '24h' ? '24h' : '12h');
-      });
+      }) };
+    loadCfg();
     const off = subscribeBroadcast(`tenant-${tenantId}-chat-${appointmentId}`, {
       message: (p: any) => {
         if (!p) return;

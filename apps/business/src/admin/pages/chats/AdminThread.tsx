@@ -204,6 +204,7 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
   // The list is drawn newest-first and flipped (inverted), so it starts at the
   // latest message with no scrolling on open; the bottom is offset 0.
   const shownRows = useMemo(() => [...rows].reverse(), [rows]);
+  const PIN_SETTLE_MS = 600;
   // The pinned date (WhatsApp, web ChatPanel): the day of the top message on
   // screen, hidden while that day's own date chip is in view.
   const dayAt = useMemo(() => {
@@ -226,8 +227,22 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
     const top = seen.reduce((a, b) => ((b.index ?? 0) > (a.index ?? 0) ? b : a));
     const label = dayAtRef.current[top.index ?? 0] ?? '';
     const chipShown = seen.some((v) => v.item.kind === 'day' && v.item.label === label);
-    setPinned(chipShown ? '' : label);
+    const next = chipShown ? '' : label;
+    // Just opened, the first answer comes before every message is measured and
+    // can name the wrong day ("Today" for a moment, then "Yesterday"): the
+    // first moment's answers wait, and only the settled one shows.
+    const wait = PIN_SETTLE_MS - (Date.now() - openedAt.current);
+    if (wait > 0) {
+      pinLater.current = next;
+      if (!pinTimer.current) pinTimer.current = setTimeout(() => { pinTimer.current = null; setPinned(pinLater.current); }, wait);
+      return;
+    }
+    setPinned(next);
   }, []);
+  const openedAt = useRef(Date.now());
+  const pinLater = useRef('');
+  const pinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (pinTimer.current) clearTimeout(pinTimer.current); }, []);
   const toEnd = (animated: boolean) => list.current?.scrollToOffset({ offset: 0, animated });
   const openPhoto = useCallback((urls: string[], index: number) => setPhoto({ urls, index }), []);
   // The bubbles' handlers never change (each bubble is memoised) and always

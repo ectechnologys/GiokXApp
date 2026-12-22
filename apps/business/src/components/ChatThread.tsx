@@ -131,8 +131,21 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
     const top = seen.reduce((a, b) => ((b.index ?? 0) > (a.index ?? 0) ? b : a));
     const label = dayAtRef.current[top.index ?? 0] ?? '';
     const chipShown = seen.some((v) => v.item.kind === 'day' && v.item.label === label);
-    setPinned(chipShown ? '' : label);
+    const next = chipShown ? '' : label;
+    // Just opened, the first answer can name the wrong day before every
+    // message is measured: the first moment's answers wait (as AdminThread).
+    const wait = 600 - (Date.now() - openedAt.current);
+    if (wait > 0) {
+      pinLater.current = next;
+      if (!pinTimer.current) pinTimer.current = setTimeout(() => { pinTimer.current = null; setPinned(pinLater.current); }, wait);
+      return;
+    }
+    setPinned(next);
   }, []);
+  const openedAt = useRef(Date.now());
+  const pinLater = useRef('');
+  const pinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (pinTimer.current) clearTimeout(pinTimer.current); }, []);
   const toEnd = (animated: boolean) => list.current?.scrollToOffset({ offset: 0, animated });
   const openPhoto = useCallback((urls: string[], index: number) => setPhoto({ urls, index }), []);
   const retry = useCallback((m: Msg) => onRetry?.(m), [onRetry]);

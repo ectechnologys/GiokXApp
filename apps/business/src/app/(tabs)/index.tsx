@@ -2,6 +2,7 @@
 // the week strip, the day's job cards, and a Jobs / Chats bar at the bottom.
 import { Briefcase, ChevronLeft, ChevronRight, MessageCircle, UserRound } from 'lucide-react-native';
 import { router, useIsFocused } from 'expo-router';
+import { useFullFrameRate } from '@/admin/rotationGate';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -64,6 +65,7 @@ export default function Schedule() {
   const { session, authed, signOut } = useSession();
   const { t, lang } = useT();
   const [tab, setTab] = useState<'jobs' | 'chats' | 'profile'>('jobs');
+  useFullFrameRate(tab === 'chats');
   // A tapped message notification opens its chat over the chat list (lib/push).
   useEffect(() => { onShowChats(() => setTab('chats')); return () => onShowChats(null); }, []);
   const [day, setDay] = useState(() => new Date());

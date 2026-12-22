@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { findNodeHandle, NativeModules } from 'react-native';
 
 const Gate = NativeModules.RotationGate as undefined | {
@@ -5,6 +6,7 @@ const Gate = NativeModules.RotationGate as undefined | {
   setNeedCal?: (on: boolean) => void;
   setHidden?: (tag: number, hidden: boolean) => void;
   holdForCalendar?: () => void;
+  setFullRate?: (on: boolean) => void;
 };
 
 /**
@@ -25,3 +27,16 @@ export function setNativeHidden(ref: unknown, hidden: boolean) {
 
 /** Hold the screen until the calendar coming back on screen has re-fitted. */
 export function holdForCalendar() { Gate?.holdForCalendar?.(); }
+
+// The chats run at the screen's full rate (90 Hz on the A07), the rest of the
+// app at a steady 60 (MainActivity.setFullRate). Each screen that wants it
+// holds it while on screen; any one holding it is enough.
+let fullRateHolders = 0;
+/** Hold the full frame rate while `on` (a chat list or chat on screen). */
+export function useFullFrameRate(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    if (fullRateHolders++ === 0) Gate?.setFullRate?.(true);
+    return () => { if (--fullRateHolders === 0) Gate?.setFullRate?.(false); };
+  }, [on]);
+}

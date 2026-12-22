@@ -35,7 +35,7 @@ import { useSettings } from './web/data';
 import { subscribeBroadcast } from './web/liveChannel';
 import { normaliseTeamThreads, teamThreadUnread, teamThreadsKey, useTeamChat, type TeamCaller, type TeamThreadsResponse } from './web/teamChat';
 import { whatsappStatus } from './web/whatsappConnect';
-import { SUPPORT_THREAD_COLS, threadCacheKey, toThreadCache, type ThreadCache } from './pages/chats/chatData';
+import { SUPPORT_THREAD_COLS, threadCacheKey, toThreadCache, warmChatList, type ThreadCache } from './pages/chats/chatData';
 
 // ── What the Chats page shows (web: the inbox's open / activeId / …) ────────
 export type ChatsView = {
@@ -169,6 +169,18 @@ export function AdminChatGlobal() {
     playChatChime('admin', msgId, isReading(threadId));
     return true;
   };
+
+  // The chat list's details, loaded soon after the admin starts and kept fresh
+  // while the Chats page is not on screen (it polls its own while open), so
+  // the list is already there when it opens (pages/chats/chatData warmChatList).
+  useEffect(() => {
+    if (!tenantId || !appActive || open || settings == null) return;
+    let stop = false;
+    const run = () => { if (!stop) void warmChatList(qc, tenantId, chatEnabled); };
+    const first = setTimeout(run, 1200);
+    const every = setInterval(run, 60_000);
+    return () => { stop = true; clearTimeout(first); clearInterval(every); };
+  }, [tenantId, appActive, open, chatEnabled, settings == null, qc]);
 
   const { data: waAccount, isSuccess: waKnown } = useQuery(waAccountQuery(tenantId));
   const waConnected = !waKnown || !!waAccount;

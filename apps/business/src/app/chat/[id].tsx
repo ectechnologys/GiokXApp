@@ -8,6 +8,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ChatThread, CrewStrip } from '@/components/ChatThread';
 import { setMineRule } from '@/components/chat/format';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
+import { useFullFrameRate } from '@/admin/rotationGate';
 import { isNoConnection } from '@/lib/api';
 import { announce, changeChatMessage, chatSend, chatSendFile, driverLegs, markRead, uuid, type ChatMessage } from '@/lib/chat';
 import { applyBookingEdit, putOutgoing, useChatStore, useKeepChats } from '@/lib/chatStore';
@@ -21,6 +22,7 @@ export default function BookingChat() {
   const { id, title, sub, team, sendDrivers, pickupDrivers, h24, avatar, member } = useLocalSearchParams<{ id: string; title?: string; sub?: string; team?: string; sendDrivers?: string; pickupDrivers?: string; h24?: string; avatar?: string; member?: string }>();
   const { t } = useT();
   const { t: st } = useStaffT();
+  useFullFrameRate(true);
   const { session } = useSession();
   const me = session!.staff;
   const token = session!.token;

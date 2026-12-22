@@ -30,6 +30,7 @@ import {
 import { setChatsView, supportThreadsQuery, useAdminTeamChat, useBookingPings, waAccountQuery, type AdminTeamChat } from '../chatGlobal';
 import { useAssignments } from '../web/assignments';
 import { listText } from '../web/chatPreview';
+import { useFullFrameRate } from '../rotationGate';
 import { useSettings, useUpdateSettings } from '../web/data';
 import {
   TEAM_GROUP_KEY, deleteTeamGroup, groupKey, officeKey, saveTeamGroup, saveTeamGroupMembers, teamMentionables,
@@ -39,6 +40,7 @@ import { AdminGroupEditor } from './chats/AdminGroupEditor';
 import { BookingChat } from './chats/BookingChat';
 import {
   SUPPORT_THREAD_COLS, THREAD_CACHE_MAX, dayMonth, durationMinOf, fmtDateTime, normPhone, prettyPhone, threadCacheKey, toThreadCache,
+  inboxSeedKey, loadInboxBookings, loadInboxConvos, loadSupportPreviews, type InboxBookingSeed,
   useCustByPhone, useStaffByPhone, waIdent,
 } from './chats/chatData';
 import { SupportThread } from './chats/SupportThread';
@@ -88,6 +90,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   // shared layer counts the app in the background as not reading. A page
   // kept built but hidden behind another one is not on screen.
   const open = usePageActive();
+  useFullFrameRate(open);
   useEffect(() => { setChatsView({ open }); }, [open]);
   useEffect(() => () => setChatsView({ open: false, activeId: null, activeThreadId: null, activeTeamKey: null }), []);
   const asgStart = isoDay(Date.now() - 2 * 86_400_000);
@@ -116,26 +119,10 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
 
   // The shared layer polls this list every 10 s while the page is on screen.
   const { data: allThreads = NO_THREADS, isSuccess: threadsLoaded, refetch: refetchThreads } = useQuery(supportThreadsQuery(tenantId));
-  const { data: threadPreview = NO_PREVIEWS, refetch: refetchPreviews } = useQuery({
+  const { data: threadPreview = NO_PREVIEWS, isFetched: previewsFetched, refetch: refetchPreviews } = useQuery({
     queryKey: ['support-previews', tenantId],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('chat_messages')
-        .select('thread_id, body, image_url, file_name, file_mime, created_at, sender_type, delivery_status')
-        .eq('tenant_id', tenantId).not('thread_id', 'is', null)
-        .order('created_at', { ascending: false }).limit(300);
-      if (error) throw error;
-      const out: Record<string, { text: string; at: string; from: string; st?: string | null }> = {};
-      for (const m of (data ?? []) as any[]) {
-        const id = String(m.thread_id);
-        if (out[id]) continue;
-        out[id] = { text: listText(m), at: m.created_at, from: m.sender_type, st: m.delivery_status ?? null };
-      }
-      const prev = qc.getQueryData<typeof out>(['support-previews', tenantId]) ?? {};
-      for (const [id, p] of Object.entries(prev)) {
-        if (!out[id] || Date.parse(p.at) > Date.parse(out[id].at)) out[id] = p;
-      }
-      return out;
-    },
+    queryFn: () => loadSupportPreviews(tenantId, qc),
+    gcTime: Infinity,
     enabled: !!tenantId && open,
     refetchInterval: open ? 10_000 : false,
   });
@@ -186,25 +173,10 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   const supportUnreadSet = useMemo(() => new Set(supportUnreadIds), [supportUnreadIds]);
   const [hidden] = useState<Set<string>>(new Set());
 
-  const { data: convoData } = useQuery({
+  const { data: convoData, isFetched: convoFetched } = useQuery({
     queryKey: ['admin-inbox-convos', tenantId],
-    queryFn: async () => {
-      const { data } = await supabase.from('chat_messages')
-        .select('appointment_id, created_at, body, image_url, file_name, file_mime, sender_type, sender_name')
-        .eq('tenant_id', tenantId)
-        .not('appointment_id', 'is', null)
-        .order('created_at', { ascending: false }).order('id', { ascending: false })
-        .limit(500);
-      const seen = new Set<string>(); const ids: string[] = [];
-      const last: Record<string, { text: string; at: string; from: string; name: string }> = {};
-      for (const r of (data ?? []) as any[]) {
-        if (r.appointment_id && !seen.has(r.appointment_id)) {
-          seen.add(r.appointment_id); ids.push(r.appointment_id);
-          last[r.appointment_id] = { text: listText(r), at: r.created_at, from: r.sender_type, name: String(r.sender_name ?? '') };
-        }
-      }
-      return { ids, last };
-    },
+    queryFn: () => loadInboxConvos(tenantId),
+    gcTime: Infinity,
     enabled: chatEnabled && open,
     staleTime: 10_000,
     refetchInterval: open ? 10_000 : false,
@@ -282,22 +254,23 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   }, [unreadIds, liveOpenSet, liveVisibleSet, convoIds, activeId, hidden]);
 
   const openKey = openIds.slice().sort().join(',');
-  const { data: info } = useQuery({
+  // Loaded ahead by AdminChatGlobal (warmChatList): shown at once, then refreshed.
+  const seed = qc.getQueryData<InboxBookingSeed>(inboxSeedKey(tenantId));
+  const seedCovers = !!seed && openIds.every(id => seed.asked.includes(id));
+  const { data: info, isFetched: infoFetched } = useQuery({
     queryKey: ['admin-inbox-bookings', tenantId, openKey],
-    queryFn: async () => {
-      if (!openIds.length) return {} as Record<string, any>;
-      const { data } = await supabase.from('bookings')
-        .select('id, customer_name, customer_phone, service_name, booking_date, start_time, duration_minutes, service_duration_minutes, duration_hrs, member_at_booking')
-        .in('id', openIds);
-      const m: Record<string, any> = {};
-      for (const b of (data ?? []) as any[]) m[b.id] = b;
-      return m;
-    },
+    queryFn: () => loadInboxBookings(openIds),
     enabled: openIds.length > 0,
     staleTime: 30_000,
-    placeholderData: (prev: any) => prev,
+    placeholderData: (prev: any) => prev ?? (seedCovers ? seed!.byId : undefined),
   });
-  const { data: custByPhone } = useCustByPhone(tenantId, !!tenantId && open);
+  const { data: custByPhone, isFetched: custFetched } = useCustByPhone(tenantId, !!tenantId && open);
+  // The first time the list shows, wait for the last messages, booking names
+  // and customers too: drawn without them it showed "WhatsApp chat",
+  // "Customer" and no crowns for a moment, then every row changed (a flip).
+  // Once shown, later refreshes never hide it again.
+  const listReady = useRef(false);
+  if (!listReady.current && threadsLoaded && (convoFetched || !chatEnabled) && previewsFetched && custFetched && (openIds.length === 0 || infoFetched || seedCovers)) listReady.current = true;
   const custFor = (phone?: string | null) => custByPhone?.[normPhone(phone)];
   const staffByPhone = useStaffByPhone(tenantId);
 
@@ -726,7 +699,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
     <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: menu.isMobile ? insets.top : 0 }}>
       <ChatWorkspace
         draftKeyFor={draftKeyFor}
-        conversations={listed}
+        conversations={listReady.current ? listed : NO_ROWS}
         onSearchChange={setSearchQ}
         searchMatches={searchMatches}
         activeId={wsActive}
@@ -737,7 +710,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
         leading={menu.isMobile ? (
           <Pressable onPress={menu.openMenu} accessibilityLabel="Open menu">{menu.renderLogo(34)}</Pressable>
         ) : undefined}
-        loading={!threadsLoaded}
+        loading={!listReady.current}
         bottomInset={insets.bottom}
         pinned={pinned}
         onPinnedChange={next => saveSettings.mutate(
@@ -796,6 +769,9 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
 
 /** In the dashboard's dark mode the Chats workspace uses its own dark palette
  *  (web ChatWorkspace theme={dark ? 'dark' : 'light'}). */
+/** Nothing to list yet (the first view waits for its details: listReady). */
+const NO_ROWS: WsConversation[] = [];
+
 export function ChatsPage(props: Parameters<typeof ChatsPageInner>[0]) {
   return <DarkChat><ChatsPageInner {...props} /></DarkChat>;
 }

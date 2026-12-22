@@ -2,7 +2,7 @@
 // phone formatting, the customer and team lookups by phone, Quick Book, the
 // WhatsApp send call and the saved copy of each enquiry. Copied as they are,
 // with the browser's pieces swapped for the app's.
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { CalendarPlus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable } from 'react-native';
@@ -15,6 +15,7 @@ import { fetchAllRows } from '../../web/fetchAllRows';
 import { parseQuickReplies } from '../../web/quickReplies';
 import { useSettings } from '../../web/data';
 import { useStaff } from '../../web/settingsData';
+import { listText } from '../../web/chatPreview';
 
 /** "+60123323655" → "+60 12-332 3655" (Malaysian mobiles); anything else as is. */
 export function prettyPhone(p?: string | null): string {
@@ -74,6 +75,7 @@ export function useCustByPhone(tenantId: string, enabled: boolean) {
     queryKey: ['admin-inbox-cust-phones', tenantId],
     queryFn: () => loadCustByPhone(tenantId),
     enabled,
+    gcTime: Infinity,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
     refetchInterval: 5 * 60_000,
@@ -201,3 +203,83 @@ export const uuid = () =>
     const r = (Math.random() * 16) | 0;
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
   });
+
+// ── The chat list's details, loaded before the Chats page opens ──
+// Opened cold, the list waited for these (last messages, booking names,
+// customers) and showed "Loading chats…" (2026-12-23). AdminChatGlobal loads
+// them soon after the admin starts and keeps them fresh, so the list is
+// already there when the page opens. Kept (gcTime Infinity) while away.
+
+export type ThreadPreviews = Record<string, { text: string; at: string; from: string; st?: string | null }>;
+/** The newest message of each enquiry / WhatsApp chat. */
+export async function loadSupportPreviews(tenantId: string, qc: QueryClient): Promise<ThreadPreviews> {
+  const { data, error } = await supabase.from('chat_messages')
+    .select('thread_id, body, image_url, file_name, file_mime, created_at, sender_type, delivery_status')
+    .eq('tenant_id', tenantId).not('thread_id', 'is', null)
+    .order('created_at', { ascending: false }).limit(300);
+  if (error) throw error;
+  const out: ThreadPreviews = {};
+  for (const m of (data ?? []) as any[]) {
+    const id = String(m.thread_id);
+    if (out[id]) continue;
+    out[id] = { text: listText(m), at: m.created_at, from: m.sender_type, st: m.delivery_status ?? null };
+  }
+  const prev = qc.getQueryData<ThreadPreviews>(['support-previews', tenantId]) ?? {};
+  for (const [id, p] of Object.entries(prev)) {
+    if (!out[id] || Date.parse(p.at) > Date.parse(out[id].at)) out[id] = p;
+  }
+  return out;
+}
+
+export type InboxConvos = { ids: string[]; last: Record<string, { text: string; at: string; from: string; name: string }> };
+/** Booking chats with messages, newest first, and the last message of each. */
+export async function loadInboxConvos(tenantId: string): Promise<InboxConvos> {
+  const { data } = await supabase.from('chat_messages')
+    .select('appointment_id, created_at, body, image_url, file_name, file_mime, sender_type, sender_name')
+    .eq('tenant_id', tenantId)
+    .not('appointment_id', 'is', null)
+    .order('created_at', { ascending: false }).order('id', { ascending: false })
+    .limit(500);
+  const seen = new Set<string>(); const ids: string[] = [];
+  const last: InboxConvos['last'] = {};
+  for (const r of (data ?? []) as any[]) {
+    if (r.appointment_id && !seen.has(r.appointment_id)) {
+      seen.add(r.appointment_id); ids.push(r.appointment_id);
+      last[r.appointment_id] = { text: listText(r), at: r.created_at, from: r.sender_type, name: String(r.sender_name ?? '') };
+    }
+  }
+  return { ids, last };
+}
+
+/** The bookings behind booking chats, by id. */
+export async function loadInboxBookings(ids: string[]): Promise<Record<string, any>> {
+  if (!ids.length) return {};
+  const { data } = await supabase.from('bookings')
+    .select('id, customer_name, customer_phone, service_name, booking_date, start_time, duration_minutes, service_duration_minutes, duration_hrs, member_at_booking')
+    .in('id', ids);
+  const m: Record<string, any> = {};
+  for (const b of (data ?? []) as any[]) m[b.id] = b;
+  return m;
+}
+/** Bookings loaded ahead, and which ids were asked for (a deleted booking
+ *  is asked for and simply not there). */
+export type InboxBookingSeed = { asked: string[]; byId: Record<string, any> };
+export const inboxSeedKey = (tenantId: string) => ['admin-inbox-bookings-seed', tenantId];
+
+/** Load (or refresh) everything the chat list draws from. */
+export async function warmChatList(qc: QueryClient, tenantId: string, chatEnabled: boolean) {
+  const keep = { gcTime: Infinity, staleTime: 0 } as const;
+  const jobs: Promise<unknown>[] = [
+    qc.fetchQuery({ queryKey: ['support-previews', tenantId], queryFn: () => loadSupportPreviews(tenantId, qc), ...keep }),
+    qc.fetchQuery({ queryKey: ['admin-inbox-cust-phones', tenantId], queryFn: () => loadCustByPhone(tenantId), ...keep }),
+  ];
+  if (chatEnabled) {
+    jobs.push(qc.fetchQuery({ queryKey: ['admin-inbox-convos', tenantId], queryFn: () => loadInboxConvos(tenantId), ...keep })
+      .then(async (c) => {
+        const ids = (c as InboxConvos).ids;
+        const byId = await loadInboxBookings(ids);
+        qc.setQueryData<InboxBookingSeed>(inboxSeedKey(tenantId), { asked: ids, byId });
+      }));
+  }
+  await Promise.allSettled(jobs);
+}

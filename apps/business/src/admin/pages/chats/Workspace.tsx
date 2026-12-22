@@ -9,8 +9,8 @@ import { Image } from 'expo-image';
 import {
   CalendarDays, Check, CheckCheck, CircleAlert, Clock, Crown, Globe, MailOpen, MessageCircle, MessageSquareDot, Moon, Pin, PinOff, Search, Sun, User, Users, X,
 } from 'lucide-react-native';
-import { createContext, memo, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { createContext, memo, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
 import { cw } from '@/components/chatUi';
@@ -63,6 +63,8 @@ const FILTERS: [Filter, string][] = [
 
 /** Two panes (list + open chat) from this width; the web's md breakpoint. */
 export const WIDE_CHATS = 700;
+/** Android's AccelerateDecelerateInterpolator. */
+const ACCEL_DECEL = (t: number) => 0.5 - Math.cos(Math.PI * t) / 2;
 export const useWideChats = () => useWindowDimensions().width >= WIDE_CHATS;
 
 // ── Time labels ────────────────────────────────────────────────────────────
@@ -546,9 +548,52 @@ export function ChatWorkspace({
     </View>
   );
 
+  // ── Phone: a chat slides in from the right and back out (as the staff
+  // chats, which open as their own screen: Android's slide_from_right). The
+  // list stays underneath while it moves, and the chat on its way out is
+  // the last one drawn.
+  const slide = useRef(new Animated.Value(hasActive ? 1 : 0)).current;
+  const [moving, setMoving] = useState(false);
+  const lastChat = useRef<ReactNode>(null);
+  const wasActive = useRef(hasActive);
+  useLayoutEffect(() => {
+    if (wasActive.current === hasActive) return;
+    wasActive.current = hasActive;
+    if (wide) { slide.setValue(hasActive ? 1 : 0); return; }
+    setMoving(true);
+    slide.stopAnimation();
+    // Opening: the chat takes a moment to build, and a slide started now ran
+    // out while it was being drawn (it jumped in). It starts once the chat
+    // has been laid out (onPaneLayout), a frame later.
+    if (hasActive) {
+      slideOpenPending.current = true;
+      // Reopened while still sliding away (no new layout comes): go now.
+      setTimeout(() => { if (slideOpenPending.current) { slideOpenPending.current = false; runSlide(1); } }, 250);
+      return;
+    }
+    runSlide(0);
+  }, [hasActive, wide, slide]);
+  const slideOpenPending = useRef(false);
+  const runSlide = (to: 0 | 1) => {
+    Animated.timing(slide, {
+      toValue: to,
+      // Android's own slide_from_right (the customer app's and the staff
+      // chats'): config_mediumAnimTime, accelerate-decelerate.
+      duration: 400,
+      easing: ACCEL_DECEL,
+      useNativeDriver: true,
+    }).start(({ finished }) => { if (finished) { setMoving(false); if (!to) lastChat.current = null; } });
+  };
+  const onPaneLayout = () => {
+    if (!slideOpenPending.current) return;
+    slideOpenPending.current = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => runSlide(1)));
+  };
+  const leaving = !wide && !hasActive && moving;
+
   const pane = (
     <View style={{ flex: 1, minWidth: 0, backgroundColor: cw.bg }}>
-      {hasActive && children ? <BackUnreadContext.Provider value={backUnread}>{children(backUnread)}</BackUnreadContext.Provider> : (
+      {leaving ? lastChat.current : hasActive && children ? <BackUnreadContext.Provider value={backUnread}>{children(backUnread)}</BackUnreadContext.Provider> : (
         <View style={s.emptyPane}>
           <View style={s.emptyIcon}><MessageCircle size={32} color={cw.accent} strokeWidth={1.8} /></View>
           <Text style={{ fontSize: 17, fontWeight: '600', color: cw.text, textAlign: 'center' }}>{t('Pick a chat to reply')}</Text>
@@ -570,8 +615,11 @@ export function ChatWorkspace({
   const kept = useRef<ReactNode>(null);
   // eslint-disable-next-line react-hooks/refs -- only the last element drawn is kept; nothing is read from it while drawing
   if (listShown) kept.current = list;
-  const listHidden = !listShown;
+  // Hidden once a chat has finished sliding over it (seen while it moves).
+  const listHidden = !listShown && !moving;
   const listEl = listShown ? list : kept.current;
+  // eslint-disable-next-line react-hooks/refs -- the chat on screen, kept for its slide out
+  if (hasActive && children && !wide) lastChat.current = pane;
   // What taking the list apart used to do on the way into a chat: the search
   // box lets go of the keyboard, and a notice under the list goes.
   useEffect(() => {
@@ -582,11 +630,18 @@ export function ChatWorkspace({
 
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: '#fff' }}>
-      <View style={listHidden ? s.listHidden : wide ? s.listWide : s.listPhone} pointerEvents={listHidden ? 'none' : 'auto'}
+      <Animated.View style={[listHidden ? s.listHidden : wide ? s.listWide : s.listPhone,
+        !wide && { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [0, -width] }) }] }]}
+        pointerEvents={listHidden || !listShown ? 'none' : 'auto'}
         importantForAccessibility={listHidden ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={listHidden}>
         {listEl}
-      </View>
-      {(wide || hasActive) && pane}
+      </Animated.View>
+      {wide ? pane : (hasActive || leaving) && (
+        <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [width, 0] }) }] }]}
+          pointerEvents={hasActive ? 'auto' : 'none'} onLayout={onPaneLayout}>
+          {pane}
+        </Animated.View>
+      )}
       {menu && (
         <Modal transparent visible animationType="fade" onRequestClose={() => setMenu(null)} statusBarTranslucent>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(null)}>

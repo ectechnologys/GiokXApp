@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ChatThread } from '@/components/ChatThread';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
+import { useFullFrameRate } from '@/admin/rotationGate';
 import { isNoConnection } from '@/lib/api';
 import { uuid } from '@/lib/chat';
 import { useT } from '@/lib/chatText';
@@ -15,6 +16,7 @@ export default function TeamChat() {
   const { key, title, sub, channel, h24 } = useLocalSearchParams<{ key: string; title?: string; sub?: string; channel?: string; h24?: string }>();
   const { t } = useT();
   const { session } = useSession();
+  useFullFrameRate(true);
   const me = session!.staff;
   const token = session!.token;
   const store = useTeamStore();

@@ -2,6 +2,7 @@
 // lib/linkPreview.ts: fetched by the same link-preview edge function, with
 // the admin's own sign-in (the app's admin is always the Supabase session).
 import { useQuery } from '@tanstack/react-query'
+import { File, Paths } from 'expo-file-system'
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '../supabase'
 
 export interface LinkPreviewData { url: string; title: string; description: string; image: string | null; site: string }
@@ -33,13 +34,50 @@ async function fetchPreview(url: string): Promise<LinkPreviewData | null> {
   return { url: data.url, title: data.title ?? '', description: data.description ?? '', image: data.image ?? null, site: data.site ?? '' }
 }
 
-/** The preview for one address (cached for the session; null = none). */
+// Previews already seen, kept on the phone: opened after the app was closed,
+// a chat drew its messages without the card, then the card arrived and pushed
+// every message up (a flip, 2026-12-23). Now the card is there from the first
+// frame and is quietly checked again in the background.
+const savedFile = new File(Paths.document, 'giokx-link-previews.json')
+const SAVED_MAX = 300
+let saved: Record<string, LinkPreviewData | null> | null = null
+function savedMap(): Record<string, LinkPreviewData | null> {
+  if (saved) return saved
+  try { saved = savedFile.exists ? JSON.parse(savedFile.textSync()) : {} } catch { saved = {} }
+  return saved!
+}
+let writeTimer: ReturnType<typeof setTimeout> | null = null
+function remember(url: string, p: LinkPreviewData | null) {
+  const all = savedMap()
+  if (url in all && JSON.stringify(all[url]) === JSON.stringify(p)) return
+  delete all[url]
+  all[url] = p
+  const keys = Object.keys(all)
+  for (const k of keys.slice(0, Math.max(0, keys.length - SAVED_MAX))) delete all[k]
+  if (writeTimer) clearTimeout(writeTimer)
+  writeTimer = setTimeout(() => {
+    writeTimer = null
+    try { savedFile.writeSync(JSON.stringify(all)) } catch { /* kept for this run only */ }
+  }, 500)
+}
+
+/** The preview for one address (null = none): the saved copy at once, then
+ *  fetched again once per run. */
 export function useLinkPreview(url: string | null) {
+  const have = !!url && url in savedMap()
   return useQuery({
     queryKey: ['link-preview', url],
-    queryFn: () => fetchPreview(url!),
+    queryFn: async () => {
+      const p = await fetchPreview(url!)
+      // A failed fetch keeps the saved card rather than removing it.
+      if (p === null && have && savedMap()[url!]) return savedMap()[url!]
+      remember(url!, p)
+      return p
+    },
     enabled: !!url,
-    staleTime: Infinity,
+    initialData: have ? savedMap()[url!] : undefined,
+    initialDataUpdatedAt: have ? 0 : undefined,
+    staleTime: 60 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     retry: false,
   })

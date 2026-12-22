@@ -217,6 +217,12 @@ export function Composer({ placeholder, onSendText, onSendVoice, onError, onAtta
   }, [kbFull]);
   const P = Math.max(panelH - navGap, 0);
   useEffect(() => { room.panel.set(P); }, [P, room.panel]);
+  // Gone (the chat closed while open): give the room back, or the thread stays
+  // taller than the screen by the panel and its closed note sits under the bar.
+  useEffect(() => () => {
+    room.panel.set(0); room.pad.set(0); room.navGap.set(0); room.progress.set(0); room.emojiOn.set(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The panel shows only while it's open or opening, so the strip under the
   // bar never flashes emoji as the keyboard comes and goes.
   const panelStyle = useAnimatedStyle(() => ({ opacity: emojiOn.get() > 0 ? 1 : 0 }));
