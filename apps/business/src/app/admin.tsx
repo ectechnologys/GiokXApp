@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ActivityIndicator, BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { AdminData, clearAdminData, useAdmin } from '@/admin/AdminData';
+import { AdminData, clearAdminData, queryClient, useAdmin } from '@/admin/AdminData';
 import { Appointments } from '@/admin/Appointments';
 import { supportThreadsQuery, waAccountQuery } from '@/admin/chatGlobal';
 import { PageActiveCtx } from '@/admin/pageActive';
@@ -26,6 +26,7 @@ import { SubscriptionGate } from '@/admin/SubscriptionGate';
 import { AdminThemeProvider, HoldTheme, useAdminDark } from '@/admin/theme/dark';
 import { blue, gray } from '@/admin/ui';
 import { supabase } from '@/admin/supabase';
+import { applyPushLive } from '@/admin/web/pushLive';
 import { unregisterAdminPush, useAdminPushTaps } from '@/lib/push';
 import { useSession } from '@/lib/session';
 
@@ -72,7 +73,21 @@ export default function AdminScreen() {
   // on that conversation.
   const [deepChat, setDeepChat] = useState<string | undefined>(undefined);
   const [deepChatNonce, setDeepChatNonce] = useState(0);
-  useAdminPushTaps((chat) => { setDeepChat(chat); setDeepChatNonce((n) => n + 1); setPage('chats'); });
+  // The message the notification is about goes in before the chat opens
+  // (held until the sign-in has loaded, on a cold start).
+  const pushLive = useRef<unknown[]>([]);
+  const tenantForLive = admin?.tenantId ? String(admin.tenantId) : '';
+  useEffect(() => {
+    if (!tenantForLive || !pushLive.current.length) return;
+    for (const l of pushLive.current.splice(0)) applyPushLive(queryClient, tenantForLive, l);
+  }, [tenantForLive]);
+  useAdminPushTaps((chat, live) => {
+    if (live) {
+      if (tenantForLive) applyPushLive(queryClient, tenantForLive, live);
+      else pushLive.current.push(live);
+    }
+    setDeepChat(chat); setDeepChatNonce((n) => n + 1); setPage('chats');
+  });
   // Leaving Chats spends the deep link, so the same one can open it again.
   useEffect(() => { if (page !== 'chats') setDeepChat(undefined); }, [page]);
 

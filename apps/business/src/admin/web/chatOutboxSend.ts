@@ -5,7 +5,7 @@
 // with the same id, so a message sent from here arrives like any other.
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../supabase'
 import { listText } from './chatPreview'
-import { readEarlyJson } from './earlyReply'
+import { isStreamReply, readEarlyJson } from './earlyReply'
 import { chatStampNow } from './serverClock'
 import { teamChatCall, teamChatSendFile, type TeamCaller } from './teamChat'
 import { NOT_NOW, startOutbox, type OutboxFile, type OutboxKind, type OutboxSender, type OutboxEntry } from './chatOutbox'
@@ -58,7 +58,7 @@ const wa: OutboxSender = async (e, file) => {
       ...(e.replyToId ? { reply_to_id: e.replyToId } : {}), ...media,
     },
   })
-  const data = raw instanceof Response ? await readEarlyJson(raw) : raw
+  const data = isStreamReply(raw) ? await readEarlyJson(raw) : raw
   const err = await invokeError(error, data)
   if (err) throw new Error(err)
   return (data as { message?: unknown })?.message

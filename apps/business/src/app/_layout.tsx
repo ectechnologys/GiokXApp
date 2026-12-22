@@ -13,10 +13,15 @@ import { usePush } from '@/lib/push';
 import { preloadSounds } from '@/lib/sounds';
 import { SessionProvider, useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
+import { LaunchLogo } from '@/components/LaunchLogo';
 
 // The launch screen stays until we know who is signed in, so the app opens
 // straight onto the saved jobs instead of a blank page first.
 SplashScreen.preventAutoHideAsync().catch(() => {});
+// The launch screen is plain charcoal, the same as the opening's ground
+// (components/LaunchLogo), so drop it at once: a fade-out would hide the
+// logo's zoom-in, which plays underneath it (as the customer app).
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 export default function RootLayout() {
   // A pick-up driver's "team finished" alert shows its pop-up when they come
@@ -39,6 +44,7 @@ export default function RootLayout() {
             grey band down the right edge of the chat as it came in. iPhone keeps its own. */}
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground }, ...(Platform.OS === 'android' ? { animation: 'slide_from_right' as const } : {}) }} />
         <SignedInBanner />
+        <Opening />
       </SessionProvider>
       </LangProvider>
       <KeyboardBacking />
@@ -52,6 +58,12 @@ export default function RootLayout() {
 function SignedInBanner() {
   const { session } = useSession();
   return session ? <InAppBanner /> : null;
+}
+
+/** The GiokX opening, once the app underneath is ready to show. */
+function Opening() {
+  const { ready } = useSession();
+  return ready ? <LaunchLogo /> : null;
 }
 
 /** Message notifications for whoever is signed in (lib/push). */

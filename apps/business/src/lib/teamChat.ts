@@ -236,8 +236,11 @@ export function teamUnread(key: string, myId: string) {
 }
 
 export function useTeamStore() {
-  useSyncExternalStore(subscribe, () => version);
-  return { threads, error, messagesOf: shownMessages };
+  // The version goes INTO the result: with the React Compiler on, a result
+  // built only from this file's own variables counted as never changing, so
+  // screens kept their first copy (the staff Chats list stuck on an old line).
+  const v = useSyncExternalStore(subscribe, () => version);
+  return { threads, error, messagesOf: shownMessages, v };
 }
 
 /** What the screen shows: one waiting for its chime (lib/sounds) shows with it. */

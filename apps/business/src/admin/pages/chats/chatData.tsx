@@ -10,7 +10,7 @@ import { Pressable } from 'react-native';
 import { cw } from '@/components/chatUi';
 import { NewBooking } from '../../NewBooking';
 import { supabase } from '../../supabase';
-import { readEarlyJson } from '../../web/earlyReply';
+import { isStreamReply, readEarlyJson } from '../../web/earlyReply';
 import { fetchAllRows } from '../../web/fetchAllRows';
 import { parseQuickReplies } from '../../web/quickReplies';
 import { useSettings } from '../../web/data';
@@ -158,7 +158,7 @@ export async function fnErrorText(error: unknown, data: unknown): Promise<string
 /** One WhatsApp send (asked for the stored message as soon as it exists). */
 export async function waSend(body: Record<string, unknown>): Promise<{ data: any; error: unknown }> {
   const { data, error } = await supabase.functions.invoke('whatsapp-send', { body: { ...body, early: 1 } });
-  return { data: data instanceof Response ? await readEarlyJson(data) : data, error };
+  return { data: isStreamReply(data) ? await readEarlyJson(data) : data, error };
 }
 
 /** Visit length in minutes from a `bookings` row (start_time + this = end). */

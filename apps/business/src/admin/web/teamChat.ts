@@ -12,9 +12,9 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { AppState } from 'react-native'
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../supabase'
 import { subscribeBroadcast } from './liveChannel'
-import { playChatChime } from './chatSound'
+import { chimeThen } from './chatSound'
 import { upsertChatByTime } from './chatMerge'
-import { readEarlyJson } from './earlyReply'
+import { isStreamReply, readEarlyJson } from './earlyReply'
 import { applyEditedMessage } from './chatEdit'
 import type { Mentionable } from '@/lib/mentions'
 import { tell } from '../dialogs'
@@ -168,7 +168,7 @@ export async function teamChatCall<T>(caller: TeamCaller, body: Record<string, u
     body: { ...body, tenant_id: caller.tenantId, admin_label: caller.adminLabel },
   })
   // An early reply comes back as the stream itself (lib/earlyReply).
-  const data = raw instanceof Response ? await readEarlyJson(raw) : raw
+  const data = isStreamReply(raw) ? await readEarlyJson(raw) : raw
   if (error) {
     const ctx = (error as { context?: Response }).context
     let code: string | undefined, msg = error.message
@@ -206,7 +206,7 @@ export async function teamChatSendFile(caller: TeamCaller, threadKey: string, fi
   form.append('admin_label', caller.adminLabel)
   const { data, error } = await supabase.functions.invoke('team-chat', { body: form })
   if (error) throw new Error(await errorText((error as { context?: Response }).context, error.message))
-  return (data instanceof Response ? await readEarlyJson(data) : data) as { message: TeamChatMessage }
+  return (isStreamReply(data) ? await readEarlyJson(data) : data) as { message: TeamChatMessage }
 }
 
 /** Create (no id) or edit a group. Admin only. */
@@ -319,12 +319,14 @@ export function useTeamChat(caller: TeamCaller | null, opts: { enabled: boolean;
       message: (p: TeamChatMessage) => {
         const c = callerRef.current
         if (!p?.id || !p.thread_key || !c) return
-        applyTeamMessage(qc, c, p)
         const m = meRef.current
         const mine = m?.side === 'admin' ? p.sender_type === 'admin' : p.sender_id === (m as { id?: string })?.id
-        if (mine) return
-        playChatChime(opts.chimeSide, `team-${p.id}`)
-        if (openRef.current === p.thread_key && AppState.currentState === 'active') markRead(p.thread_key, p.created_at)
+        if (mine) { applyTeamMessage(qc, c, p); return }
+        const here = openRef.current === p.thread_key && AppState.currentState === 'active'
+        chimeThen(opts.chimeSide, `team-${p.id}`, here, () => {
+          applyTeamMessage(qc, c, p)
+          if (openRef.current === p.thread_key && AppState.currentState === 'active') markRead(p.thread_key, p.created_at)
+        })
       },
       // A message edited or deleted (by anyone in it, or this person on
       // another device): swap it in place, no chime.

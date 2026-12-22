@@ -21,7 +21,8 @@ import { listText, rememberPreview } from '../../web/chatPreview';
 import { inOrder } from '../../web/chatQueue';
 import { queueSend, sendDone, sendFailed, type OutboxEntry } from '../../web/chatOutbox';
 import { startAdminOutbox } from '../../web/chatOutboxSend';
-import { playChatChime } from '../../web/chatSound';
+import { chimeThen } from '../../web/chatSound';
+import { chatOnScreen } from '../../chatGlobal';
 import { useSettings } from '../../web/data';
 import { subscribeBroadcast } from '../../web/liveChannel';
 import { chatStampNow, syncServerClock } from '../../web/serverClock';
@@ -125,8 +126,8 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
     const off = subscribeBroadcast(`tenant-${tenantId}-chat-${appointmentId}`, {
       message: (p: any) => {
         if (!p) return;
-        liveRef.current.appendMsg(p as ChatMsg);
-        if (p.sender_type && p.sender_type !== 'admin') playChatChime('admin', String(p.id));
+        if (!p.sender_type || p.sender_type === 'admin') { liveRef.current.appendMsg(p as ChatMsg); return; }
+        chimeThen('admin', String(p.id), chatOnScreen('booking', appointmentId), () => liveRef.current.appendMsg(p as ChatMsg));
       },
       edit: (p: any) => {
         if (p?.id) qc.setQueryData<ChatMsg[]>(['admin-chat', appointmentId], old => applyEditedMessage(old, p));

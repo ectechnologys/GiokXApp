@@ -104,8 +104,24 @@ export const bookingBanner = (appointmentId: string, name: string, text: string)
  *  Live copy: returns true when it started a chime.
  *  Push: returns true when it's the first copy of its message (the app shows
  *  its drop-down); false when the live copy already did. */
+/** Messages a tapped notification handed over (admin/web/pushLive): the
+ *  phone already sounded for them, so opening the chat must not chime again. */
+const heardByPush = new Set<string>();
+export function heardFromPush(messageId: string) { if (messageId) heardByPush.add(String(messageId)); }
+
+/** A message for the conversation on screen (the admin chats): the short
+ *  in-chat sound, the same one the staff chats play inside a conversation. */
+export function playOpenChat(chat: string, messageId: string): boolean {
+  const id = `${chat}|${messageId}`;
+  if (heardByPush.has(String(messageId).replace(/^team-/, ''))) return false;
+  if (played.has(id) || AppState.currentState !== 'active') return false;
+  played.add(id);
+  return chime('chat');
+}
+
 export function playIncoming(chat: string, messageId: string, fromPush = false, banner?: LiveBanner): boolean {
   const id = `${chat}|${messageId}`;
+  if (heardByPush.has(String(messageId).replace(/^team-/, ''))) return false;
   if (played.has(id) || AppState.currentState !== 'active') return false;
   played.add(id);
   // Each message comes twice (firstCopy): only the first chimes and drops down.

@@ -22,7 +22,8 @@ import { queueSend, sendDone, sendFailed, type OutboxEntry } from '../../web/cha
 import { startAdminOutbox } from '../../web/chatOutboxSend';
 import { pinInText, type LatLng } from '../../web/coverage';
 import { CoverageBadge, CoverageCheckDialog } from './CoverageCheck';
-import { playChatChime } from '../../web/chatSound';
+import { chimeThen } from '../../web/chatSound';
+import { chatOnScreen } from '../../chatGlobal';
 import { sendBroadcast, subscribeBroadcast } from '../../web/liveChannel';
 import { AdminThread } from './AdminThread';
 import {
@@ -226,7 +227,11 @@ export function SupportThread({ tenantId, thread, loadingThread = false, adminLa
   useEffect(() => {
     if (!threadId) return;
     const id = setInterval(() => { void load(); }, 5_000);
-    return () => clearInterval(id);
+    // Back from the background (a notification tap, the app icon): what
+    // came in meanwhile missed the live feed, so fetch it now rather than at
+    // the next 5-second tick.
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') void load(); });
+    return () => { clearInterval(id); sub.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadId]);
 
@@ -244,7 +249,7 @@ export function SupportThread({ tenantId, thread, loadingThread = false, adminLa
         return;
       }
       seenRef.current.add(msg.id);
-      setMessages(prev => {
+      const show = () => setMessages(prev => {
         if (prev.some(x => x.id === msg.id)) return upsertChatMessage(prev, msg);
         const at = prev.findIndex(x => String(x.id).startsWith('temp-') && x.pending
           && x.sender_type === msg.sender_type
@@ -256,7 +261,8 @@ export function SupportThread({ tenantId, thread, loadingThread = false, adminLa
         if (pos === prev.length) return [...prev, msg];
         return [...prev.slice(0, pos), msg, ...prev.slice(pos)];
       });
-      if (msg.sender_type !== 'admin') playChatChime('admin', String(msg.id));
+      if (msg.sender_type === 'admin') show();
+      else chimeThen('admin', String(msg.id), chatOnScreen('thread', threadId), show);
     };
   });
   useEffect(() => {

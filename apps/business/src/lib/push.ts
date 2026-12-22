@@ -330,7 +330,7 @@ export function adminChatFromUrl(url: string): string | null {
 
 const adminHandled = new Set<string>();
 /** While the admin is open: a tapped admin notification opens its chat. */
-export function useAdminPushTaps(open: (chat: string) => void) {
+export function useAdminPushTaps(open: (chat: string, live?: unknown) => void) {
   const response = Notifications.useLastNotificationResponse();
   const openRef = useRef(open);
   openRef.current = open;
@@ -342,6 +342,7 @@ export function useAdminPushTaps(open: (chat: string) => void) {
     const chat = typeof url === 'string' ? adminChatFromUrl(url) : null;
     if (!chat) return;
     adminHandled.add(id);
-    setTimeout(() => openRef.current(chat), 0);
+    const live = response.notification.request.content.data?.live;
+    setTimeout(() => openRef.current(chat, live), 0);
   }, [response]);
 }

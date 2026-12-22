@@ -16,7 +16,7 @@ import { supabase } from './supabase';
 // cover it; admin/offline refreshes after a real absence); and back online →
 // refetch even fresh queries, so an admin left open through a dropout
 // catches up by itself.
-const queryClient = new QueryClient({
+export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 5 * 60_000,

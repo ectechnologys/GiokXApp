@@ -70,7 +70,8 @@ export function markPushCopy(msg: unknown) { if (msg && typeof msg === 'object')
 const isPushCopy = (msg: unknown) => !!msg && typeof msg === 'object' && pushCopies.has(msg)
 
 export function upsertChatMessage<T extends { id: string }>(list: readonly T[] | undefined | null, msg: T): T[] {
-  const prev = list ?? []
+  const prev = (list ?? []).filter(Boolean)
+  if (!msg?.id) return prev as T[]
   const at = prev.findIndex(x => x.id === msg.id)
   if (at < 0) return [...prev, msg]
   if (isPushCopy(msg)) return prev as T[]
@@ -87,7 +88,8 @@ export function upsertChatMessage<T extends { id: string }>(list: readonly T[] |
  * different order than they were typed.
  */
 export function upsertChatByTime<T extends { id: string; created_at?: string | null }>(list: readonly T[] | undefined | null, msg: T): T[] {
-  const prev = list ?? []
+  const prev = (list ?? []).filter(Boolean)
+  if (!msg?.id) return prev as T[]
   if (prev.some(x => x.id === msg.id)) return upsertChatMessage(prev, msg)
   const t = Date.parse(String(msg.created_at ?? '')) || 0
   let pos = prev.length

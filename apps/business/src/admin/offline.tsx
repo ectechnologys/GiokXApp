@@ -119,13 +119,21 @@ export function installOffline(queryClient: QueryClient): () => void {
     }
     const away = hiddenAt ? Date.now() - hiddenAt : 0;
     hiddenAt = 0;
+    // Chats catch up the moment the app is back (a notification tap, the app
+    // icon), not after the connection check: messages that came in while it
+    // was away were missed by the live feed, and the chat on screen showed
+    // without them until the refetch landed, then jumped (2026-12-22).
+    const chatsNow = !wasOffline && away >= CHAT_AWAY_MS;
+    if (chatsNow) { setRqFocused?.(true); refreshChats(); }
     void check().then(isOnline => {
       setRqFocused?.(true);
       schedule();
       if (!isOnline) { setState('offline'); return; }
       const cameBack = wasOffline;
       wasOffline = false;
-      if (cameBack || away >= AWAY_MS) refreshNow(cameBack);
+      // Again once the connection is confirmed: the early fetch can go out
+      // before Android has handed the app its network back, and stall.
+      if (cameBack || away >= AWAY_MS) { lastRefreshAt = 0; refreshNow(cameBack); }
       else if (away >= CHAT_AWAY_MS) refreshChats();
     });
   });

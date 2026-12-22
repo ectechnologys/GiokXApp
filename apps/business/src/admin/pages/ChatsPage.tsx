@@ -44,6 +44,7 @@ import {
 import { SupportThread } from './chats/SupportThread';
 import { samePropsIgnoringFns, useStableSet } from './chats/stable';
 import { TeamThread } from './chats/TeamThread';
+import { localStore } from '../web/settingsLocalStore';
 import { ChatWorkspace, useWideChats, type WsConversation } from './chats/Workspace';
 
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -420,6 +421,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
 
   // Opened from a notification (web: ?chat=<kind>:<id>, a bare id = booking).
   const consumedRef = useRef<string | null>(null);
+
   useEffect(() => {
     const token = `${openChatNonce ?? ''}|${initialChatId ?? ''}`;
     if (!initialChatId || consumedRef.current === token) return;
@@ -472,6 +474,21 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   // Owned by the shared layer (its live topic and chime run on every page);
   // what's open here is passed to it through setChatsView.
   const team = useAdminTeamChat() ?? NO_TEAM;
+  const teamNamesKey = `team-names:${tenantId}`;
+  const savedTeamNames = useMemo<Record<string, [string, string, string | null]>>(() => {
+    try { return JSON.parse(localStore.getItem(teamNamesKey) || '{}'); } catch { return {}; }
+  }, [teamNamesKey]);
+  useEffect(() => {
+    const d = team.data;
+    if (!d) return;
+    const m: Record<string, [string, string, string | null]> = {
+      [TEAM_GROUP_KEY]: [d.office_name ? `${d.office_name} Team` : 'Team group', '', null],
+    };
+    for (const g of d.groups ?? []) m[groupKey(g.id)] = [g.name, '', null];
+    for (const mb of d.members) m[officeKey(mb.id)] = [mb.name, `${mb.role === 'driver' ? 'Driver' : 'Team'} · private chat`, (mb as { avatar?: string | null }).avatar ?? null];
+    const s = JSON.stringify(m);
+    if (s !== localStore.getItem(teamNamesKey)) localStore.setItem(teamNamesKey, s);
+  }, [team.data, teamNamesKey]);
   useEffect(() => {
     if (activeTeamKey && !team.exists(activeTeamKey)) setActiveTeamKey(null);
   }, [activeTeamKey, team.exists]);
@@ -620,6 +637,10 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   const renderPane = (backUnread: number): ReactNode => {
     const conv = wsConversations.find(c => c.id === wsActive);
     if (activeTeamKey) {
+      // Before the team list has loaded (opened cold from a notification):
+      // the name, line under it and photo saved from the last run, so the
+      // header doesn't show "Team group" and then flip to the person.
+      const saved = savedTeamNames[activeTeamKey] as [string, string, string | null] | undefined;
       const member = team.data?.members.find(m => officeKey(m.id) === activeTeamKey);
       const grp = team.data?.groups?.find(g => groupKey(g.id) === activeTeamKey) ?? null;
       const names = (ids: string[]) => {
@@ -631,11 +652,12 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
           key={activeTeamKey}
           caller={teamCaller}
           threadKey={activeTeamKey}
-          conv={conv ?? { id: `g:${activeTeamKey}`, name: grp?.name ?? member?.name ?? (team.data?.office_name ? `${team.data.office_name} Team` : 'Team group'), channel: 'team' }}
+          conv={conv ?? { id: `g:${activeTeamKey}`, name: grp?.name ?? member?.name ?? (!team.data ? saved?.[0] : undefined) ?? (team.data?.office_name ? `${team.data.office_name} Team` : 'Team group'), channel: 'team', avatar: !team.data ? saved?.[2] ?? null : null }}
           subtitle={activeTeamKey === TEAM_GROUP_KEY
             ? `${team.data?.team_group_members?.length ?? team.data?.members.length ?? 0} team members + ${team.data?.office_name || 'office'}`
             : grp ? `${names(grp.member_ids)} + ${team.data?.office_name || 'office'}`
-            : member ? `${member.role === 'driver' ? 'Driver' : 'Team'} · private chat` : undefined}
+            : member ? `${member.role === 'driver' ? 'Driver' : 'Team'} · private chat`
+            : !team.data && saved ? (saved[1] || ' ') : undefined}
           right={grp || activeTeamKey === TEAM_GROUP_KEY ? (
             <Pressable accessibilityLabel="Edit group" hitSlop={4}
               onPress={() => setGroupEditor(grp ?? {

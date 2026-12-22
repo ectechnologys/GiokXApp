@@ -223,7 +223,7 @@ export function TeamSettings({ tenantId }: { tenantId: string }) {
               desc="Once the team has tapped Arrived, alerts at the booking start time, then 5 and 10 minutes after, until they tap Start Job."
               on={s?.job_alert_start ?? true} onChange={v => update.mutateAsync({ tenantId, updates: { job_alert_start: v } })} />
             <AlertRow title="Job not finished"
-              desc="Same three alerts, counted from the booking end time, until they tap Complete."
+              desc="Same three alerts, counted from when they tap Start Job plus the job length, until they tap Complete."
               on={s?.job_alert_finish ?? true} onChange={v => update.mutateAsync({ tenantId, updates: { job_alert_finish: v } })} />
             <AlertRow title="Ready for pick-up"
               desc="When the whole team taps Complete, alerts the pick-up driver, then every 5 minutes until they tap OK on the pop-up or tap On the way. A driver already on the way or arrived is alerted twice, unless they tap OK."

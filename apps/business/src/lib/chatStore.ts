@@ -88,8 +88,11 @@ export function messagesOf(id: string): ChatMessage[] {
 }
 
 export function useChatStore() {
-  useSyncExternalStore(subscribe, () => version);
-  return { get: (id: string) => entry(id), messagesOf };
+  // The version goes INTO the result: with the React Compiler on, a result
+  // built only from this file's own variables counted as never changing, so
+  // screens kept their first copy (the staff Chats list stuck on an old line).
+  const v = useSyncExternalStore(subscribe, () => version);
+  return { get: (id: string) => entry(id), messagesOf, v };
 }
 
 /** Keep these chats fresh while mounted: live topics, a fetch on (re)join,

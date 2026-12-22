@@ -29,7 +29,8 @@ import { installDraftSync } from './web/chatDrafts';
 import { listText } from './web/chatPreview';
 import { onOutbox } from './web/chatOutbox';
 import { startAdminOutbox } from './web/chatOutboxSend';
-import { playChatChime } from './web/chatSound';
+import { chimeThen, playChatChime } from './web/chatSound';
+import { chimeDueIn } from '@/lib/sounds';
 import { useSettings } from './web/data';
 import { subscribeBroadcast } from './web/liveChannel';
 import { normaliseTeamThreads, teamThreadUnread, teamThreadsKey, useTeamChat, type TeamCaller, type TeamThreadsResponse } from './web/teamChat';
@@ -58,6 +59,11 @@ export function setChatsView(next: Partial<ChatsView>) {
 }
 const subView = (f: () => void) => { viewSubs.add(f); return () => { viewSubs.delete(f); }; };
 const useChatsView = () => useSyncExternalStore(subView, () => view, () => view);
+/** Is this conversation the one on screen? (booking id, thread id, team key) */
+export function chatOnScreen(kind: 'booking' | 'thread' | 'team', id: string | null | undefined): boolean {
+  if (!id || !view.open || AppState.currentState !== 'active') return false;
+  return kind === 'booking' ? view.activeId === id : kind === 'thread' ? view.activeThreadId === id : view.activeTeamKey === id;
+}
 
 // ── The team chat, owned here, read by the Chats page ──────────────────────
 export type AdminTeamChat = ReturnType<typeof useTeamChat>;
@@ -160,8 +166,7 @@ export function AdminChatGlobal() {
     if (!msgId || heardRef.current.has(msgId)) return false;
     heardRef.current.add(msgId);
     if (senderType === 'admin') return false;
-    if (isReading(threadId)) return false;
-    playChatChime('admin', msgId);
+    playChatChime('admin', msgId, isReading(threadId));
     return true;
   };
 
@@ -251,6 +256,13 @@ export function AdminChatGlobal() {
         const id = String(payload?.threadId ?? '');
         const msg = payload?.message;
         const msgId = String(msg?.id ?? '');
+        // A new message from the customer: the chime first, the list line and
+        // its unread mark when the chime is heard.
+        if (msg && !msg.retract && msg.sender_type !== 'admin' && msgId && !heardRef.current.has(msgId)) {
+          chimeForId(id, msgId, msg.sender_type);
+          const w = chimeDueIn();
+          if (w > 0) { setTimeout(() => onListRef.current.message(payload), w); return; }
+        }
         if (id && msg?.created_at && !msg.retract) {
           qc.setQueryData(['support-previews', tenantId], (old: any) => ({
             ...(old ?? {}),
@@ -298,6 +310,12 @@ export function AdminChatGlobal() {
     return subscribeBroadcast(`tenant-${tenantId}-appointments`, {
       chat_message: (p: any) => {
         const id = p?.appointmentId ? String(p.appointmentId) : '';
+        // Someone else's message: its chime first, and the list line when the
+        // chime is heard (chimeThen), so the two come together.
+        const theirs = !!p?.sender_type && p.sender_type !== 'admin';
+        if (theirs) chimeThen('admin', String(p.id), chatOnScreen('booking', id || null), () => {});
+        const later = (f: () => void) => { const w = theirs ? chimeDueIn() : 0; if (w > 0) setTimeout(f, w); else f(); };
+        later(() => {
         if (id && p?.preview && p?.created_at) {
           const at = String(p.created_at);
           const cur = pinged[id];
@@ -306,11 +324,9 @@ export function AdminChatGlobal() {
             pingSubs.forEach(f => f());
           }
         }
-        if (p?.sender_type && p.sender_type !== 'admin') {
-          playChatChime('admin', String(p.id));
-          if (p.appointmentId) markAdminChatUnread(p.appointmentId);
-        }
+        if (theirs && p.appointmentId) markAdminChatUnread(p.appointmentId);
         qc.invalidateQueries({ queryKey: ['admin-inbox-convos', tenantId] });
+        });
       },
       changed: () => {
         qc.invalidateQueries({ queryKey: ['admin-inbox-crew', tenantId] });

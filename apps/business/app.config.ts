@@ -91,7 +91,11 @@ const config: ExpoConfig = {
     'expo-video',
     [
       'expo-splash-screen',
-      { backgroundColor: '#f6f6f8', image: './assets/images/splash-blank.png', imageWidth: 1 },
+      // Plain charcoal with no logo, as the customer app: the app's opening
+      // (components/LaunchLogo) draws the GiokX mark itself. A logo here would
+      // be mid-way through Android's zoom-from-the-icon when the app takes
+      // over and show as a doubled "shadow" next to the app's own.
+      { backgroundColor: '#1d1d22', image: './assets/images/splash-blank.png', imageWidth: 1 },
     ],
   ],
   extra: {

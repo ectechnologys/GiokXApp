@@ -19,6 +19,7 @@ import {
   applyTeamEdit, applyTeamMessage, teamChatCall, teamChatSendFile, teamMsgsKey, type PickedFile, type TeamCaller, type TeamChatMessage,
 } from '../../web/teamChat';
 import { AdminThread } from './AdminThread';
+import { readSavedTeam, saveTeam } from '../../web/teamSaved';
 import { uuid } from './chatData';
 import { WsAvatar, type WsConversation } from './Workspace';
 
@@ -66,7 +67,13 @@ export function TeamThread({ caller, threadKey, conv, subtitle, onBack, timeForm
     },
     staleTime: 15_000,
     refetchInterval: 8_000,
+    initialData: () => readSavedTeam(showKey),
+    initialDataUpdatedAt: 0,
   });
+  useEffect(() => {
+    const t = setTimeout(() => saveTeam(showKey, data ?? []), 1500);
+    return () => clearTimeout(t);
+  }, [data, showKey]);
   useEffect(() => showingChat(showKey), [showKey]);
   const loadEarlier = async () => {
     const cur = qc.getQueryData<TeamChatMessage[]>(key) ?? [];
@@ -124,6 +131,16 @@ export function TeamThread({ caller, threadKey, conv, subtitle, onBack, timeForm
     set(old => [...old, temp]);
     saveText(temp);
   };
+  // The send answered without its stored message (seen after opening the
+  // chat from a notification): look the message up instead of reading an id
+  // off nothing. Found → it was stored; not found → an ordinary "Not sent".
+  const storedCopy = async (temp: TeamChatMessage, reply: unknown): Promise<TeamChatMessage> => {
+    console.warn('[team-send] reply without message', typeof reply, reply instanceof Response ? `Response ${reply.status} ${reply.headers.get('content-type')}` : JSON.stringify(reply)?.slice(0, 300));
+    const l = await teamChatCall<{ messages?: TeamChatMessage[] }>(caller, { action: 'list', thread_key: threadKey });
+    const hit = (l.messages ?? []).find(m => m?.id === temp.id);
+    if (!hit) throw new Error('No reply from the server');
+    return hit;
+  };
   const saveText = (temp: TeamChatMessage) => {
     box(temp, temp.mentions?.length ? { mentions: temp.mentions } : {});
     void (async () => {
@@ -140,11 +157,12 @@ export function TeamThread({ caller, threadKey, conv, subtitle, onBack, timeForm
             await sleep(RETRY_WAITS[i]);
           }
         }
-        const sent = r.message;
+        const sent = r.message?.id ? r.message : await storedCopy(temp, r);
         sendDone(String(temp.id), sent);
         set(old => upsertChatMessage(old, sent));
         applyTeamMessage(qc, caller, sent);
       } catch (e) {
+        console.warn('[team-send] failed', (e as Error)?.stack ?? e);
         sendFailed(String(temp.id), e);
         const reason = isNoConnection(e) ? OFFLINE_NOTE : sendFailReason(e);
         set(old => old.map(m => (m.id === temp.id ? { ...m, pending: false, failed: reason } : m)));
@@ -178,7 +196,8 @@ export function TeamThread({ caller, threadKey, conv, subtitle, onBack, timeForm
     box(temp, {}, file);
     void (async () => {
       try {
-        const r = await teamChatSendFile(caller, threadKey, file, replyToId, temp.id, temp.created_at);
+        const r0 = await teamChatSendFile(caller, threadKey, file, replyToId, temp.id, temp.created_at);
+        const r = r0?.message?.id ? r0 : { message: await storedCopy(temp, r0) };
         sendDone(String(temp.id), r.message);
         rememberPreview(r.message.image_url, temp.image_url);
         set(old => r.message.id === temp.id
