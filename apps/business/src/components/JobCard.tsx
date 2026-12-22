@@ -5,6 +5,7 @@ import { Briefcase, CalendarDays, Camera, Car, CircleCheck, Clock, Crown, Map as
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { CollectPayment } from '@/components/CollectPayment';
 import { DriverMap, DriverPill } from '@/components/DriverMap';
 import { Lightbox } from '@/components/chat/Lightbox';
 import { Image } from 'expo-image';
@@ -60,7 +61,7 @@ const stamp = (v: string | null | undefined, h24: boolean, lang: StaffLang) => {
   return d ? `${fmtDate(lang, d, 'dayMonth')} ${clock(d, h24)}` : '';
 };
 
-export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, gateLeft, onOpenChat, chatUnread, fleet, mapHost, heldBy, onTakeOver }: {
+export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, gateLeft, onOpenChat, chatUnread, fleet, mapHost, heldBy, onTakeOver, collect }: {
   job: StaffJob;
   /** 1-based position in the day. */
   idx: number;
@@ -85,6 +86,8 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
   heldBy?: string;
   /** Long-press on the greyed Arrived: take the photo instead. */
   onTakeOver?: () => void;
+  /** On-site payment collection is on for the company (Settings → Team). */
+  collect?: { authed: <T>(fn: (token: string) => Promise<T>) => Promise<T>; cacheKey: string; onCollected: () => void };
 }) {
   const { t, lang } = useT();
   const b = job.booking;
@@ -98,8 +101,11 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
   const next = nextStep(job);
   const lockUntil = completeOpensAt(job);
   const locked = !!lockUntil && lockUntil.getTime() > now;
-  const balance = b.balance_due ?? 0;
-  const rawPs = b.payment_status ?? '';
+  // Just recorded on-site: show it settled at once, until the reload agrees.
+  const [collectedPs, setCollectedPs] = useState<'cash' | 'paid' | null>(null);
+  useEffect(() => { if (collectedPs && (b.balance_due ?? 0) <= 0.01) setCollectedPs(null); }, [b.balance_due, collectedPs]);
+  const balance = collectedPs ? 0 : b.balance_due ?? 0;
+  const rawPs = collectedPs ?? b.payment_status ?? '';
   const ps = !driver && balance > 0.01 && ['paid', 'cash', 'redemption', 'package'].includes(rawPs) ? 'unpaid' : rawPs;
   const pay = driver ? null : PAY[ps];
   const legLabel = driver ? t(job.driver_leg === 'send' ? 'card.legSend' : 'card.legPickup') : null;
@@ -152,6 +158,12 @@ export function JobCard({ job, idx, onAdvance, waiting, h24, now, active, late, 
 
       {!driver && b.pay_by_card && balance > 0.01 && (
         <Text style={s.byCard}>{t('collect.byCard')}</Text>
+      )}
+      {/* Cash / bank transfer on site — not before the job's own day (a future
+          day is for looking, as its locked step buttons; the server agrees). */}
+      {!!collect && !driver && balance > 0.01 && !b.pay_by_card && b.booking_date <= ymd(new Date()) && (
+        <CollectPayment bookingId={b.id} balance={balance} authed={collect.authed} cacheKey={collect.cacheKey}
+          onCollected={(ps) => { setCollectedPs(ps); collect.onCollected(); }} />
       )}
 
       <View style={dim}>

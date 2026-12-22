@@ -95,6 +95,8 @@ export interface JobsReply {
   chat?: { enabled: boolean; roleAllowed: boolean };
   /** Settings → Team → Arrival photo: a photo to the booking chat on Arrived. */
   arrive_photo?: boolean;
+  /** Settings → Team → On-site payment collection (cash / bank transfer). */
+  collect_payment?: boolean;
 }
 
 export const staffLogin = (host: string, pin: string) =>
@@ -127,3 +129,22 @@ export const staffAlertAck = (token: string, body: { kind?: 'driver'; appointmen
 
 export const staffUpdateStatus = (token: string, assignmentId: string, status: string, at?: string) =>
   call<{ ok: boolean; changed?: boolean }>('staff-update-status', { assignmentId, status, ...(at ? { at } : {}) }, token);
+
+// ── On-site payment collection (web staffApi: staffCollectPayment & co.) ──
+export type BankInfo = { bank_qr: string; bank_account_name: string; bank_name: string; bank_account_number: string };
+export type BankCharge =
+  | ({ ok: boolean; mode: 'static' } & BankInfo)
+  | { ok: boolean; mode: 'dynamic'; hold_token: string; amount: number; qr_code: string; qr_expiry: string | null; checkout_url: string | null; sandbox: boolean };
+
+/** Record a cash or bank payment from its proof photo (Cash / Paid pill). */
+export const staffCollectPayment = (token: string, appointmentId: string, amount: number, method: 'cash' | 'bank', proofUrl: string) =>
+  call<{ ok: boolean }>('staff-collect-payment', { appointmentId, amount, method, proofUrl }, token);
+/** The company's uploaded Payment QR + bank details. */
+export const staffBankInfo = (token: string, appointmentId: string) =>
+  call<BankInfo>('staff-collect-payment', { appointmentId, action: 'bank-info' }, token);
+/** No uploaded QR: a HitPay DuitNow charge (dynamic) — or the static details. */
+export const staffBankCharge = (token: string, appointmentId: string) =>
+  call<BankCharge>('staff-collect-payment', { appointmentId, action: 'bank-charge' }, token);
+/** Has the DuitNow charge settled the booking yet (the webhook flips it). */
+export const staffBankStatus = (token: string, appointmentId: string) =>
+  call<{ paid: boolean; status: string }>('staff-collect-payment', { appointmentId, action: 'bank-status' }, token);

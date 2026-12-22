@@ -654,6 +654,7 @@ export default function Schedule() {
               chatUnread={unreadChat(j.booking.id)}
               fleet={fleet}
               mapHost={session?.host}
+              collect={data?.collect_payment && me ? { authed, cacheKey: `${me.tenant_id}:${me.id}`, onCollected: () => void load() } : undefined}
             />
             </View>
           ))
