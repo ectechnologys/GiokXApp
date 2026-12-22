@@ -1,14 +1,16 @@
 // On-site payment collection on a team card, as the staff web page
 // (StaffApp JobCard canCollect): Cash → photo of the cash; Bank transfer →
 // the company's uploaded Payment QR + account, then a photo of the proof.
-// With no uploaded QR the server makes a HitPay DuitNow charge instead: its
-// payment page shows in the card and the webhook settles the booking (polled).
+// With no uploaded QR the server makes a HitPay DuitNow charge instead: its QR
+// is drawn in the card, as the web's, and the webhook settles the booking (polled).
 // Only from the job's own day: the card's owner passes `on` already gated, and
 // the server refuses a booking dated after today anyway.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { WebView } from 'react-native-webview';
+import { CheckCircle2 } from 'lucide-react-native';
+
+import { QrCode } from '@/components/QrCode';
 
 import { staffBankCharge, staffBankInfo, staffBankStatus, staffCollectPayment, type BankInfo } from '@/lib/api';
 import { filePart, postEarly, shrinkPhoto, takeRawPhoto } from '@/lib/chat';
@@ -53,7 +55,7 @@ export function CollectPayment({ bookingId, balance, authed, cacheKey, onCollect
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState<'cash' | 'bank' | null>(null);
   const [bank, setBank] = useState<BankInfo | null>(null);
-  const [charge, setCharge] = useState<{ amount: number; url: string | null } | null>(null);
+  const [charge, setCharge] = useState<{ amount: number; qr: string; url: string | null; sandbox: boolean } | null>(null);
   const [loadingBank, setLoadingBank] = useState(false);
   const [busy, setBusy] = useState(false);
   const [paidDone, setPaidDone] = useState(false);
@@ -73,7 +75,7 @@ export function CollectPayment({ bookingId, balance, authed, cacheKey, onCollect
       if (info.bank_qr) { setBank(info); return; }
       const r = await authed((tk) => staffBankCharge(tk, bookingId));
       if (r.mode === 'static') setBank({ bank_qr: r.bank_qr, bank_account_name: r.bank_account_name, bank_name: r.bank_name, bank_account_number: r.bank_account_number });
-      else setCharge({ amount: r.amount, url: r.checkout_url });
+      else setCharge({ amount: r.amount, qr: r.qr_code, url: r.checkout_url, sandbox: r.sandbox });
     } catch (e) { setErr((e as Error).message || t('collect.errBank')); }
     finally { setLoadingBank(false); }
   };
@@ -159,24 +161,29 @@ export function CollectPayment({ bookingId, balance, authed, cacheKey, onCollect
 
       {method === 'bank' && (
         <>
-          <Text style={s.title}>{t('collect.bankTitle', { amt })}</Text>
+          <Text style={s.title}>{t('collect.bankTitle', { amt: charge ? charge.amount.toFixed(2) : amt })}</Text>
           {paidDone ? (
-            <Text style={s.paid}>✓ {t('collect.qrPaid')}</Text>
+            <View style={s.paidBox}>
+              <CheckCircle2 size={40} color="#059669" strokeWidth={2} />
+              <Text style={s.paid}>{t('collect.qrPaid')}</Text>
+            </View>
           ) : loadingBank ? (
-            <View style={s.inline}><ActivityIndicator size="small" color="#047857" /><Text style={s.hint}>{t('collect.qrLoading')}</Text></View>
+            <Text style={s.loading}>{t('collect.qrLoading')}</Text>
           ) : bank ? (
+            /* Static Payment QR uploaded in Settings → Team: show it + account
+               details, record from a proof photo. */
             <>
               {!!bank.bank_qr && (
                 <Image source={{ uri: bank.bank_qr }} contentFit="contain" style={s.qr} accessibilityLabel="Payment QR" />
               )}
-              {bank.bank_name || bank.bank_account_number ? (
+              {bank.bank_name || bank.bank_account_name || bank.bank_account_number ? (
                 <View style={s.details}>
-                  {!!bank.bank_name && <Text style={s.detail}><Text style={s.label}>{t('collect.bankLabelBank')}: </Text>{bank.bank_name}</Text>}
-                  {!!bank.bank_account_name && <Text style={s.detail}><Text style={s.label}>{t('collect.bankLabelName')}: </Text>{bank.bank_account_name}</Text>}
-                  {!!bank.bank_account_number && <Text style={[s.detail, s.mono]} selectable><Text style={s.label}>{t('collect.bankLabelAccount')}: </Text>{bank.bank_account_number}</Text>}
+                  {!!bank.bank_name && <Text style={s.detail}><Text style={s.label}>{t('collect.bankLabelBank')}</Text> · {bank.bank_name}</Text>}
+                  {!!bank.bank_account_name && <Text style={s.detail}><Text style={s.label}>{t('collect.bankLabelName')}</Text> · {bank.bank_account_name}</Text>}
+                  {!!bank.bank_account_number && <Text style={s.detail} selectable><Text style={s.label}>{t('collect.bankLabelAccount')}</Text> · <Text style={s.bold}>{bank.bank_account_number}</Text></Text>}
                 </View>
               ) : !bank.bank_qr ? <Text style={s.err}>{t('collect.noBank')}</Text> : null}
-              <Text style={s.hint}>{t(bank.bank_qr ? 'collect.staticHint' : 'collect.bankHint', { amt })}</Text>
+              <Text style={s.hint}>{t('collect.staticHint', { amt })}</Text>
               {ErrLine}
               <View style={s.row}>
                 <Pressable disabled={busy} onPress={() => void record('bank')} style={({ pressed }) => [s.btn, s.solid, busy && s.off, pressed && s.down]}>
@@ -189,20 +196,28 @@ export function CollectPayment({ bookingId, balance, authed, cacheKey, onCollect
             </>
           ) : charge ? (
             <>
+              <View style={s.qrBox}>
+                <QrCode value={charge.qr} size={168} margin={2} />
+                <Text style={s.qrLabel}>DuitNow QR</Text>
+              </View>
               <Text style={s.hint}>{t('collect.qrHint', { amt: charge.amount.toFixed(2) })}</Text>
-              {/* HitPay's own DuitNow page draws the QR (no QR library in the app). */}
-              {!!charge.url && (
-                <View style={s.web}>
-                  <WebView source={{ uri: charge.url }} style={s.flex} startInLoadingState />
-                </View>
+              <View style={s.waiting}><ActivityIndicator size="small" color="#047857" /><Text style={s.waitingText}>{t('collect.qrWaiting')}</Text></View>
+              {charge.sandbox && !!charge.url && (
+                <Pressable onPress={() => void Linking.openURL(charge.url!)} hitSlop={6}>
+                  <Text style={s.sandbox}>{t('collect.qrSandbox')}</Text>
+                </Pressable>
               )}
-              <View style={s.inline}><ActivityIndicator size="small" color="#6b7280" /><Text style={s.hint}>{t('collect.qrWaiting')}</Text></View>
-              <Pressable onPress={() => { setMethod(null); setCharge(null); setErr(''); }} hitSlop={6}><Text style={s.ghost}>{t('collect.back')}</Text></Pressable>
             </>
-          ) : (
+          ) : null}
+          {/* The static-QR branch has its own error + Back; the others share this footer. */}
+          {!paidDone && !bank && (
             <>
               {ErrLine}
-              <Pressable onPress={() => { setMethod(null); setErr(''); }} hitSlop={6}><Text style={s.ghost}>{t('collect.back')}</Text></Pressable>
+              <View style={s.footer}>
+                <Pressable onPress={() => { setMethod(null); setCharge(null); setErr(''); }} hitSlop={6} style={s.back}>
+                  <Text style={s.backText}>{t('collect.back')}</Text>
+                </Pressable>
+              </View>
             </>
           )}
         </>
@@ -232,10 +247,17 @@ const s = StyleSheet.create({
   ghost: { fontSize: 14, fontWeight: '600', color: '#6b7280' },
   err: { fontSize: 14, fontWeight: '600', color: '#dc2626' },
   paid: { fontSize: 16, fontWeight: '700', color: '#047857' },
-  qr: { alignSelf: 'center', width: 220, height: 220, borderRadius: 8, backgroundColor: '#fff' },
-  details: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', padding: 10, gap: 2 },
-  detail: { fontSize: 14, fontWeight: '600', color: '#1f2937' },
-  label: { color: '#6b7280' },
-  mono: { fontVariant: ['tabular-nums'] },
-  web: { height: 460, borderRadius: 8, overflow: 'hidden', backgroundColor: '#fff' },
+  paidBox: { alignItems: 'center', gap: 6, paddingVertical: 12 },
+  loading: { fontSize: 14, fontWeight: '600', color: '#6b7280' },
+  qr: { alignSelf: 'center', width: 176, height: 176, borderRadius: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb' },
+  details: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', padding: 8, gap: 2 },
+  detail: { fontSize: 14, fontWeight: '600', color: '#374151' },
+  label: { color: '#9ca3af' },
+  bold: { fontWeight: '700' },
+  qrBox: { alignSelf: 'center', alignItems: 'center', gap: 6, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb', padding: 12 },
+  qrLabel: { fontSize: 13, fontWeight: '700', color: '#6b7280', letterSpacing: 1 },
+  waiting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  waitingText: { fontSize: 14, fontWeight: '600', color: '#047857' },
+  sandbox: { textAlign: 'center', fontSize: 13, fontWeight: '700', color: '#b45309', textDecorationLine: 'underline' },
+  footer: { flexDirection: 'row', justifyContent: 'flex-end' },
 });
