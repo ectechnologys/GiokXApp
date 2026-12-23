@@ -2,9 +2,9 @@
 // the week strip, the day's job cards, and a Jobs / Chats bar at the bottom.
 import { Briefcase, ChevronLeft, ChevronRight, MessageCircle, UserRound } from 'lucide-react-native';
 import { router, useIsFocused } from 'expo-router';
-import { useFullFrameRate } from '@/admin/rotationGate';
+import { takeLeftEdge, useFullFrameRate } from '@/admin/rotationGate';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, LayoutAnimation, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { onShowChats, onShowJobs } from '@/lib/push';
 import { ChatsList } from '@/components/ChatsList';
@@ -206,6 +206,14 @@ export default function Schedule() {
   // each reload redrew the whole home underneath and the chat's keyboard
   // stuttered whenever one landed mid-slide. Coming back catches up at once.
   const focused = useIsFocused();
+  // A swipe from the left edge on this home screen does nothing instead of
+  // closing the app (2026-12-23; the Back button still can). Only while this
+  // screen is in front: with a chat open on top, the swipe closes the chat.
+  useEffect(() => {
+    if (!focused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => takeLeftEdge());
+    return () => sub.remove();
+  }, [focused]);
   const wasAway = useRef(false);
   useEffect(() => {
     if (!focused) { wasAway.current = true; return; }

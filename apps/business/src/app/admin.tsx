@@ -10,7 +10,7 @@ import { AdminData, clearAdminData, queryClient, useAdmin } from '@/admin/AdminD
 import { Appointments } from '@/admin/Appointments';
 import { supportThreadsQuery, waAccountQuery } from '@/admin/chatGlobal';
 import { PageActiveCtx } from '@/admin/pageActive';
-import { holdForCalendar, rotationNeedsCalendar, rotationReady, setNativeHidden } from '@/admin/rotationGate';
+import { holdForCalendar, rotationNeedsCalendar, rotationReady, setEdgeBack, setNativeHidden, takeLeftEdge } from '@/admin/rotationGate';
 import { useInvoices } from '@/admin/web/billing';
 import { useCustomers } from '@/admin/web/customersExtra';
 import { useAddons, useServices } from '@/admin/web/data';
@@ -21,7 +21,7 @@ import { CustomersPage } from '@/admin/pages/CustomersPage';
 import { FleetPage } from '@/admin/pages/FleetPage';
 import { ServicesPage } from '@/admin/pages/ServicesPage';
 import { SettingsPage } from '@/admin/pages/SettingsPage';
-import { Shell, type PageId } from '@/admin/Shell';
+import { openAdminMenu, Shell, type PageId } from '@/admin/Shell';
 import { SubscriptionGate } from '@/admin/SubscriptionGate';
 import { AdminThemeProvider, HoldTheme, useAdminDark } from '@/admin/theme/dark';
 import { blue, gray } from '@/admin/ui';
@@ -46,13 +46,19 @@ export default function AdminScreen() {
   useEffect(() => {
     // Registered once, so a screen's own Back handler (registered later, e.g.
     // an open chat) still runs first. At the first page Back works as before.
+    // A swipe from the left edge (with nothing on top left to close: those
+    // screens' own handlers ran first) slides the side menu out instead of
+    // going back a page or closing the app; from the right it never arrives
+    // (MainActivity). The Back button walks the pages as before.
+    setEdgeBack(true);
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (takeLeftEdge()) { openAdminMenu(); return true; }
       const prev = history.current.pop();
       if (!prev) return false;
       setPageState(prev);
       return true;
     });
-    return () => sub.remove();
+    return () => { sub.remove(); setEdgeBack(false); };
   }, []);
 
   // The admin turns with the phone (when the phone's Auto-rotate is on); the

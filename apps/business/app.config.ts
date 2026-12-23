@@ -47,7 +47,7 @@ const config: ExpoConfig = {
       foregroundImage: './assets/images/adaptive-icon.png',
       monochromeImage: './assets/images/adaptive-icon-monochrome.png',
     },
-    predictiveBackGestureEnabled: false,
+    predictiveBackGestureEnabled: true, // tells MainActivity which edge a Back swipe came from (admin edge swipes)
     ...(fs.existsSync(path.join(priv, 'google-services.json'))
       ? { googleServicesFile: './private/google-services.json' } : {}),
   },

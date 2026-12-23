@@ -108,7 +108,8 @@ const config: ExpoConfig = {
       foregroundImage: asset('adaptive-icon.png', 'android-icon-foreground.png'),
       monochromeImage: asset('adaptive-icon-monochrome.png', 'android-icon-monochrome.png'),
     },
-    predictiveBackGestureEnabled: false,
+    // On: Android then says which edge a Back swipe came from (plugins/withEdgeSwipes).
+    predictiveBackGestureEnabled: true,
     // Push notifications (Firebase). Git-ignored, one per tenant: the app id
     // inside it must match this tenant's package. Without it the app builds
     // but can't receive pushes.
@@ -121,6 +122,7 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     './plugins/withHttpConcurrency',
+    './plugins/withEdgeSwipes',
     // Upload key from tenants/<slug>/signing.json (git-ignored), if present.
     ['./plugins/withReleaseSigning', { tenantDir: dir }],
     ['expo-secure-store', { faceIDPermission: false }],

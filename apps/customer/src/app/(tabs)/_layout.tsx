@@ -2,14 +2,15 @@
 // Credits opens from Home and Account.
 // Icon over label; the current one is accent + bold with a short bar on top.
 // Booking opens the booking page (like the web, where it is a link out).
-import { Tabs, router } from 'expo-router';
+import { Tabs, router, useIsFocused } from 'expo-router';
 import { CalendarDays, Home, MessageCircle, Plus, User } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useOtherUnread } from '@/lib/chatConvs';
+import { takeLeftEdge } from '@/lib/edgeBack';
 import { useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useDisplaySettings } from '@/lib/settings';
@@ -44,15 +45,35 @@ export default function TabsLayout() {
     return () => { a.remove(); b.remove(); };
   }, []);
 
+  // A swipe from the left edge on any tab goes straight to Home, and on Home
+  // does nothing (it used to step back through the tabs and then close the
+  // app); a swipe from the right never arrives (plugins/withEdgeSwipes). The
+  // Back button steps back as before. Only while the tabs are in front: a
+  // page opened over them (a chat, booking) goes back as usual.
+  const tabRef = useRef<string | undefined>(undefined);
+  const goHomeRef = useRef<(() => void) | null>(null);
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!takeLeftEdge()) return false;
+      if (tabRef.current !== 'index') goHomeRef.current?.();
+      return true;
+    });
+    return () => sub.remove();
+  }, [focused]);
+
   return (
     <Tabs
       screenOptions={{ headerShown: false }}
       backBehavior="history"
       tabBar={({ state, navigateToTab }) => {
         const current = state.routes[state.index]?.name;
+        tabRef.current = current;
         // Rewards is a page of its own (back arrow), so no bar there.
         if (kb || current === 'credits') return null;
         const go = (name: string) => { const r = state.routes.find(x => x.name === name); if (r) navigateToTab(r.key); };
+        goHomeRef.current = () => go('index');
         return (
           <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
             <Item label={t('Home')} icon={c => <Home size={21} color={c} strokeWidth={2} />} active={current === 'index'} onPress={() => go('index')} />

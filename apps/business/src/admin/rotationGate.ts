@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { findNodeHandle, NativeModules } from 'react-native';
+import { DeviceEventEmitter, findNodeHandle, NativeModules } from 'react-native';
 
 const Gate = NativeModules.RotationGate as undefined | {
   release?: (part: string) => void;
@@ -7,6 +7,7 @@ const Gate = NativeModules.RotationGate as undefined | {
   setHidden?: (tag: number, hidden: boolean) => void;
   holdForCalendar?: () => void;
   setFullRate?: (on: boolean) => void;
+  setEdgeBack?: (on: boolean) => void;
 };
 
 /**
@@ -39,4 +40,20 @@ export function useFullFrameRate(on: boolean) {
     if (fullRateHolders++ === 0) Gate?.setFullRate?.(true);
     return () => { if (--fullRateHolders === 0) Gate?.setFullRate?.(false); };
   }, [on]);
+}
+
+// ── The admin's edge swipes (MainActivity edgeCallback) ──
+// Android tells which edge a Back swipe came from: in the admin a swipe from
+// the right never arrives, and one from the left is announced just before its
+// Back, so the admin can open the side menu instead of going back a page.
+let leftEdgeAt = 0;
+DeviceEventEmitter.addListener('giokxBackEdge', () => { leftEdgeAt = Date.now(); });
+/** Admin on screen: edge swipes work as above. */
+export function setEdgeBack(on: boolean) { Gate?.setEdgeBack?.(on); }
+/** Whether the Back being handled now came from a left-edge swipe (asked
+ *  once: the answer is used up). */
+export function takeLeftEdge(): boolean {
+  const yes = Date.now() - leftEdgeAt < 1000;
+  leftEdgeAt = 0;
+  return yes;
 }

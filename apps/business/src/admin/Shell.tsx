@@ -67,6 +67,10 @@ function ShellLogo({ size, logoUrl, companyName }: { size: number; logoUrl: stri
       </View>;
 }
 
+let menuOpener: (() => void) | null = null;
+/** Slide the side menu out (a swipe from the left edge). */
+export function openAdminMenu() { menuOpener?.(); }
+
 export function Shell({ page, onNavigate, onSignOut, children }: {
   page: PageId; onNavigate: (p: PageId) => void; onSignOut: () => void; children: ReactNode;
 }) {
@@ -74,6 +78,8 @@ export function Shell({ page, onNavigate, onSignOut, children }: {
   const insets = useSafeAreaInsets();
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
+  // Opened from outside too: a left-edge swipe (app/admin.tsx).
+  useEffect(() => { menuOpener = () => setOpen(true); return () => { menuOpener = null; }; }, []);
   // Every screen but an upright phone (a phone held sideways, a tablet): a
   // narrow icon bar stays at the side, and its logo slides the same menu out
   // as upright instead of widening the bar (as the website does).
