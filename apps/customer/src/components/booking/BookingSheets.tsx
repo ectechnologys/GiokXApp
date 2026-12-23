@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AddonTile, DarkFoot, GoldButton, PickCard, Sheet, SheetHead } from '@/components/bookflow/atoms';
-import { usePayment } from '@/components/booking/Extras';
+import { markBookingPaid, usePayment } from '@/components/booking/Extras';
 import { cardLabel } from '@/lib/cards';
 import { GOLD_TEXT } from '@/components/GoldFill';
 import type { CustomerBooking } from '@/lib/api';
@@ -91,16 +91,15 @@ export function BookingPaySheet({ b, token, onClose, onResult }: {
     try {
       if (allCredit) {
         await startBookingPayment(token, b.id, false, credit);
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['bookings'] }),
-          queryClient.invalidateQueries({ queryKey: ['coins'] }),
-        ]);
+        markBookingPaid(b.id, credit);
+        void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+        void queryClient.invalidateQueries({ queryKey: ['coins'] });
         onResult(t('Paid with {points} — your booking is now marked paid.', { points: creditName }));
         onClose();
         return;
       }
       // Under the card minimum run() takes the payment page itself.
-      const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard, credit), rest);
+      const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard, credit), rest, () => markBookingPaid(b.id, credit));
       if (out === 'cancelled') return;
       onResult(out === 'done' ? t('Payment received — your booking is now marked paid.') : t("The payment didn't complete — nothing was charged."));
       onClose();

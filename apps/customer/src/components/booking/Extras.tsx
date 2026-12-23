@@ -21,6 +21,20 @@ const refreshBooking = () => Promise.all([
   queryClient.invalidateQueries({ queryKey: ['customer-cards'] }),
 ]);
 
+/** The server settled this booking's balance: show it paid at once (card
+ *  "Paid", nothing due, the credit on it and off the balance) instead of
+ *  waiting ~3 s for the bookings list to reload; the reload still follows. */
+export function markBookingPaid(bookingId: string, credit = 0) {
+  queryClient.setQueriesData<import('@/lib/api').CustomerBooking[]>({ queryKey: ['bookings'] }, old =>
+    Array.isArray(old) ? old.map(b => b.id === bookingId
+      ? { ...b, payment_status: 'paid', outstanding_amount: 0, redeemed_amount: (b.redeemed_amount ?? 0) + credit, card_declined: null }
+      : b) : old);
+  if (credit > 0) {
+    queryClient.setQueriesData<{ balance: number }>({ queryKey: ['coins'] }, old =>
+      old && typeof old.balance === 'number' ? { ...old, balance: Math.max(0, Math.round((old.balance - credit) * 100) / 100) } : old);
+  }
+}
+
 type StartResult = { checkout_url?: string; hold_token?: string; free?: boolean; paid_by_card?: boolean; by_card?: boolean };
 export type PayOutcome = 'done' | 'not-paid' | 'cancelled';
 
@@ -40,20 +54,26 @@ export function usePayment(token: string, opts: { choiceShown?: boolean } = {}) 
   const useCard = !!card && pick;
   const [pending, setPending] = useState<null | {
     amount: number | null; start: (byCard: boolean) => Promise<StartResult>;
-    resolve: (o: PayOutcome) => void; reject: (e: unknown) => void;
+    resolve: (o: PayOutcome) => void; reject: (e: unknown) => void; onPaid?: () => void;
   }>(null);
   const [cardBusy, setCardBusy] = useState(false);
   const [cardErr, setCardErr] = useState<string | null>(null);
   const [noRetry, setNoRetry] = useState(false);
 
-  const viaHitPay = async (start: (byCard: boolean) => Promise<StartResult>): Promise<PayOutcome> => {
+  // Paid: with `onPaid` the screen updates itself at once and the reload runs
+  // behind it; without, wait for the reload as before.
+  const settled = async (onPaid?: () => void) => {
+    if (onPaid) { onPaid(); void refreshBooking(); } else await refreshBooking();
+  };
+
+  const viaHitPay = async (start: (byCard: boolean) => Promise<StartResult>, onPaid?: () => void): Promise<PayOutcome> => {
     cancelled.current = false;
     const r = await start(false);
-    if (r.free || !r.checkout_url || !r.hold_token) { await refreshBooking(); return 'done'; }
+    if (r.free || !r.checkout_url || !r.hold_token) { await settled(onPaid); return 'done'; }
     setWaiting(true);
     try {
       const s = await payWithHitPay(token, r.checkout_url, r.hold_token, () => cancelled.current);
-      await refreshBooking();
+      if (s.status === 'confirmed') await settled(onPaid); else await refreshBooking();
       return s.status === 'confirmed' ? 'done' : 'not-paid';
     } finally {
       setWaiting(false);
@@ -62,17 +82,19 @@ export function usePayment(token: string, opts: { choiceShown?: boolean } = {}) 
 
   // The server charged the card and completed the payment before answering;
   // payments-status confirms it the way it does after HitPay's page.
-  const viaCard = async (start: (byCard: boolean) => Promise<StartResult>): Promise<PayOutcome> => {
+  const viaCard = async (start: (byCard: boolean) => Promise<StartResult>, onPaid?: () => void): Promise<PayOutcome> => {
     const r = await start(true);
     if (!r.paid_by_card && r.checkout_url && r.hold_token) {
       // Server sent the payment page after all — carry on there.
       setWaiting(true);
       try {
         const s = await payWithHitPay(token, r.checkout_url, r.hold_token, () => cancelled.current);
-        await refreshBooking();
+        if (s.status === 'confirmed') await settled(onPaid); else await refreshBooking();
         return s.status === 'confirmed' ? 'done' : 'not-paid';
       } finally { setWaiting(false); }
     }
+    // The server finished the payment before answering (card-pay-now).
+    if (r.paid_by_card && onPaid) { await settled(onPaid); return 'done'; }
     if (r.hold_token) {
       for (let i = 0; i < 5; i++) {
         try { if ((await paymentStatus(token, r.hold_token)).status === 'confirmed') break; } catch { /* ask again */ }
@@ -83,17 +105,17 @@ export function usePayment(token: string, opts: { choiceShown?: boolean } = {}) 
     return 'done';
   };
 
-  const run = (start: (byCard: boolean) => Promise<StartResult>, amount: number | null = null): Promise<PayOutcome> => {
-    if (!useCard || (amount != null && amount < CARD_MIN)) return viaHitPay(start);
+  const run = (start: (byCard: boolean) => Promise<StartResult>, amount: number | null = null, onPaid?: () => void): Promise<PayOutcome> => {
+    if (!useCard || (amount != null && amount < CARD_MIN)) return viaHitPay(start, onPaid);
     setCardErr(null); setNoRetry(false);
-    return new Promise((resolve, reject) => setPending({ amount, start, resolve, reject }));
+    return new Promise((resolve, reject) => setPending({ amount, start, resolve, reject, onPaid }));
   };
 
   const confirm = async () => {
     if (!pending || cardBusy) return;
     setCardBusy(true); setCardErr(null);
     try {
-      const out = await viaCard(pending.start);
+      const out = await viaCard(pending.start, pending.onPaid);
       pending.resolve(out);
       setPending(null);
     } catch (e) {
@@ -108,7 +130,7 @@ export function usePayment(token: string, opts: { choiceShown?: boolean } = {}) 
     const p = pending;
     if (!p) return;
     setPending(null);
-    viaHitPay(p.start).then(p.resolve, p.reject);
+    viaHitPay(p.start, p.onPaid).then(p.resolve, p.reject);
   };
   const close = () => {
     if (cardBusy || !pending) return;

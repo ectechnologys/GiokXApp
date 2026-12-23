@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CrewModal } from '@/components/booking/Crew';
 import { AddonPickerSheet, BookingPaySheet } from '@/components/booking/BookingSheets';
-import { VanPills, usePayment } from '@/components/booking/Extras';
+import { VanPills, markBookingPaid, usePayment } from '@/components/booking/Extras';
 import { CARD_MIN, cardLabel } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
@@ -111,7 +111,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
     if ((pay.card && b.outstanding_amount >= CARD_MIN) || creditMax > 0) { setPayOpen(true); return; }
     setPaying(true);
     try {
-      const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard), b.outstanding_amount);
+      const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard), b.outstanding_amount, () => markBookingPaid(b.id));
       if (out === 'cancelled') return;
       setPayMsg(out === 'done' ? t('Payment received — your booking is now marked paid.') : t("The payment didn't complete — nothing was charged."));
     } catch (e) {
