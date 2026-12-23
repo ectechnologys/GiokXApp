@@ -492,3 +492,12 @@ export const reschedulePreview = (token: string, bookingId: string, date: string
 export const rescheduleConfirm = (token: string, bookingId: string, date: string, serviceId: string, time: string, requestedMaidId: string | null) =>
   postJson<{ ok: true; date: string; time: string; price: ReschedulePrice; credit_balance: number | null; team_assigned: boolean }>(
     RS, token, { booking_id: bookingId, action: 'confirm', date, service_id: serviceId, time, requested_maid_id: requestedMaidId });
+/** The move a paid, dearer reschedule waits on (applied once its payment settles). */
+export type RescheduleMove = { date: string; serviceId: string; time: string; maidId: string | null };
+/** Pay the difference for a paid booking moved somewhere dearer; the booking
+ *  moves only once this payment settles. Same answer shape as a booking Pay. */
+export const reschedulePay = (token: string, bookingId: string, m: RescheduleMove, useSavedCard: boolean) =>
+  postJson<{ ok: true; checkout_url?: string; hold_token: string; amount: number; paid_by_card?: boolean }>(RS, token, {
+    booking_id: bookingId, action: 'pay', date: m.date, service_id: m.serviceId, time: m.time, requested_maid_id: m.maidId,
+    return_origin: returnOrigin, ...(useSavedCard ? { use_saved_card: true } : {}),
+  }).then(r => ({ ...r, free: false }));

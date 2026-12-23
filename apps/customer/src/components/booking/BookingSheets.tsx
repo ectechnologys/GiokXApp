@@ -14,7 +14,7 @@ import { markBookingPaid, usePayment } from '@/components/booking/Extras';
 import { cardLabel } from '@/lib/cards';
 import { GOLD_TEXT } from '@/components/GoldFill';
 import type { CustomerBooking } from '@/lib/api';
-import { addonOptionPrices, bookingCreditMax, getAddonOptions, startAddonPayment, startBookingPayment, startCancelFeePayment } from '@/lib/extras';
+import { addonOptionPrices, bookingCreditMax, getAddonOptions, reschedulePay, startAddonPayment, startBookingPayment, startCancelFeePayment, type RescheduleMove } from '@/lib/extras';
 import { PointsRedeemControl } from '@/components/bookflow/SummaryCard';
 import { redeemClamp } from '@/components/bookflow/atoms';
 import { CARD_MIN } from '@/lib/cards';
@@ -64,8 +64,10 @@ function FootText({ small, big }: { small: string; big: string }) {
  *  (2026-12-23): "Use my <credits>" takes as much as it can (the customer may
  *  lower it); the rest is paid by the saved card or another way, and credit
  *  covering it all pays the booking at once. */
-export function BookingPaySheet({ b, token, onClose, onResult }: {
+export function BookingPaySheet({ b, token, onClose, onResult, move }: {
   b: CustomerBooking; token: string; onClose: () => void; onResult: (msg: string) => void;
+  /** Paying a reschedule's difference: the booking moves once this is paid. */
+  move?: RescheduleMove;
 }) {
   const pay = usePayment(token, { choiceShown: true });
   const coins = useCoins().data;
@@ -73,7 +75,7 @@ export function BookingPaySheet({ b, token, onClose, onResult }: {
   const [err, setErr] = useState<string | null>(null);
   const amount = b.outstanding_amount;
   const creditCfg = coins?.redeem ? { enabled: coins.redeem.enabled, whole: coins.redeem.whole !== false, balance: Math.max(0, Number(coins.balance ?? 0)) } : null;
-  const maxCredit = bookingCreditMax(b, creditCfg);
+  const maxCredit = move ? 0 : bookingCreditMax(b, creditCfg);
   const canCredit = maxCredit > 0;
   const creditName = coins?.points_name || t('Credits');
   const [useCredit, setUseCredit] = useState(canCredit);
@@ -95,6 +97,15 @@ export function BookingPaySheet({ b, token, onClose, onResult }: {
         void queryClient.invalidateQueries({ queryKey: ['bookings'] });
         void queryClient.invalidateQueries({ queryKey: ['coins'] });
         onResult(t('Paid with {points} — your booking is now marked paid.', { points: creditName }));
+        onClose();
+        return;
+      }
+      if (move) {
+        const moved = () => { void queryClient.invalidateQueries({ queryKey: ['bookings'] }); };
+        const out = await pay.run(byCard => reschedulePay(token, b.id, move, byCard), rest, moved);
+        if (out === 'cancelled') return;
+        moved();
+        onResult(out === 'done' ? t('Payment received — your booking has been moved.') : t("The payment didn't complete — nothing was charged."));
         onClose();
         return;
       }

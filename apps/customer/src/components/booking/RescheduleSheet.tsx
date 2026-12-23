@@ -13,7 +13,7 @@ import type { CustomerBooking } from '@/lib/api';
 import { ApiError } from '@/lib/api';
 import {
   rescheduleConfirm, rescheduleDays, reschedulePreview, rescheduleServices, rescheduleTimes,
-  type ReschedulePrice, type RescheduleDay, type RescheduleService, type RescheduleTime,
+  type ReschedulePrice, type RescheduleDay, type RescheduleMove, type RescheduleService, type RescheduleTime,
 } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, fmtMonth, getLang, nameOf, t } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
@@ -24,8 +24,11 @@ const ANY = '__any__';
 const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const GOLD = '#c3a46f';
 
-export function RescheduleSheet({ b, token, timeFormat, onClose }: {
+export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
   b: CustomerBooking; token: string; timeFormat: '12h' | '24h'; onClose: () => void;
+  /** The card's Pay: a paid booking moved somewhere dearer goes straight on to
+   *  paying the difference (amount) after Confirm. */
+  onPay?: (shown: CustomerBooking, move: RescheduleMove) => void;
 }) {
   // The booking as it was when the sheet opened: the card (and so `b`) moves
   // on confirm, but "From" must keep the old one.
@@ -98,8 +101,16 @@ export function RescheduleSheet({ b, token, timeFormat, onClose }: {
   // After a time: the team member step when names are offered, else confirm.
   const afterTime = () => { if (hasMaids) { setMaid(m => m ?? ANY); setStep('maid'); } else void preview(); };
 
+  const payNext = (p: ReschedulePrice | null) => !!onPay && !!p && p.due > 0 && p.paid > 0;
   const confirm = async () => {
     if (!date || !service || !time || busy) return;
+    // Paid, and the new one costs more: nothing moves yet — on to paying the
+    // difference; the booking moves once that payment goes through.
+    if (payNext(price)) {
+      onClose();
+      onPay!({ ...b, booking_date: date, start_time: `${time}:00`, service_name: service.name, outstanding_amount: price!.due }, { date, serviceId: service.id, time, maidId });
+      return;
+    }
     setBusy(true); setErr(null);
     try {
       const r = await rescheduleConfirm(token, b.id, date, service.id, time, maidId);
@@ -232,7 +243,9 @@ export function RescheduleSheet({ b, token, timeFormat, onClose }: {
               {price.old_total !== price.new_total && <Row k={t('Price')} v={`${rm(price.old_total)} → ${rm(price.new_total)}`} bold last />}
             </View>
             {price.due > 0 && price.paid > 0 && (
-              <View style={st.warn}><Text style={st.warnText}>{t('The new time costs {amount} more. It shows as the amount due on your booking — pay it with the Pay button.', { amount: rm(price.due) })}</Text></View>
+              <View style={st.warn}><Text style={st.warnText}>{payNext(price) && step === 'confirm'
+                ? t('The new time costs {amount} more. Your booking moves once it’s paid.', { amount: rm(price.due) })
+                : t('The new time costs {amount} more. It shows as the amount due on your booking — pay it with the Pay button.', { amount: rm(price.due) })}</Text></View>
             )}
             {price.refund > 0 && (
               <View style={st.good}><Text style={st.goodText}>{step === 'done'
@@ -256,7 +269,7 @@ export function RescheduleSheet({ b, token, timeFormat, onClose }: {
         )}
         {step === 'confirm' && (
           <GoldButton onPress={confirm} busy={busy} icon={<CalendarClock size={15} color={GOLD_TEXT} strokeWidth={2.5} />}
-            label={busy ? t('Rescheduling…') : t('Confirm reschedule')} />
+            label={busy ? t('Rescheduling…') : payNext(price) ? t('Confirm & pay {amount}', { amount: rm(price!.due) }) : t('Confirm reschedule')} />
         )}
         {(step === 'date' || step === 'service' || step === 'done') && (
           <GoldButton onPress={onClose} label={step === 'done' ? t('Done') : t('Keep current booking')} />

@@ -15,7 +15,7 @@ import { VanPills, markBookingPaid, usePayment } from '@/components/booking/Extr
 import { CARD_MIN, cardLabel } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
-import { bookingCreditMax, deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
+import { bookingCreditMax, deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview, type RescheduleMove } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, getLang, t, useT } from '@/lib/i18n';
 import { queryClient, useCoins } from '@/lib/queries';
 import { addBookingReminder, isUpcoming } from '@/lib/reminder';
@@ -94,6 +94,9 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   const [addOpen, setAddOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  // A paid booking rescheduled somewhere dearer: pay the difference first;
+  // the booking moves once that payment goes through.
+  const [movePay, setMovePay] = useState<{ shown: CustomerBooking; move: RescheduleMove } | null>(null);
   // Three buttons share the photo row when Reschedule shows: tighter padding.
   const moveBtn = !!b.can_reschedule && !muted;
   const [crewOpen, setCrewOpen] = useState(false);
@@ -408,7 +411,8 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
 
       {/* Add add-ons / Pay for booking — centred, like the web */}
       {addOpen && <AddonPickerSheet b={b} token={token} onClose={() => setAddOpen(false)} onResult={setPayMsg} />}
-      {moveOpen && <RescheduleSheet b={b} token={token} timeFormat={timeFormat} onClose={() => setMoveOpen(false)} />}
+      {moveOpen && <RescheduleSheet b={b} token={token} timeFormat={timeFormat} onClose={() => setMoveOpen(false)} onPay={(shown, move) => setMovePay({ shown, move })} />}
+      {movePay && <BookingPaySheet b={movePay.shown} move={movePay.move} token={token} onClose={() => setMovePay(null)} onResult={setPayMsg} />}
       {payOpen && <BookingPaySheet b={b} token={token} onClose={() => setPayOpen(false)} onResult={setPayMsg} />}
 
       {pay.dialog}
