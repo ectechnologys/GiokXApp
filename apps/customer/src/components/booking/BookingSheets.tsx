@@ -78,11 +78,9 @@ export function BookingPaySheet({ b, token, onClose, onResult, move }: {
   const maxCredit = move ? 0 : bookingCreditMax(b, creditCfg);
   const canCredit = maxCredit > 0;
   const creditName = coins?.points_name || t('Credits');
-  const [useCredit, setUseCredit] = useState(canCredit);
+  // Off until the customer ticks it: paying a booking keeps their credit.
+  const [useCredit, setUseCredit] = useState(false);
   const [creditAmt, setCreditAmt] = useState<number | null>(null);
-  // The coins answer may land after the sheet opens: tick it then.
-  const [seen, setSeen] = useState(canCredit);
-  if (canCredit && !seen) { setSeen(true); setUseCredit(true); }
   const credit = useCredit && canCredit && creditCfg ? redeemClamp(creditAmt ?? maxCredit, maxCredit, creditCfg.whole, amount) : 0;
   const rest = Math.max(0, Math.round((amount - credit) * 100) / 100);
   const allCredit = credit > 0 && rest <= 0;
