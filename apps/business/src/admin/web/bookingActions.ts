@@ -598,7 +598,7 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
       let billingItems: typeof items
       if (isPaidAddonTopUp) {
         const svcName = svc?.name ?? 'Service'
-        const specialDesc = new Set(['Previously paid', 'Previously redeemed', 'Package Applied', 'Points Redeemed'])
+        const specialDesc = new Set(['Previously paid', 'Previously redeemed', 'Package Applied', 'Points Redeemed', 'Balance Top-Up', 'Balance Top-Up after Reschedule'])
         // Multiset of add-on line names already billed on prior paid/cash bills, so
         // an add-on that was paid before shows at RM0 and only genuinely-new ones
         // are priced. Skip the service line and the synthetic deduction lines.
@@ -619,6 +619,16 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
           { description: [svcName, String(booking.booking_date ?? '').slice(0, 10), formatBookingId(id)].filter(Boolean).join(' · '), quantity: 1, unit_price: 0, amount: 0 },
           ...addonItems.map(a => alreadyPaid(a.description) ? { ...a, unit_price: 0, amount: 0 } : a),
         ]
+        // What the add-ons don't explain is a change in the service's own price —
+        // a customer reschedule to a dearer date/service. Its own line, so the
+        // bill never reads RM0.00 items adding up to a non-zero total.
+        const linesSum = billingItems.reduce((s, it) => s + Number(it.amount ?? 0), 0)
+        const diff = Math.round((billingTotal - linesSum) * 100) / 100
+        if (diff > 0.005) {
+          const { data: ra } = await supabase.from('appointments').select('customer_reschedule_count').eq('id', id).maybeSingle()
+          const label = Number((ra as any)?.customer_reschedule_count ?? 0) > 0 ? 'Balance Top-Up after Reschedule' : 'Balance Top-Up'
+          billingItems = [...billingItems, { description: label, quantity: 1, unit_price: diff, amount: diff }]
+        }
       } else {
         billingItems = items
         // Redemption offset — always labelled "Points Redeemed" so the receipt reads
