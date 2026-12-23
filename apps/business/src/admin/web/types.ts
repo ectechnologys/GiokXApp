@@ -570,6 +570,10 @@ export interface TenantSettings {
   booking_cancel_fee_hours?: number
   /** The cancellation fee amount in RM applied inside the window. Default 0. */
   booking_cancel_fee_amount?: number
+  /** Customers may reschedule their own booking once (2026-12-23). Default false. */
+  booking_reschedule_enabled?: boolean
+  /** …up to this many hours before the start. Default 24; 0 = up to the start. */
+  booking_reschedule_hours?: number
   /** IANA timezone the tenant's booking wall-clock times are in. Used to
    *  resolve appointment_date + appointment_time to a real instant when
    *  measuring the cancellation window. Default 'Asia/Kuala_Lumpur'. */

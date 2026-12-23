@@ -4,6 +4,7 @@
 /* eslint-disable */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../supabase'
+import { rescheduleHoldBack } from './rescheduleRefund'
 import { broadcastCustomerChanged } from './customerRealtime'
 import { planAllows } from './plans'
 import type { Booking, BookingStatus, Invoice, CashBill, Quotation, PaymentVoucher, SalarySlip } from './types'
@@ -628,18 +629,24 @@ async function billingPointsOnSave(
   } else if (nowRefund && (wasPaid || wasRedemption)) {
     // Refund — credit paid amount as points + refund redeemed points
 
+    // Already given back when the booking was moved to a cheaper slot: held
+    // back here (money first, then redeemed points), never paid twice.
+    const hold = await rescheduleHoldBack(doc.notes, cust.id)
+    const money = Math.max(0, Math.round((total - hold) * 100) / 100)
+    const pointsCut = Math.max(0, Math.round((hold - total) * 100) / 100)
+
     // 1. Credit the paid amount as points (everyone) — only if there was a paid amount
-    if (total > 0 && wasPaid) {
-      const creditBalance = Math.round(((cust.c_coins ?? 0) + total) * 100) / 100
+    if (money > 0 && wasPaid) {
+      const creditBalance = Math.round(((cust.c_coins ?? 0) + money) * 100) / 100
       await supabase.from('customers').update({ c_coins: creditBalance }).eq('id', cust.id)
       const description = `Refund credit from ${doc.number}`
       await supabase.from('c_coins_transactions').insert({
         tenant_id: tenantId, customer_id: cust.id,
-        amount: total, type: 'earned', description,
+        amount: money, type: 'earned', description,
       })
       const { data: updated2 } = await supabase.from('customers').select('c_coins').eq('id', cust.id).single()
       cust.c_coins = updated2?.c_coins ?? creditBalance
-      creditedTxns.push({ amount: total, type: 'earned', description })
+      creditedTxns.push({ amount: money, type: 'earned', description })
     }
 
     // 2. Refund redeemed points — check if this billing doc had a "Points Redeemed" line item.
@@ -665,8 +672,8 @@ async function billingPointsOnSave(
           const refundCount = (priorTxns ?? []).filter((t: any) => t.type === 'earned').length
           alreadyRefunded = refundCount >= deductCount
         }
-        if (!alreadyRefunded) {
-          const refundPoints = Math.abs(redeemItem.amount)
+        const refundPoints = Math.max(0, Math.round((Math.abs(redeemItem.amount) - pointsCut) * 100) / 100)
+        if (!alreadyRefunded && refundPoints > 0) {
           const { data: freshCust } = await supabase.from('customers').select('c_coins').eq('id', cust.id).single()
           const currentCoins = freshCust?.c_coins ?? cust.c_coins ?? 0
           const newBal = Math.round((currentCoins + refundPoints) * 100) / 100
@@ -756,7 +763,12 @@ export async function refundPointsForDoc(
   //    booking id lets a re-paid booking's NEW bill still refund while the earlier
   //    bill isn't refunded twice; the [bookingId] suffix keeps deletes-with-reused-
   //    numbers from false-matching a different booking's stale credit.
-  if (total > 0 && wasPaid) {
+  // Already given back when the booking was moved to a cheaper slot (see
+  // rescheduleRefund.ts): held back, money first, then redeemed points.
+  const hold = wasPaid ? await rescheduleHoldBack(doc.notes, cust.id) : 0
+  const money = Math.max(0, Math.round((total - hold) * 100) / 100)
+  const pointsCut = Math.max(0, Math.round((hold - total) * 100) / 100)
+  if (money > 0 && wasPaid) {
     const guard = refundBookingId
       ? supabase.from('c_coins_transactions').select('id').eq('customer_id', cust.id).eq('type', 'earned')
           .eq('description', `Refund credit from ${doc.number} [${refundBookingId}]`).limit(1)
@@ -764,16 +776,16 @@ export async function refundPointsForDoc(
           .eq('description', `Refund credit from ${doc.number}`).limit(1)
     const { data: priorCredit } = await guard
     if (!priorCredit?.length) {
-      const creditBalance = Math.round(((cust.c_coins ?? 0) + total) * 100) / 100
+      const creditBalance = Math.round(((cust.c_coins ?? 0) + money) * 100) / 100
       await supabase.from('customers').update({ c_coins: creditBalance }).eq('id', cust.id)
       const description = refundBookingId
         ? `Refund credit from ${doc.number} [${refundBookingId}]`
         : `Refund credit from ${doc.number}`
       await supabase.from('c_coins_transactions').insert({
-        tenant_id: tenantId, customer_id: cust.id, amount: total, type: 'earned', description,
+        tenant_id: tenantId, customer_id: cust.id, amount: money, type: 'earned', description,
       })
       cust.c_coins = creditBalance
-      creditedTxns.push({ amount: total, type: 'earned', description })
+      creditedTxns.push({ amount: money, type: 'earned', description })
     }
   }
 
@@ -799,8 +811,8 @@ export async function refundPointsForDoc(
         const refundCount = (priorTxns ?? []).filter((t: any) => t.type === 'earned' && !String(t.description ?? '').startsWith('Refund credit from')).length
         alreadyRefunded = refundCount >= deductCount
       }
-      if (!alreadyRefunded) {
-        const refundPoints = Math.abs(redeemItem.amount)
+      const refundPoints = Math.max(0, Math.round((Math.abs(redeemItem.amount) - pointsCut) * 100) / 100)
+      if (!alreadyRefunded && refundPoints > 0) {
         const { data: freshCust } = await supabase.from('customers').select('c_coins').eq('id', cust.id).single()
         const currentCoins = freshCust?.c_coins ?? cust.c_coins ?? 0
         const newBal = Math.round((currentCoins + refundPoints) * 100) / 100

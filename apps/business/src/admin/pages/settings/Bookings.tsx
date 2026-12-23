@@ -1,6 +1,6 @@
 // Settings → Bookings, as the web's BookingsSettings: multiple bookings,
-// special discount and the cancellation fee.
-import { Ban, CalendarDays, Percent } from 'lucide-react-native';
+// special discount, the cancellation fee and customer reschedule.
+import { Ban, CalendarClock, CalendarDays, Percent } from 'lucide-react-native';
 import { useRef } from 'react';
 import { Text, View } from 'react-native';
 import { tell } from '../../dialogs';
@@ -27,6 +27,7 @@ export function BookingsSettings({ tenantId }: { tenantId: string }) {
   const cancelFeeOn = s?.booking_cancel_fee_enabled ?? false
   const sdOn      = s?.special_discount_enabled ?? false
   const waiveMember = s?.booking_cancel_fee_waive_member ?? false
+  const rescheduleOn = s?.booking_reschedule_enabled ?? false
 
   return (
     <View style={{ width: '100%', maxWidth: 672 }}>
@@ -88,6 +89,28 @@ export function BookingsSettings({ tenantId }: { tenantId: string }) {
               <Text style={{ fontWeight: '700' }}> Settings → General → Time Zone</Text>. It decides the cancellation
               window and when reminders go out, so it is worth having right.
             </Text>
+          </Sub>
+        )}
+      </SettingCard>
+
+      <SettingCard icon={CalendarClock} title="Customer Reschedule" subtitle="Let customers move their own booking to another date and time"
+        action={<Toggle on={rescheduleOn} onChange={v => save({ booking_reschedule_enabled: v })} />}>
+        <RowText title="Reschedule button on the booking card">
+          When on, customers see Reschedule on their booking (account page and app): they pick a
+          new date, then a time that is free, and confirm. Once per booking. The team is assigned
+          again for the new time (a customer who chose their cleaner picks again from who is free);
+          drivers come off and you are alerted to assign them again. A dearer time shows the
+          difference as amount due; a cheaper one returns the difference as credit straight away,
+          and any later refund of that booking holds it back.
+        </RowText>
+        {rescheduleOn && (
+          <Sub>
+            <View>
+              <FieldLabel>Allowed up to (hours before booking)</FieldLabel>
+              <NumBox defaultValue={s?.booking_reschedule_hours ?? 24} suffix="hours"
+                onChangeText={t => saveDebounced({ booking_reschedule_hours: Math.max(0, +t || 0) })} />
+              <Note>Inside this many hours of the start, the button goes away and the customer contacts you instead. 0 = up to the start.</Note>
+            </View>
           </Sub>
         )}
       </SettingCard>

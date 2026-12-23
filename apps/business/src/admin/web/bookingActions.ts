@@ -6,6 +6,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { supabase } from '../supabase'
+import { rescheduleHoldBack } from './rescheduleRefund'
 import { ask, tell } from '../dialogs'
 import { isMemberOnDate, priceMemberAddonSet, resolveSlotPrice } from '../calendar'
 import { useCreateCashBill, useCreateInvoice, useUpdateBooking, useDeleteBooking, markBookingDeleting, unmarkBookingDeleting, createRefundNote, invalidateBilling, refundPointsForDoc } from './billing'
@@ -74,6 +75,9 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
     // freshly re-paid one, which the previous booking-id-only guard could not.
     // number → most-recent refund-credit timestamp for this booking.
     const refundedAt = new Map<string, string>()
+    // Already credited back when the customer moved this booking to a cheaper
+    // slot (rescheduleRefund.ts) — held back below, never paid twice.
+    let rsHold = 0
     {
       let guardCustId = (apptRow?.customer_id as string | null) ?? null
       if (!guardCustId) {
@@ -86,6 +90,7 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
         }
       }
       if (guardCustId) {
+        rsHold = await rescheduleHoldBack(`[${bookingId}]`, guardCustId)
         const { data: priorCredits } = await supabase.from('c_coins_transactions')
           .select('description, created_at').eq('customer_id', guardCustId).eq('type', 'earned')
           .ilike('description', `%from %[${bookingId}]%`)
@@ -107,6 +112,7 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
       return !(ts && String((d as any).created_at ?? '') <= ts)
     })
 
+    let rsLeft = rsHold
     for (const matchDoc of docsToRefund) {
       const prevPayStatus = matchDoc.payment_status
       const c = classifyDoc(matchDoc)
@@ -141,19 +147,22 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
               // 1. Money share back as points — guarded on THIS bill's own prior
               //    credit (document number + booking id), so a re-paid booking's
               //    new bill still gets refunded while the old one isn't refunded twice.
-              if (wantMoney) {
+              const takeMoney = wantMoney ? Math.min(rsLeft, c.slotSumWithTax) : 0
+              rsLeft = Math.round((rsLeft - takeMoney) * 100) / 100
+              const moneyAmt = Math.round((c.slotSumWithTax - takeMoney) * 100) / 100
+              if (wantMoney && moneyAmt > 0) {
                 const { data: priorCredit } = await supabase.from('c_coins_transactions')
                   .select('id').eq('customer_id', cust.id).eq('type', 'earned')
                   .eq('description', `Refund credit from ${matchDoc.document_number} [${bookingId}]`).limit(1)
                 if (!priorCredit?.length) {
-                  const newBal = Math.round(((cust.c_coins ?? 0) + c.slotSumWithTax) * 100) / 100
+                  const newBal = Math.round(((cust.c_coins ?? 0) + moneyAmt) * 100) / 100
                   await supabase.from('customers').update({ c_coins: newBal }).eq('id', cust.id)
                   cust.c_coins = newBal
                   const description = `Refund credit from ${matchDoc.document_number} [${bookingId}]`
                   await supabase.from('c_coins_transactions').insert({
-                    tenant_id: tenantId, customer_id: cust.id, amount: c.slotSumWithTax, type: 'earned', description,
+                    tenant_id: tenantId, customer_id: cust.id, amount: moneyAmt, type: 'earned', description,
                   })
-                  creditedTxns.push({ amount: c.slotSumWithTax, type: 'earned', description })
+                  creditedTxns.push({ amount: moneyAmt, type: 'earned', description })
                 }
               }
               // 2. The slot's redeemed points back — only while this booking's
@@ -166,15 +175,18 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
                 // from …" credit is also 'earned' but returns cash, not points.
                 const deducts = (txns ?? []).filter(t => t.type === 'deducted' && /redeem/i.test(String(t.description ?? ''))).length
                 const refunds = (txns ?? []).filter(t => t.type === 'earned' && !String(t.description ?? '').startsWith('Refund credit from')).length
-                if (deducts > refunds) {
-                  const newBal = Math.round(((cust.c_coins ?? 0) + slotRedeem) * 100) / 100
+                const takePts = Math.min(rsLeft, slotRedeem)
+                rsLeft = Math.round((rsLeft - takePts) * 100) / 100
+                const ptsAmt = Math.round((slotRedeem - takePts) * 100) / 100
+                if (deducts > refunds && ptsAmt > 0) {
+                  const newBal = Math.round(((cust.c_coins ?? 0) + ptsAmt) * 100) / 100
                   await supabase.from('customers').update({ c_coins: newBal }).eq('id', cust.id)
                   cust.c_coins = newBal
                   const description = `Redeemed points refunded from ${matchDoc.document_number} [${bookingId}]`
                   await supabase.from('c_coins_transactions').insert({
-                    tenant_id: tenantId, customer_id: cust.id, amount: slotRedeem, type: 'earned', description,
+                    tenant_id: tenantId, customer_id: cust.id, amount: ptsAmt, type: 'earned', description,
                   })
-                  creditedTxns.push({ amount: slotRedeem, type: 'earned', description })
+                  creditedTxns.push({ amount: ptsAmt, type: 'earned', description })
                 }
               }
               // cust.c_coins is the running post-credit balance — send it + the
@@ -234,6 +246,9 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
         }
         // Withheld cancellation fee → a NEGATIVE line so the Refunds document
         // reads +refund − fee = net credited, matching the customer flow.
+        // Credited back already at a reschedule → a NEGATIVE line, so the
+        // document reads what actually went back now.
+        if (rsHold > 0) items.push({ description: `Refunded earlier at reschedule · ${bk}`, amount: -rsHold })
         if ((opts?.cancelFee ?? 0) > 0) items.push({ description: `Cancellation fee · ${bk}`, amount: -(opts!.cancelFee!) })
         const first = docsToRefund[0]
         await createRefundNote(tenantId, {
@@ -920,7 +935,7 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
               .ilike('description', `Refund credit from %[${id}]%`).limit(1)
             if (priorCredit?.length) moneyDocs = []
           }
-          const moneyRefund = moneyDocs.reduce((s, x) => s + x.amt, 0)
+          let moneyRefund = moneyDocs.reduce((s, x) => s + x.amt, 0)
 
           // Redeemed-points refund: the latest deduction — but only if this
           // booking's redeemed points haven't already been returned (a prior
@@ -936,6 +951,18 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
             const deductCount = (bookingTxns ?? []).filter(t => t.type === 'deducted' && /redeem/i.test(String(t.description ?? ''))).length
             const refundCount = (bookingTxns ?? []).filter(t => t.type === 'earned' && !String(t.description ?? '').startsWith('Refund credit from')).length
             if (refundCount >= deductCount) redeemedAmt = 0
+          }
+          // Already credited back when the customer moved this booking to a
+          // cheaper slot (rescheduleRefund.ts): money first, then points.
+          {
+            let left = await rescheduleHoldBack(`[${id}]`, cust.id)
+            if (left > 0) {
+              const r2 = (n: number) => Math.round(n * 100) / 100
+              moneyDocs = moneyDocs.map(x => { const take = Math.min(left, x.amt); left = r2(left - take); return { ...x, amt: r2(x.amt - take) } })
+                .filter(x => x.amt > 0.001)
+              moneyRefund = moneyDocs.reduce((s, x) => s + x.amt, 0)
+              if (left > 0) redeemedAmt = Math.max(0, r2(redeemedAmt - left))
+            }
           }
 
           if (moneyRefund > 0 || redeemedAmt > 0) {

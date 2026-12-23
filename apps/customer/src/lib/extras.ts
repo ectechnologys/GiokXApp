@@ -470,3 +470,20 @@ export function supportSendImage(token: string, threadId: string, f: { uri: stri
   form.append('file', filePart(f));
   return postEarly<{ message: ChatMessage }>('customer-support', token, form);
 }
+
+// ── Customer reschedule (2026-12-23) — web customerApi rescheduleDays… ──────
+export interface RescheduleDay { date: string; open: boolean; current: boolean }
+export interface RescheduleTime {
+  time: string; label: string; available: boolean; current: boolean;
+  cleaners: Array<{ id: string; name: string; label: string }>;
+}
+export interface ReschedulePrice { old_total: number; new_total: number; paid: number; refund: number; due: number }
+export const rescheduleDays = (token: string, bookingId: string) =>
+  postJson<{ days: RescheduleDay[]; current: { date: string; time: string }; chose_cleaner: boolean }>('customer-reschedule-booking', token, { booking_id: bookingId, action: 'days' });
+export const rescheduleTimes = (token: string, bookingId: string, date: string) =>
+  postJson<{ times: RescheduleTime[]; pax: number; chose_cleaner: boolean }>('customer-reschedule-booking', token, { booking_id: bookingId, action: 'times', date });
+export const reschedulePreview = (token: string, bookingId: string, date: string, time: string) =>
+  postJson<{ price: ReschedulePrice }>('customer-reschedule-booking', token, { booking_id: bookingId, action: 'preview', date, time });
+export const rescheduleConfirm = (token: string, bookingId: string, date: string, time: string, requestedMaidId: string | null) =>
+  postJson<{ ok: true; date: string; time: string; price: ReschedulePrice; credit_balance: number | null; team_assigned: boolean }>(
+    'customer-reschedule-booking', token, { booking_id: bookingId, action: 'confirm', date, time, requested_maid_id: requestedMaidId });

@@ -3,13 +3,14 @@
 // inside the row, with no separate detail page.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { CalendarPlus, Camera, CheckCircle2, Clock, CreditCard, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
+import { CalendarClock, CalendarPlus, Camera, CheckCircle2, Clock, CreditCard, Download, ExternalLink, MapPin, Plus, Star, Users, X, Zap } from 'lucide-react-native';
 import { memo, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CrewModal } from '@/components/booking/Crew';
 import { AddonPickerSheet, BookingPaySheet } from '@/components/booking/BookingSheets';
+import { RescheduleSheet } from '@/components/booking/RescheduleSheet';
 import { VanPills, markBookingPaid, usePayment } from '@/components/booking/Extras';
 import { CARD_MIN, cardLabel } from '@/lib/cards';
 import { Badge } from '@/components/web';
@@ -92,6 +93,9 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   const [payMsg, setPayMsg] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  // Three buttons share the photo row when Reschedule shows: tighter padding.
+  const moveBtn = !!b.can_reschedule && !muted;
   const [crewOpen, setCrewOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -300,13 +304,19 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
               {photos.length >= MAX_PHOTOS
                 ? <Text style={styles.maxText}>{t('Max {n} photos', { n: MAX_PHOTOS })}</Text>
                 : (
-                  <Pressable onPress={addPhoto} disabled={uploading} style={[styles.ghostBtn, { flex: 1 }, uploading && { opacity: 0.6 }]}>
+                  <Pressable onPress={addPhoto} disabled={uploading} style={[styles.ghostBtn, { flex: 1 }, moveBtn && styles.ghostTight, uploading && { opacity: 0.6 }]}>
                     {uploading ? <ActivityIndicator size={12} color={bf.ink3} /> : <Camera size={15} color={bf.ink3} strokeWidth={2.2} />}
-                    <Text style={styles.ghostText}>{uploading ? t('Uploading…') : t('Add photo')}</Text>
+                    <Text style={styles.ghostText} numberOfLines={1}>{uploading ? t('Uploading…') : t('Add photo')}</Text>
                   </Pressable>
                 )}
+              {moveBtn && (
+                <Pressable onPress={() => setMoveOpen(true)} style={[styles.ghostBtn, styles.ghostTight]}>
+                  <CalendarClock size={15} color={bf.ink3} strokeWidth={2.2} />
+                  <Text style={styles.ghostText}>{t('Reschedule')}</Text>
+                </Pressable>
+              )}
               {onCancel && (
-                <Pressable onPress={() => onCancel(b)} disabled={cancelling} style={[styles.ghostBtn, styles.cancelBtn, cancelling && { opacity: 0.6 }]}>
+                <Pressable onPress={() => onCancel(b)} disabled={cancelling} style={[styles.ghostBtn, styles.cancelBtn, moveBtn && styles.ghostTight, cancelling && { opacity: 0.6 }]}>
                   {cancelling ? <ActivityIndicator size={12} color={bf.danger} /> : <X size={15} color={bf.danger} strokeWidth={2.4} />}
                   <Text style={[styles.ghostText, { color: bf.danger }]}>{t('Cancel')}</Text>
                 </Pressable>
@@ -398,6 +408,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
 
       {/* Add add-ons / Pay for booking — centred, like the web */}
       {addOpen && <AddonPickerSheet b={b} token={token} onClose={() => setAddOpen(false)} onResult={setPayMsg} />}
+      {moveOpen && <RescheduleSheet b={b} token={token} timeFormat={timeFormat} onClose={() => setMoveOpen(false)} />}
       {payOpen && <BookingPaySheet b={b} token={token} onClose={() => setPayOpen(false)} onResult={setPayMsg} />}
 
       {pay.dialog}
@@ -467,6 +478,7 @@ const styles = StyleSheet.create({
   photoActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   maxText: { flex: 1, fontSize: 12.5, color: bf.muted2, fontWeight: '600' },
   ghostBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: bf.line, borderRadius: 12, paddingHorizontal: 14, height: 40, backgroundColor: '#fff' },
+  ghostTight: { paddingHorizontal: 10, gap: 5 },
   cancelBtn: { borderColor: 'rgba(164,56,31,0.25)', backgroundColor: 'rgba(164,56,31,0.04)' },
   ghostText: { fontSize: 13.5, fontWeight: '700', color: bf.ink3 },
   timeline: { paddingTop: 12, borderTopWidth: 1, borderTopColor: bf.line },

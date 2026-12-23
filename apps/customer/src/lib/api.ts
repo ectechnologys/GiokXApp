@@ -166,6 +166,10 @@ export interface CustomerBooking {
   team_arrived_at?: string | null;
   team_started_at?: string | null;
   team_completed_at?: string | null;
+  /** The Reschedule button shows (2026-12-23): setting on, not moved yet,
+   *  not begun, not inside the cutoff. */
+  can_reschedule?: boolean;
+  rescheduled?: boolean;
   assignees?: BookingAssignee[];
 }
 
