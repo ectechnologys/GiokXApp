@@ -226,7 +226,7 @@ export function SummaryCard(p: SummaryProps) {
   );
 }
 
-function PointsRedeemControl({ name, balance, whole, use, onToggle, amount, onAmount, total }: PointsProps & { total: number }) {
+export function PointsRedeemControl({ name, balance, whole, use, onToggle, amount, onAmount, total }: PointsProps & { total: number }) {
   const { t } = useT();
   const round2 = (n: number) => Math.round(n * 100) / 100;
   const maxRedeem = redeemCap(balance, total, whole);

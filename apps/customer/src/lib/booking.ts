@@ -183,6 +183,9 @@ export const getCoins = (token: string) =>
     membership?: import('@/lib/extras').MembershipConfig | null;
     /** Membership sign-up / extension invoices (last 3 months), newest first. */
     membership_invoices?: { number: string; issue_date: string; label: string; amount: number }[];
+    /** Paying a booking's balance with credit (Pay sheet): Settings → Payment's
+     *  redemption switch, and whether only whole ringgit can be used. */
+    redeem?: { enabled: boolean; whole: boolean };
   }>(
     'customer-auth', { action: 'get-coins' }, token,
   );

@@ -14,9 +14,9 @@ import { VanPills, usePayment } from '@/components/booking/Extras';
 import { CARD_MIN, cardLabel } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
-import { deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
+import { bookingCreditMax, deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, getLang, t, useT } from '@/lib/i18n';
-import { queryClient } from '@/lib/queries';
+import { queryClient, useCoins } from '@/lib/queries';
 import { addBookingReminder, isUpcoming } from '@/lib/reminder';
 import { accent, accentDeep, bf, gray } from '@/lib/theme';
 import { openLight } from '@/lib/payReturn';
@@ -102,10 +102,13 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
   const [revBusy, setRevBusy] = useState(false);
   const [revErr, setRevErr] = useState<string | null>(null);
 
+  // Credit toward the balance (2026-12-23): the Pay sheet opens for it too.
+  const coins = useCoins().data;
+  const creditMax = bookingCreditMax(b, coins?.redeem ? { enabled: coins.redeem.enabled, whole: coins.redeem.whole !== false, balance: Math.max(0, Number(coins.balance ?? 0)) } : null);
   const doPay = async () => {
     setPayMsg(null);
     // With a saved card: the web "Pay for booking" sheet (card or another way).
-    if (pay.card && b.outstanding_amount >= CARD_MIN) { setPayOpen(true); return; }
+    if ((pay.card && b.outstanding_amount >= CARD_MIN) || creditMax > 0) { setPayOpen(true); return; }
     setPaying(true);
     try {
       const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard), b.outstanding_amount);

@@ -14,7 +14,11 @@ import { usePayment } from '@/components/booking/Extras';
 import { cardLabel } from '@/lib/cards';
 import { GOLD_TEXT } from '@/components/GoldFill';
 import type { CustomerBooking } from '@/lib/api';
-import { addonOptionPrices, getAddonOptions, startAddonPayment, startBookingPayment, startCancelFeePayment } from '@/lib/extras';
+import { addonOptionPrices, bookingCreditMax, getAddonOptions, startAddonPayment, startBookingPayment, startCancelFeePayment } from '@/lib/extras';
+import { PointsRedeemControl } from '@/components/bookflow/SummaryCard';
+import { redeemClamp } from '@/components/bookflow/atoms';
+import { CARD_MIN } from '@/lib/cards';
+import { queryClient, useCoins } from '@/lib/queries';
 import { ApiError } from '@/lib/api';
 import { fmtBookingDate, nameOf, t } from '@/lib/i18n';
 import { bf } from '@/lib/theme';
@@ -56,19 +60,47 @@ function FootText({ small, big }: { small: string; big: string }) {
   );
 }
 
-/** Pay an unpaid booking — the web "Pay for booking" sheet. */
+/** Pay an unpaid booking — the web "Pay for booking" sheet. With credit
+ *  (2026-12-23): "Use my <credits>" takes as much as it can (the customer may
+ *  lower it); the rest is paid by the saved card or another way, and credit
+ *  covering it all pays the booking at once. */
 export function BookingPaySheet({ b, token, onClose, onResult }: {
   b: CustomerBooking; token: string; onClose: () => void; onResult: (msg: string) => void;
 }) {
   const pay = usePayment(token, { choiceShown: true });
+  const coins = useCoins().data;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const amount = b.outstanding_amount;
+  const creditCfg = coins?.redeem ? { enabled: coins.redeem.enabled, whole: coins.redeem.whole !== false, balance: Math.max(0, Number(coins.balance ?? 0)) } : null;
+  const maxCredit = bookingCreditMax(b, creditCfg);
+  const canCredit = maxCredit > 0;
+  const creditName = coins?.points_name || t('Credits');
+  const [useCredit, setUseCredit] = useState(canCredit);
+  const [creditAmt, setCreditAmt] = useState<number | null>(null);
+  // The coins answer may land after the sheet opens: tick it then.
+  const [seen, setSeen] = useState(canCredit);
+  if (canCredit && !seen) { setSeen(true); setUseCredit(true); }
+  const credit = useCredit && canCredit && creditCfg ? redeemClamp(creditAmt ?? maxCredit, maxCredit, creditCfg.whole, amount) : 0;
+  const rest = Math.max(0, Math.round((amount - credit) * 100) / 100);
+  const allCredit = credit > 0 && rest <= 0;
+  const cardOk = !!pay.card && !allCredit && rest >= CARD_MIN;
 
   const go = async () => {
     setBusy(true); setErr(null);
     try {
-      const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard), amount);
+      if (allCredit) {
+        await startBookingPayment(token, b.id, false, credit);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['bookings'] }),
+          queryClient.invalidateQueries({ queryKey: ['coins'] }),
+        ]);
+        onResult(t('Paid with {points} — your booking is now marked paid.', { points: creditName }));
+        onClose();
+        return;
+      }
+      // Under the card minimum run() takes the payment page itself.
+      const out = await pay.run(byCard => startBookingPayment(token, b.id, byCard, credit), rest);
       if (out === 'cancelled') return;
       onResult(out === 'done' ? t('Payment received — your booking is now marked paid.') : t("The payment didn't complete — nothing was charged."));
       onClose();
@@ -82,7 +114,7 @@ export function BookingPaySheet({ b, token, onClose, onResult }: {
   return (
     <Sheet open onClose={() => { if (!busy) onClose(); }}>
       <SheetHead kicker={t('Payment')} title={t('Pay for booking')} onClose={() => { if (!busy) onClose(); }} />
-      <ScrollView style={st.scroll} contentContainerStyle={st.body}>
+      <ScrollView style={st.scroll} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         <View style={st.due}>
           <View style={st.dueTop}>
             <Text style={st.dueK}>{t('Amount due')}</Text>
@@ -91,17 +123,29 @@ export function BookingPaySheet({ b, token, onClose, onResult }: {
           <Text style={st.dueAmt}>RM {rm(amount)}</Text>
           <Text style={st.dueSub} numberOfLines={1}>{nameOf(b.service_name)} · {fmtBookingDate(b.booking_date)}</Text>
         </View>
+        {canCredit && creditCfg && (
+          <PointsRedeemControl name={creditName} enabled balance={creditCfg.balance} whole={creditCfg.whole}
+            use={useCredit} onToggle={setUseCredit} amount={creditAmt} onAmount={setCreditAmt} applied={credit} total={amount} />
+        )}
+        {credit > 0 && (
+          <View style={st.creditLine}>
+            <Text style={st.creditK}>{creditName}</Text>
+            <Text style={st.creditV}>− RM {rm(credit)}</Text>
+          </View>
+        )}
         {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
-        <PayChoice pay={pay} />
+        {cardOk && <PayChoice pay={pay} />}
         {pay.waiting && <Waiting onCancel={pay.cancel} />}
-        {!pay.useCard && <Text style={st.note}>{t("You'll be redirected to our secure payment page.")}</Text>}
+        {!allCredit && !(cardOk && pay.useCard) && <Text style={st.note}>{t("You'll be redirected to our secure payment page.")}</Text>}
       </ScrollView>
       {pay.dialog}
       <DarkFoot>
-        <FootText small={t('To pay')} big={`RM ${rm(amount)}`} />
-        <GoldButton onPress={go} disabled={pay.waiting} busy={busy && !pay.dialog && !pay.waiting}
+        <FootText small={t('To pay')} big={`RM ${rm(rest)}`} />
+        <GoldButton onPress={go} disabled={pay.waiting || (useCredit && canCredit && credit <= 0)} busy={busy && !pay.dialog && !pay.waiting}
           icon={<Zap size={15} color={GOLD_TEXT} strokeWidth={2.5} />}
-          label={busy && !pay.dialog ? (pay.useCard ? t('Charging…') : t('Redirecting…')) : t('Pay now')} />
+          label={busy && !pay.dialog
+            ? (allCredit ? t('Paying…') : cardOk && pay.useCard ? t('Charging…') : t('Redirecting…'))
+            : allCredit ? t('Pay with {points}', { points: creditName }) : t('Pay now')} />
       </DarkFoot>
     </Sheet>
   );
@@ -261,6 +305,9 @@ const st = StyleSheet.create({
   err: { borderRadius: 12, backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 8 },
   errText: { fontSize: 14, color: '#dc2626' },
   note: { fontSize: 12.5, color: bf.muted, textAlign: 'center', marginTop: 2 },
+  creditLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4 },
+  creditK: { fontSize: 14, color: bf.ink3 },
+  creditV: { fontSize: 14, fontWeight: '700', color: '#047857' },
   noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 4, marginTop: 2 },
   empty: { paddingVertical: 24, textAlign: 'center', fontSize: 15, color: bf.muted },
   footSmall: { fontSize: 12.5, color: '#b9b3a3' },

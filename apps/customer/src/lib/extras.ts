@@ -107,11 +107,29 @@ export async function payWithHitPay(token: string, checkoutUrl: string, hold: st
 
 // ── Pay a balance / add add-ons ──────────────────────────────────────────────
 
-/** Settles a booking's outstanding amount (server computes the amount). */
-export const startBookingPayment = (token: string, bookingId: string, useSavedCard = false) =>
-  postJson<{ ok: true; checkout_url: string; hold_token: string; amount: number; paid_by_card?: boolean }>('payments-start', token, {
+/** Settles a booking's outstanding amount (server computes the amount).
+ *  `credit`: put that much credit toward it first (the server clamps it);
+ *  credit covering it all settles the booking at once (`free`). */
+export const startBookingPayment = (token: string, bookingId: string, useSavedCard = false, credit = 0) =>
+  postJson<{ ok: true; checkout_url?: string; hold_token: string; amount: number; paid_by_card?: boolean; paid_in_full?: boolean; credit_used?: number }>('payments-start', token, {
     return_origin: returnOrigin, pay_booking_id: bookingId, ...(useSavedCard ? { use_saved_card: true } : {}),
-  });
+    ...(credit > 0 ? { use_credit: true, credit_amount: credit } : {}),
+  }).then(r => ({ ...r, free: r.paid_in_full === true }));
+
+/** Credit can go toward this booking's balance on the Pay sheet: unpaid,
+ *  no credit used on it yet, and something left after the gateway minimum
+ *  (the server's rule, payments-start). */
+export function bookingCreditMax(b: { payment_status?: string | null; redeemed_amount?: number | null; outstanding_amount: number },
+  c: { enabled: boolean; whole: boolean; balance: number } | null): number {
+  if (!c?.enabled || ['paid', 'cash'].includes(String(b.payment_status ?? '')) || (b.redeemed_amount ?? 0) > 0) return 0;
+  const due = b.outstanding_amount;
+  if (!(due > 0) || !(c.balance > 0)) return 0;
+  const cap = Math.round(Math.min(c.balance, due) * 100) / 100;
+  let r = c.whole && c.balance < due ? Math.floor(cap) : cap;
+  const left = (x: number) => Math.round((due - x) * 100) / 100;
+  if (r > 0 && left(r) > 0 && left(r) < 0.3) { r = Math.floor(r); while (r > 0 && left(r) > 0 && left(r) < 0.3) r -= 1; }
+  return Math.max(0, r);
+}
 
 export interface AddonOption {
   id: string;
