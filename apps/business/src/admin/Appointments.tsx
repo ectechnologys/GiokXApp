@@ -340,7 +340,7 @@ export function Appointments() {
 
   // The web's billing lookups and status / payment actions.
   const maps = useCalendarMaps(tenantId);
-  const { membershipMap, redeemMap, bookingBillingMap, _redeemMapReady, _billingMapReady, paidSnapshotsReady, snapshotsAt } = maps;
+  const { membershipMap, redeemMap, bookingBillingMap, _redeemMapReady, _billingMapReady, paidSnapshotsReady, snapshotsAt, rescheduledMap } = maps;
   const bookingPaidSnapshots = maps.bookingPaidSnapshots as any;
   const bookingBilledTotalMap: Record<string, number> = bookingPaidSnapshots.billedTotal ?? {};
   const bookingPkgAppliedMap: Record<string, number> = bookingPaidSnapshots.pkgApplied ?? {};
@@ -1029,6 +1029,8 @@ export function Appointments() {
     const sdCard = Math.max(0, Number((b as any).special_discount_amount ?? 0) || 0);
     const currentTotal = Math.max(0, Math.round((servicePriceForCard + addonSum - sdCard) * 100) / 100);
     const hasAddonBalanceAfterPaid = badgeMapsReady && isPaidStatus && addonSum > 0 && (currentTotal - effectiveBilledTotal) > 0.01;
+    // Rescheduled to a dearer slot/service after paying: the difference is owed.
+    const hasRescheduleBalance = badgeMapsReady && isPaidStatus && !!rescheduledMap[b.id] && (currentTotal - effectiveBilledTotal) > 0.01;
     // Same idea for a fully-redeemed booking: an addon added after the
     // redemption is an unpaid balance.
     const isFullyRedeemed = b.payment_status === 'redemption' && billingStatus === 'redemption';
@@ -1043,6 +1045,7 @@ export function Appointments() {
       : b.payment_status === 'refund' && redeemedAmt > 0 ? 'unpaid' // re-redeemed after refund (booking not yet updated)
       : hasAddonBalance ? 'unpaid'
       : hasAddonBalanceAfterPaid ? 'unpaid'
+      : hasRescheduleBalance ? 'unpaid'
       : b.payment_status;
   }, [badgeMapsReady, bookingBillingMap, redeemMap, bookingBilledTotalMap, bookingPkgAppliedMap, addonMetaMap,
     memberAddonMode, services, peakRules]);
@@ -1339,6 +1342,7 @@ export function Appointments() {
             initialPkgApplied={snap.pkgApplied[fresh.id] ?? 0}
             initialBilledBreakdown={snap.breakdown[fresh.id]}
             initialBills={snap.bills[fresh.id]}
+            rescheduled={rescheduledMap[fresh.id]}
             onClose={() => setSelected(null)}
             onStatusChange={(id, st) => { void actions.handleStatusChange(id, st); }}
             onPaymentChange={(id, p) => { void actions.handlePaymentChangeSafe(id, p); }}

@@ -252,8 +252,33 @@ export function useCalendarMaps(tenantId: string) {
     },
     staleTime: 5000,
   })
+  // Bookings the customer rescheduled (customer-reschedule-booking): a paid one
+  // is NOT price-locked to its bill — dearer shows a Balance Due, cheaper shows
+  // the credit returned (refund). Web AppointmentsPage rescheduledMap.
+  const { data: rescheduledMap = {} } = useQuery({
+    queryKey: ['booking-rescheduled', tenantId],
+    queryFn: async () => {
+      const { data: rows } = await supabase.from('appointments')
+        .select('id').eq('tenant_id', tenantId).gt('customer_reschedule_count', 0)
+      const map: Record<string, { refund: number }> = {}
+      for (const r of rows ?? []) map[(r as any).id] = { refund: 0 }
+      const ids = Object.keys(map)
+      if (ids.length) {
+        const { data: tx } = await supabase.from('c_coins_transactions')
+          .select('appointment_id,amount').eq('tenant_id', tenantId)
+          .in('appointment_id', ids).ilike('description', 'Reschedule refund%')
+        for (const t of tx ?? []) {
+          const m = map[(t as any).appointment_id]
+          if (m) m.refund = Math.round((m.refund + Math.abs(Number((t as any).amount) || 0)) * 100) / 100
+        }
+      }
+      return map
+    },
+    enabled: !!tenantId,
+    staleTime: 5000,
+  })
   return {
     membershipMap, redeemMap, _redeemMapReady, bookingBillingMap, _billingMapReady,
-    bookingPaidSnapshots, paidSnapshotsReady, snapshotsAt,
+    bookingPaidSnapshots, paidSnapshotsReady, snapshotsAt, rescheduledMap,
   }
 }

@@ -39,7 +39,7 @@ type Bill = { id: string; payment_status: 'paid' | 'cash' | 'redemption'; total_
 export function AppointmentDetail({
   booking: b, onClose, initialPointsRedeemed = 0, initialIsMember = false, initialAddonsMember,
   initialBilledTotal = 0, initialBilledTax = 0, initialBilledSubtotal, initialBilledTaxRate, initialBilledTaxMode,
-  initialPkgApplied = 0, initialBilledBreakdown, initialBills, initialCustPrefs, onStatusChange, onPaymentChange, onEdit, onDelete,
+  initialPkgApplied = 0, initialBilledBreakdown, initialBills, rescheduled, initialCustPrefs, onStatusChange, onPaymentChange, onEdit, onDelete,
 }: {
   booking: Booking
   onClose: () => void
@@ -56,6 +56,8 @@ export function AppointmentDetail({
   initialPkgApplied?: number
   initialBilledBreakdown?: Breakdown
   initialBills?: Bill[]
+  /** Set when the customer rescheduled this booking; refund = credit returned then. */
+  rescheduled?: { refund: number }
   /** Per-customer preferences/coins/membership snapshot from the parent's tenant-wide
    *  membership map (web initialCustPrefs). Seeds the prefs query so the header
    *  (crown, coin badge, preference chips) renders in its final shape on the first frame. */
@@ -163,6 +165,8 @@ export function AppointmentDetail({
   const servicePrice = (() => {
     if (localPayment !== 'paid' && localPayment !== 'cash') return listServicePrice;
     if (bookingAddons.length > 0) return listServicePrice;
+    // Customer-rescheduled: priced as it now is (new date/service), not as billed.
+    if (rescheduled) return listServicePrice;
     const settled = billedTotalLocal + pointsRedeemed + pkgAppliedLocal;
     if (settled <= 0) return listServicePrice;
     // Prefer the invoice's exact PRE-tax subtotal (GROSS — the discount rides on the document).
@@ -749,14 +753,17 @@ export function AppointmentDetail({
                 const displayRows = [...rows];
                 if (effectiveBreakdown.paid - shownPaid > 0.001) displayRows.push({ id: 'floor-paid', label: 'Paid', method: 'paid', amt: effectiveBreakdown.paid - shownPaid });
                 if (effectiveBreakdown.cash - shownCash > 0.001) displayRows.push({ id: 'floor-cash', label: 'Cash', method: 'cash', amt: effectiveBreakdown.cash - shownCash });
+                // Credit returned when the customer moved it somewhere cheaper.
+                const rsRefund = rescheduled?.refund ?? 0;
                 const settled = pointsRedeemed + displayRows.reduce((t, r) => t + r.amt, 0);
-                const effectiveSettled = Math.max(settled, billedTotalLocal + pointsRedeemed);
+                const effectiveSettled = Math.max(settled, billedTotalLocal + pointsRedeemed) - rsRefund;
                 const nothingBilled = displayRows.length === 0 && billedTotalLocal <= 0 && pointsRedeemed === 0;
                 const balanceDue = nothingBilled ? 0 : Math.max(0, totalWithTax - effectiveSettled);
                 return (
                   <>
                     {displayRows.length > 0 ? displayRows.map((r) => <Row key={r.id} tone="green" label={`Balance Paid (${r.label})`} value={money(r.amt)} />)
                       : (pointsRedeemed === 0 && balanceDue === 0 && <Row tone="green" label={`Balance Paid (${localPayment === 'cash' ? 'Cash' : 'Paid'})`} value={money(totalWithTax)} />)}
+                    {rsRefund > 0.001 && <Row tone="green" label="Returned as credit (rescheduled)" value={`-${money(rsRefund)}`} />}
                     {balanceDue > 0.01 && <DueRow amount={money(balanceDue)} onPaid={() => handlePaymentChange('paid')} onCash={() => handlePaymentChange('cash')} />}
                   </>
                 );

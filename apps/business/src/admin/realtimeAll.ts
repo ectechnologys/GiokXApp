@@ -47,7 +47,7 @@ function groups(qc: QueryClient) {
     inv('booking-redeem-map'); inv('booking-billing-map')
     inv('booking-paid-snapshots'); inv('booking-billed-total')
     inv('booking-pkg-applied'); inv('booking-has-matching-pkg')
-    inv('booking-points-redeemed')
+    inv('booking-points-redeemed'); inv('booking-rescheduled')
   }
   const invalidateCustomerDerived = () => {
     inv('customers'); inv('customer-membership'); inv('customer-prefs')
