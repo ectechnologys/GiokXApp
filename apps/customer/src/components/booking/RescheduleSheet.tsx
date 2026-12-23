@@ -1,8 +1,9 @@
 // Customer Reschedule (2026-12-23) — the web RescheduleSheet in the booking
-// flow's look: pick a new date → a new time (a customer who chose their
-// cleaner picks again from who is free then) → confirm.
+// flow's look, in this order:
+//   date (up to 30 days) → service (those free that day) → time →
+//   team member (only when the picker applies, e.g. members) → confirm.
 // Server: customer-reschedule-booking.
-import { Check, ChevronLeft, ChevronRight, CalendarClock } from 'lucide-react-native';
+import { CalendarClock, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -10,22 +11,30 @@ import { DarkFoot, GoldButton, PickCard, Sheet, SheetHead } from '@/components/b
 import { GOLD_TEXT } from '@/components/GoldFill';
 import type { CustomerBooking } from '@/lib/api';
 import { ApiError } from '@/lib/api';
-import { rescheduleConfirm, rescheduleDays, reschedulePreview, rescheduleTimes, type ReschedulePrice, type RescheduleDay, type RescheduleTime } from '@/lib/extras';
+import {
+  rescheduleConfirm, rescheduleDays, reschedulePreview, rescheduleServices, rescheduleTimes,
+  type ReschedulePrice, type RescheduleDay, type RescheduleService, type RescheduleTime,
+} from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, fmtMonth, getLang, nameOf, t } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
 import { bf } from '@/lib/theme';
 
-type Step = 'date' | 'time' | 'confirm' | 'done';
+type Step = 'date' | 'service' | 'time' | 'maid' | 'confirm' | 'done';
+const ANY = '__any__';
 const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const GOLD = '#c3a46f';
 
 export function RescheduleSheet({ b, token, timeFormat, onClose }: {
   b: CustomerBooking; token: string; timeFormat: '12h' | '24h'; onClose: () => void;
 }) {
+  // The booking as it was when the sheet opened: the card (and so `b`) moves
+  // on confirm, but "From" must keep the old one.
+  const [orig] = useState(() => ({ date: b.booking_date, time: b.start_time, service: b.service_name }));
   const [step, setStep] = useState<Step>('date');
   const [days, setDays] = useState<RescheduleDay[] | null>(null);
-  const [choseCleaner, setChoseCleaner] = useState(false);
   const [date, setDate] = useState<string | null>(null);
+  const [services, setServices] = useState<RescheduleService[] | null>(null);
+  const [service, setService] = useState<RescheduleService | null>(null);
   const [times, setTimes] = useState<RescheduleTime[] | null>(null);
   const [time, setTime] = useState<string | null>(null);
   const [maid, setMaid] = useState<string | null>(null);
@@ -34,14 +43,11 @@ export function RescheduleSheet({ b, token, timeFormat, onClose }: {
   const [err, setErr] = useState<string | null>(null);
   const [month, setMonth] = useState(0);
   const [teamOk, setTeamOk] = useState(true);
-  // The booking as it was when the sheet opened: the card (and so `b`)
-  // moves to the new time on confirm, but "From" must keep the old one.
-  const [orig] = useState(() => ({ date: b.booking_date, time: b.start_time }));
 
   useEffect(() => {
     let live = true;
     rescheduleDays(token, b.id)
-      .then(r => { if (live) { setDays(r.days); setChoseCleaner(r.chose_cleaner); } })
+      .then(r => { if (live) setDays(r.days); })
       .catch(e => { if (live) setErr((e as Error).message || 'Could not load dates.'); });
     return () => { live = false; };
   }, [token, b.id]);
@@ -62,33 +68,45 @@ export function RescheduleSheet({ b, token, timeFormat, onClose }: {
   }, [days]);
 
   const pickDate = async (d: string) => {
-    setDate(d); setTime(null); setMaid(null); setTimes(null); setErr(null); setStep('time');
+    setDate(d); setServices(null); setService(null); setTimes(null); setTime(null); setMaid(null); setErr(null); setStep('service');
     try {
-      const r = await rescheduleTimes(token, b.id, d);
-      setTimes(r.times); setChoseCleaner(r.chose_cleaner);
+      const r = await rescheduleServices(token, b.id, d);
+      setServices(r.services);
+    } catch (e) { setErr((e as Error).message || 'Could not load services.'); }
+  };
+  const pickService = async (s: RescheduleService) => {
+    if (!date) return;
+    setService(s); setTimes(null); setTime(null); setMaid(null); setErr(null); setStep('time');
+    try {
+      const r = await rescheduleTimes(token, b.id, date, s.id);
+      setTimes(r.times);
     } catch (e) { setErr((e as Error).message || 'Could not load times.'); }
   };
   const slot = times?.find(x => x.time === time) ?? null;
-  const needMaid = choseCleaner && !!slot && slot.cleaners.length > 0;
+  const hasMaids = !!slot && slot.cleaners.length > 0;
+  const maidId = maid && maid !== ANY ? maid : null;
 
-  const toConfirm = async () => {
-    if (!date || !time || (needMaid && !maid)) return;
+  const preview = async () => {
+    if (!date || !service || !time) return;
     setBusy(true); setErr(null);
     try {
-      const r = await reschedulePreview(token, b.id, date, time);
+      const r = await reschedulePreview(token, b.id, date, service.id, time);
       setPrice(r.price); setStep('confirm');
     } catch (e) { setErr((e as Error).message || 'Could not check the price.'); }
     setBusy(false);
   };
+  // After a time: the team member step when names are offered, else confirm.
+  const afterTime = () => { if (hasMaids) { setMaid(m => m ?? ANY); setStep('maid'); } else void preview(); };
+
   const confirm = async () => {
-    if (!date || !time || busy) return;
+    if (!date || !service || !time || busy) return;
     setBusy(true); setErr(null);
     try {
-      const r = await rescheduleConfirm(token, b.id, date, time, needMaid ? maid : null);
+      const r = await rescheduleConfirm(token, b.id, date, service.id, time, maidId);
       setPrice(r.price); setTeamOk(r.team_assigned);
       // The card moves at once; the reload confirms it.
       queryClient.setQueriesData<CustomerBooking[]>({ queryKey: ['bookings'] }, old => Array.isArray(old)
-        ? old.map(x => x.id === b.id ? { ...x, booking_date: r.date, start_time: `${r.time}:00`, can_reschedule: false, rescheduled: true, assignees: [] } : x)
+        ? old.map(x => x.id === b.id ? { ...x, booking_date: r.date, start_time: `${r.time}:00`, service_name: service.name, can_reschedule: false, rescheduled: true, assignees: [] } : x)
         : old);
       void queryClient.invalidateQueries({ queryKey: ['bookings'] });
       if (r.price.refund > 0) void queryClient.invalidateQueries({ queryKey: ['coins'] });
@@ -96,22 +114,43 @@ export function RescheduleSheet({ b, token, timeFormat, onClose }: {
     } catch (e) {
       setErr((e as Error).message || 'Could not reschedule — please try again.');
       const code = e instanceof ApiError ? e.code : '';
-      if ((code === 'slot_unavailable' || code === 'maid_unavailable') && date) { setStep('time'); void pickDate(date); }
+      if ((code === 'slot_unavailable' || code === 'maid_unavailable') && service) void pickService(service);
     }
     setBusy(false);
   };
 
+  const back = () => {
+    setErr(null);
+    if (step === 'service') setStep('date');
+    else if (step === 'time') setStep('service');
+    else if (step === 'maid') setStep('time');
+    else if (step === 'confirm') setStep(hasMaids ? 'maid' : 'time');
+  };
   const close = () => { if (!busy) onClose(); };
   const now = `${fmtBookingDate(orig.date)}, ${fmtBookingTime(orig.time, timeFormat)}`;
-  const title = step === 'date' ? t('Pick a new date') : step === 'time' ? t('Pick a new time') : step === 'confirm' ? t('Confirm the new time') : t('Booking rescheduled');
+  const title = {
+    date: t('Pick a new date'), service: t('Pick a service'), time: t('Pick a new time'),
+    maid: t('Choose your team member'), confirm: t('Confirm reschedule'), done: t('Booking rescheduled'),
+  }[step];
+  const svcLabel = (s: { name: string; name_zh?: string | null }) => nameOf(s.name, s.name_zh);
   const wk = getLang() === 'zh' ? ['日', '一', '二', '三', '四', '五', '六'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const m = months[Math.min(month, Math.max(0, months.length - 1))];
+  const changedService = !!service && !service.current;
+  const crumbs = date && step !== 'date' && step !== 'confirm' && step !== 'done'
+    ? [fmtBookingDate(date), service && step !== 'service' ? svcLabel(service) : null, time && step === 'maid' ? fmtBookingTime(time, timeFormat) : null].filter(Boolean).join(' · ')
+    : null;
 
   return (
     <Sheet open onClose={close}>
-      <SheetHead kicker={t('Reschedule')} title={title} onClose={close} sub={`${nameOf(b.service_name)} · ${t('now')} ${now}`} />
+      <SheetHead kicker={t('Reschedule')} title={title} onClose={close} sub={`${nameOf(orig.service)} · ${t('now')} ${now}`} />
       <ScrollView style={st.scroll} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
+        {!!crumbs && (
+          <View style={st.crumbRow}>
+            <Pressable onPress={back} disabled={busy} hitSlop={8} style={st.navBtn}><ChevronLeft size={18} color={bf.ink} /></Pressable>
+            <Text style={st.crumb} numberOfLines={1}>{crumbs}</Text>
+          </View>
+        )}
 
         {step === 'date' && (!days
           ? (!err && <ActivityIndicator color="#a8873f" style={{ paddingVertical: 30 }} />)
@@ -137,59 +176,62 @@ export function RescheduleSheet({ b, token, timeFormat, onClose }: {
                   </View>
                 ))}
               </View>
-              <Text style={st.note}>{t('Dates with a free time for your service can be picked. The outlined day is your current booking.')}</Text>
+              <Text style={st.note}>{t('You can move your booking up to 30 days ahead. The outlined day is your current booking.')}</Text>
             </View>
           ))}
 
-        {step === 'time' && date && (
-          <View>
-            <View style={st.monthRow}>
-              <Pressable onPress={() => { setErr(null); setStep('date'); }} hitSlop={8} style={st.navBtn}><ChevronLeft size={18} color={bf.ink} /></Pressable>
-              <Text style={st.monthText}>{fmtBookingDate(date)}</Text>
-              <View style={st.navBtn} />
-            </View>
-            {!times
-              ? (!err && <ActivityIndicator color="#a8873f" style={{ paddingVertical: 24 }} />)
-              : times.length === 0
-                ? <Text style={st.empty}>{t('No times on this day — please pick another date.')}</Text>
-                : (
-                  <View style={st.times}>
-                    {times.map(x => {
-                      const on = time === x.time;
-                      const can = x.available && !x.current;
-                      return (
-                        <Pressable key={x.time} disabled={!can} onPress={() => { setTime(x.time); setMaid(null); }}
-                          style={[st.timeBtn, can && st.timeOpen, on && st.timeOn]}>
-                          <Text style={[st.timeText, !can && st.dayShut, on && { color: GOLD_TEXT }]}>{fmtBookingTime(x.time, timeFormat)}</Text>
-                          {x.current && <Text style={st.timeSub}>{t('Current')}</Text>}
-                          {!x.available && !x.current && <Text style={st.timeSub}>{t('Full')}</Text>}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
-            {needMaid && slot && (
-              <View style={{ marginTop: 12, gap: 6 }}>
-                <Text style={st.label}>{t('Choose your team member')}</Text>
-                <Text style={st.hint}>{t('These team members are free at the new time.')}</Text>
-                {slot.cleaners.map(c => <PickCard key={c.id} on={maid === c.id} onPress={() => setMaid(c.id)} title={c.label} />)}
+        {step === 'service' && (!services
+          ? (!err && <ActivityIndicator color="#a8873f" style={{ paddingVertical: 24 }} />)
+          : services.length === 0
+            ? <Text style={st.empty}>{t('No times on this day — please pick another date.')}</Text>
+            : services.map(s => (
+              <PickCard key={s.id} on={service?.id === s.id} onPress={() => pickService(s)} title={svcLabel(s)}
+                sub={s.current ? t('Current') : s.times === 1 ? t('1 time free') : t('{n} times free', { n: s.times })} />
+            )))}
+
+        {step === 'time' && (!times
+          ? (!err && <ActivityIndicator color="#a8873f" style={{ paddingVertical: 24 }} />)
+          : times.length === 0
+            ? <Text style={st.empty}>{t('No times on this day — please pick another date.')}</Text>
+            : (
+              <View style={st.times}>
+                {times.map(x => {
+                  const on = time === x.time;
+                  const can = x.available && !x.current;
+                  return (
+                    <Pressable key={x.time} disabled={!can} onPress={() => { setTime(x.time); setMaid(null); }}
+                      style={[st.timeBtn, can && st.timeOpen, on && st.timeOn]}>
+                      <Text style={[st.timeText, !can && st.dayShut, on && { color: GOLD_TEXT }]}>{fmtBookingTime(x.time, timeFormat)}</Text>
+                      {x.current && <Text style={st.timeSub}>{t('Current')}</Text>}
+                      {!x.available && !x.current && <Text style={st.timeSub}>{t('Full')}</Text>}
+                    </Pressable>
+                  );
+                })}
               </View>
-            )}
+            ))}
+
+        {step === 'maid' && slot && (
+          <View style={{ gap: 6 }}>
+            <Text style={st.hint}>{t('These team members are free at the new time.')}</Text>
+            {[{ id: ANY, label: t('Any available') }, ...slot.cleaners].map(c => (
+              <PickCard key={c.id} on={maid === c.id} onPress={() => setMaid(c.id)} title={c.label} />
+            ))}
           </View>
         )}
 
-        {(step === 'confirm' || step === 'done') && date && time && price && (
+        {(step === 'confirm' || step === 'done') && date && service && time && price && (
           <View style={{ gap: 8 }}>
             {step === 'done' && (
               <View style={st.ok}><Check size={16} color="#047857" strokeWidth={2.6} /><Text style={st.okText}>{t('Your booking has been moved.')}</Text></View>
             )}
             <View style={st.card}>
-              <Row k={t('From')} v={now} strike />
+              <Row k={t('From')} v={`${changedService ? `${nameOf(orig.service)}, ` : ''}${now}`} strike />
               <Row k={t('To')} v={`${fmtBookingDate(date)}, ${fmtBookingTime(time, timeFormat)}`} bold />
-              {needMaid && maid && <Row k={t('Team member')} v={slot?.cleaners.find(c => c.id === maid)?.label ?? ''} />}
+              <Row k={t('Service')} v={svcLabel(service)} last={!hasMaids && price.old_total === price.new_total} />
+              {hasMaids && <Row k={t('Team member')} v={maidId ? slot?.cleaners.find(c => c.id === maidId)?.label ?? '' : t('Any available')} last={price.old_total === price.new_total} />}
               {price.old_total !== price.new_total && <Row k={t('Price')} v={`${rm(price.old_total)} → ${rm(price.new_total)}`} bold last />}
             </View>
-            {price.due > 0 && (
+            {price.due > 0 && price.paid > 0 && (
               <View style={st.warn}><Text style={st.warnText}>{t('The new time costs {amount} more. It shows as the amount due on your booking — pay it with the Pay button.', { amount: rm(price.due) })}</Text></View>
             )}
             {price.refund > 0 && (
@@ -204,20 +246,20 @@ export function RescheduleSheet({ b, token, timeFormat, onClose }: {
       </ScrollView>
       <DarkFoot>
         {step === 'confirm' && (
-          <Pressable onPress={() => { setErr(null); setStep('time'); }} disabled={busy} hitSlop={8} style={st.backBtn}>
+          <Pressable onPress={back} disabled={busy} hitSlop={8} style={st.backBtn}>
             <ChevronLeft size={18} color="#f5f2ea" />
           </Pressable>
         )}
         <View style={{ flex: 1 }} />
-        {step === 'time' && (
-          <GoldButton onPress={toConfirm} disabled={!time || (needMaid && !maid)} busy={busy} label={t('Continue')} />
+        {(step === 'time' || step === 'maid') && (
+          <GoldButton onPress={step === 'time' ? afterTime : preview} disabled={!time || (step === 'maid' && !maid)} busy={busy} label={t('Continue')} />
         )}
         {step === 'confirm' && (
           <GoldButton onPress={confirm} busy={busy} icon={<CalendarClock size={15} color={GOLD_TEXT} strokeWidth={2.5} />}
             label={busy ? t('Rescheduling…') : t('Confirm reschedule')} />
         )}
-        {(step === 'date' || step === 'done') && (
-          <GoldButton onPress={onClose} label={step === 'done' ? t('Done') : t('Keep current time')} />
+        {(step === 'date' || step === 'service' || step === 'done') && (
+          <GoldButton onPress={onClose} label={step === 'done' ? t('Done') : t('Keep current booking')} />
         )}
       </DarkFoot>
     </Sheet>
@@ -240,6 +282,8 @@ const st = StyleSheet.create({
   errText: { fontSize: 14, color: '#dc2626' },
   note: { fontSize: 12.5, color: bf.muted, marginTop: 8, lineHeight: 18 },
   empty: { paddingVertical: 24, textAlign: 'center', fontSize: 15, color: bf.muted },
+  crumbRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
+  crumb: { flex: 1, fontSize: 14, fontWeight: '700', color: bf.ink3 },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   navBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   monthText: { fontSize: 15.5, fontWeight: '700', color: bf.ink },
@@ -257,7 +301,6 @@ const st = StyleSheet.create({
   timeOn: { backgroundColor: '#29292f' },
   timeText: { fontSize: 15, fontWeight: '700', color: bf.ink },
   timeSub: { fontSize: 10.5, color: bf.muted, marginTop: 1 },
-  label: { fontSize: 14, fontWeight: '700', color: bf.ink },
   hint: { fontSize: 12.5, color: bf.muted },
   card: { backgroundColor: '#fff', borderRadius: 14, paddingHorizontal: 12 },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e7e2d6' },

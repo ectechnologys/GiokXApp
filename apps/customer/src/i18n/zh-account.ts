@@ -441,4 +441,12 @@ export const ZH_ACCOUNT: Record<string, string> = {
   "Could not reschedule — please try again.": "无法改期，请重试。",
   "Please choose your team member for the new time.": "请为新时间选择清洁人员。",
   "This booking has already been rescheduled once. Please contact us to change it again.": "此预约已改期过一次。如需再次更改，请联系我们。",
+  "You can move your booking up to 30 days ahead. The outlined day is your current booking.": "预约最多可改到 30 天内。带框的日期是您目前的预约。",
+  "1 time free": "1 个时间有空",
+  "{n} times free": "{n} 个时间有空",
+  "Keep current booking": "保留目前预约",
+  "Could not load services.": "无法加载服务。",
+  "That’s your booking as it is now — please pick a different date, time or service.": "这是您目前的预约，请选择不同的日期、时间或服务。",
+  "Please pick a date within the next 30 days.": "请选择 30 天内的日期。",
+  "That service can’t be chosen for this booking.": "此预约不能选择该服务。",
 }

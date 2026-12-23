@@ -472,18 +472,23 @@ export function supportSendImage(token: string, threadId: string, f: { uri: stri
 }
 
 // ── Customer reschedule (2026-12-23) — web customerApi rescheduleDays… ──────
+// Date (up to 30 days) → service → time → team member (when offered) → confirm.
 export interface RescheduleDay { date: string; open: boolean; current: boolean }
+export interface RescheduleService { id: string; name: string; name_zh: string | null; pax: number; times: number; current: boolean }
 export interface RescheduleTime {
   time: string; label: string; available: boolean; current: boolean;
   cleaners: Array<{ id: string; name: string; label: string }>;
 }
 export interface ReschedulePrice { old_total: number; new_total: number; paid: number; refund: number; due: number }
+const RS = 'customer-reschedule-booking';
 export const rescheduleDays = (token: string, bookingId: string) =>
-  postJson<{ days: RescheduleDay[]; current: { date: string; time: string }; chose_cleaner: boolean }>('customer-reschedule-booking', token, { booking_id: bookingId, action: 'days' });
-export const rescheduleTimes = (token: string, bookingId: string, date: string) =>
-  postJson<{ times: RescheduleTime[]; pax: number; chose_cleaner: boolean }>('customer-reschedule-booking', token, { booking_id: bookingId, action: 'times', date });
-export const reschedulePreview = (token: string, bookingId: string, date: string, time: string) =>
-  postJson<{ price: ReschedulePrice }>('customer-reschedule-booking', token, { booking_id: bookingId, action: 'preview', date, time });
-export const rescheduleConfirm = (token: string, bookingId: string, date: string, time: string, requestedMaidId: string | null) =>
+  postJson<{ days: RescheduleDay[]; current: { date: string; time: string; service_id: string }; chose_cleaner: boolean }>(RS, token, { booking_id: bookingId, action: 'days' });
+export const rescheduleServices = (token: string, bookingId: string, date: string) =>
+  postJson<{ services: RescheduleService[] }>(RS, token, { booking_id: bookingId, action: 'services', date });
+export const rescheduleTimes = (token: string, bookingId: string, date: string, serviceId: string) =>
+  postJson<{ times: RescheduleTime[]; pax: number; chose_cleaner: boolean }>(RS, token, { booking_id: bookingId, action: 'times', date, service_id: serviceId });
+export const reschedulePreview = (token: string, bookingId: string, date: string, serviceId: string, time: string) =>
+  postJson<{ price: ReschedulePrice }>(RS, token, { booking_id: bookingId, action: 'preview', date, service_id: serviceId, time });
+export const rescheduleConfirm = (token: string, bookingId: string, date: string, serviceId: string, time: string, requestedMaidId: string | null) =>
   postJson<{ ok: true; date: string; time: string; price: ReschedulePrice; credit_balance: number | null; team_assigned: boolean }>(
-    'customer-reschedule-booking', token, { booking_id: bookingId, action: 'confirm', date, time, requested_maid_id: requestedMaidId });
+    RS, token, { booking_id: bookingId, action: 'confirm', date, service_id: serviceId, time, requested_maid_id: requestedMaidId });
