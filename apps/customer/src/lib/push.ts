@@ -47,6 +47,11 @@ export const CHANNELS = [
   // on another screen: the app plays it at once, about 2 s before the
   // message's notification comes (2026-12-17). The same file as Messages.
   { id: 'chat_sound_v1', name: 'Message sound in the app', sound: 'msg_push.wav', description: 'The message sound while the app is open', quiet: true },
+  // The booking confirmed sound on the success screen of a booking made in
+  // the app: the app's own player sometimes stayed silent, and the server's
+  // Booking confirmed push is kept quiet after it, so some bookings got no
+  // chime at all (2026-12-24). Same file as Booking confirmed.
+  { id: 'booking_sound_v1', name: 'Booking sound in the app', sound: 'booking_confirmed.wav', description: 'The booking confirmed sound while the app is open', quiet: true },
 ] as const;
 
 /** The chat on screen right now (its route), if any. */
@@ -157,7 +162,7 @@ Notifications.setNotificationHandler({
     // nothing to show.
     if (data.sync === '1') return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
     // The open chat's sound (playInChat): sounded, then removed.
-    if (channel === 'chat_open_v1' || channel === 'chat_sound_v1') return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
+    if (channel === 'chat_open_v1' || channel === 'chat_sound_v1' || channel === 'booking_sound_v1') return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
     // Our own early alert (alertEarly): sound it now.
     if (data.early === '1') {
       if (channel === 'arrived_ring_v2') { ringFor(url); ringingUntil = Date.now() + 80_000; mayRing = true; }
@@ -553,11 +558,11 @@ function playInChat(): boolean {
 /** Android: the sound through the notification volume (its own quiet
  *  channel), like every other chime; taken away again once it has played.
  *  Returns true when it plays that way (it starts about 0.7 s later). */
-function soundOnly(sound: 'chat' | 'push'): boolean {
+function soundOnly(sound: 'chat' | 'push' | 'booking'): boolean {
   if (Platform.OS !== 'android') { play(sound); return false; }
   if (ringing()) return false;
-  const channelId = sound === 'chat' ? 'chat_open_v1' : 'chat_sound_v1';
-  const file = sound === 'chat' ? 'msg_inapp.wav' : 'msg_push.wav';
+  const channelId = sound === 'chat' ? 'chat_open_v1' : sound === 'booking' ? 'booking_sound_v1' : 'chat_sound_v1';
+  const file = sound === 'chat' ? 'msg_inapp.wav' : sound === 'booking' ? 'booking_confirmed.wav' : 'msg_push.wav';
   const id = `${channelId}-${Date.now()}`;
   void Notifications.scheduleNotificationAsync({
     identifier: id,
@@ -616,5 +621,5 @@ export function playIncoming(messageId: string): boolean {
 /** The customer's own booking just went through (Book → success screen). */
 export function playBookingConfirmed() {
   confirmedAt = Date.now();
-  play('booking');
+  soundOnly('booking');
 }
