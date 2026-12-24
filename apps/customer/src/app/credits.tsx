@@ -1,6 +1,7 @@
 // Rewards page: the dark balance card (balance, earned / used in the last 3
 // months, Reload), the statement bar (period + PDF), All / Earned / Used tabs
-// and the history grouped by month. The history is a virtualised list: only
+// and the history grouped by month: the newest 20 rows, with Show more for
+// 20 more at a time. The history is a virtualised list: only
 // the rows on screen are drawn (an account can have hundreds of rows, which
 // took seconds to open and to switch language when all were drawn at once).
 import * as Print from 'expo-print';
@@ -22,6 +23,8 @@ import { invoiceMarkerOf } from '@/lib/invoice';
 import { useCoins, useProfile } from '@/lib/queries';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accent, accentDeep, bf } from '@/lib/theme';
+
+const PAGE = 20;
 
 const fmtPts = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
@@ -48,6 +51,7 @@ function RewardsBody({ onReload, top, refresh, bottom }: {
   const txns = useMemo(() => data?.transactions ?? [], [data]);
   const [scope, setScope] = useState('all');
   const [filter, setFilter] = useState<Filter>('all');
+  const [shown, setShown] = useState(PAGE);
 
   const grouped = useMemo(() => {
     const m = new Map<string, CoinTxn[]>();
@@ -104,9 +108,13 @@ function RewardsBody({ onReload, top, refresh, bottom }: {
     }
   };
 
+  // The filtered rows, newest first; only the first `shown` are listed.
+  const matching = txns.filter(x => filter === 'all' || (filter === 'in' ? x.amount >= 0 : x.amount < 0));
+  const more = matching.length - shown;
+  const visible = new Set(matching.slice(0, shown).map(x => x.id));
   const shownGroups = grouped
-    .map(([k, items]) => [k, items.filter(x => filter === 'all' || (filter === 'in' ? x.amount >= 0 : x.amount < 0))] as const)
-    .filter(([, items]) => items.length > 0);
+    .map(([k, list]) => [k, list.filter(x => visible.has(x.id))] as const)
+    .filter(([, list]) => list.length > 0);
   const items: Item[] = [];
   for (const [month, list] of shownGroups) {
     items.push({ kind: 'month', key: `m${month}`, month });
@@ -193,7 +201,7 @@ function RewardsBody({ onReload, top, refresh, bottom }: {
         )}
         <View style={styles.tabs}>
           {([['all', t('All')], ['in', t('Earned')], ['out', t('Used')]] as const).map(([k, label]) => (
-            <Pressable key={k} onPress={() => setFilter(k)} style={[styles.tab, filter === k && styles.tabOn]}>
+            <Pressable key={k} onPress={() => { setFilter(k); setShown(PAGE); }} style={[styles.tab, filter === k && styles.tabOn]}>
               <Text style={[styles.tabText, filter === k && styles.tabTextOn]}>{label}</Text>
             </Pressable>
           ))}
@@ -214,6 +222,13 @@ function RewardsBody({ onReload, top, refresh, bottom }: {
           <Text style={styles.empty}>{t('No {points} activity in the last 3 months.', { points: pointsName })}</Text>
         </View>
       )}
+      ListFooterComponent={more > 0 ? (
+        <Pressable onPress={() => setShown(n => n + PAGE)} style={({ pressed }) => [styles.more, pressed && { opacity: 0.8 }]}
+          accessibilityRole="button">
+          <Text style={styles.moreText}>{t('Show more ({n})', { n: more })}</Text>
+          <ChevronDown size={15} color={accentDeep} strokeWidth={2.4} />
+        </Pressable>
+      ) : undefined}
       contentContainerStyle={[styles.content, { paddingBottom: 32 + bottom }]}
       refreshControl={refresh}
       initialNumToRender={14}
@@ -298,6 +313,8 @@ const styles = StyleSheet.create({
   txnAmt: { fontSize: 15.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
   txnBal: { fontSize: 11.5, color: bf.muted2, fontVariant: ['tabular-nums'] },
   invBtn: { padding: 4 },
+  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 999, borderWidth: 1, borderColor: bf.line, paddingHorizontal: 18, paddingVertical: 10 },
+  moreText: { fontSize: 14, fontWeight: '700', color: accentDeep },
   emptyCard: { alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 24 },
   empty: { fontSize: 14, color: bf.muted, textAlign: 'center' },
 });

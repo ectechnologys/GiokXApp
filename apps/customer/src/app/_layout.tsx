@@ -80,6 +80,7 @@ function Routes() {
         <Stack.Screen name="support" />
         <Stack.Screen name="info" />
         <Stack.Screen name="payment-methods" />
+        <Stack.Screen name="credits" />
         <Stack.Screen name="booking/[id]/chat" options={{ headerShown: true, title: t('Chat') }} />
         <Stack.Screen name="booking/[id]/invoice" options={{ headerShown: true, title: t('Invoice') }} />
       </Stack.Protected>

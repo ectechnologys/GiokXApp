@@ -1,5 +1,6 @@
 // Bottom bar (home demo): Home · Appt. · Book (round, centre) · Chat · Account.
-// Credits opens from Home and Account.
+// Rewards (/credits) opens from Home and Account as a page of its own that
+// slides in over the tabs.
 // Icon over label; the current one is accent + bold with a short bar on top.
 // Booking opens the booking page (like the web, where it is a link out).
 import { Tabs, router, useIsFocused } from 'expo-router';
@@ -70,8 +71,7 @@ export default function TabsLayout() {
       tabBar={({ state, navigateToTab }) => {
         const current = state.routes[state.index]?.name;
         tabRef.current = current;
-        // Rewards is a page of its own (back arrow), so no bar there.
-        if (kb || current === 'credits') return null;
+        if (kb) return null;
         const go = (name: string) => { const r = state.routes.find(x => x.name === name); if (r) navigateToTab(r.key); };
         goHomeRef.current = () => go('index');
         return (
@@ -83,14 +83,13 @@ export default function TabsLayout() {
               <Text style={[styles.label, { color: gray[700], fontWeight: '600' }]}>{t('Book')}</Text>
             </Pressable>
             {chatOn && <Item label={t('Chat')} badge={unread} icon={c => <MessageCircle size={21} color={c} strokeWidth={2} />} active={current === 'chats'} onPress={() => go('chats')} />}
-            <Item label={t('Account')} icon={c => <User size={21} color={c} strokeWidth={2} />} active={current === 'account' || current === 'credits'} onPress={() => go('account')} />
+            <Item label={t('Account')} icon={c => <User size={21} color={c} strokeWidth={2} />} active={current === 'account'} onPress={() => go('account')} />
           </View>
         );
       }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="appointments" />
       <Tabs.Screen name="chats" />
-      <Tabs.Screen name="credits" />
       <Tabs.Screen name="account" />
     </Tabs>
   );
