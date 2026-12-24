@@ -137,7 +137,7 @@ function AddressCard({ a, primary, verdict, onChange, onDelete }: {
 }
 
 export default function Account() {
-  const { t, allowed: langOffered } = useT();
+  const { t, allowed: langOffered, lang, setLang } = useT();
   const { session, signIn, signOut } = useSession();
   const insets = useSafeAreaInsets();
   const q = useProfile();
@@ -288,11 +288,13 @@ export default function Account() {
                 {/* Only when the company offers 中文 (Settings → General); otherwise
                     the switch hides itself and the row would be a dead label. */}
                 {langOffered && (
-                  <View style={styles.setRow}>
+                  // The whole row switches language, not only the switch.
+                  <Pressable onPress={() => setLang(lang === 'en' ? 'zh' : 'en')}
+                    style={({ pressed }) => [styles.setRow, pressed && { backgroundColor: bf.hover }]}>
                     <View style={styles.setIcon}><Globe size={16} color={accentDeep} strokeWidth={2.3} /></View>
                     <Text style={styles.setText}>{t('Language')}</Text>
                     <LangSwitch />
-                  </View>
+                  </Pressable>
                 )}
                 <Pressable onPress={signOut} style={({ pressed }) => [styles.setRow, langOffered && styles.setLine, pressed && { backgroundColor: bf.hover }]} accessibilityRole="button">
                   <View style={[styles.setIcon, { backgroundColor: 'rgba(164,56,31,0.08)' }]}><LogOut size={16} color={bf.danger} strokeWidth={2.3} /></View>

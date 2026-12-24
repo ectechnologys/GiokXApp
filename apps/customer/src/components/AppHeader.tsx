@@ -22,13 +22,17 @@ export function LangSwitch() {
   useEffect(() => { loadLangConfig(); }, []);
   if (!allowed) return null;
   return (
-    <View style={styles.lang}>
+    // One button: a tap anywhere on it switches to the other language (the
+    // halves alone were small targets).
+    <Pressable onPress={() => setLang(lang === 'en' ? 'zh' : 'en')} hitSlop={10}
+      style={({ pressed }) => [styles.lang, pressed && { opacity: 0.8 }]}
+      accessibilityRole="switch" accessibilityState={{ checked: lang === 'zh' }} accessibilityLabel="EN / 中文">
       {(['en', 'zh'] as const).map(v => (
-        <Pressable key={v} onPress={() => setLang(v)} style={[styles.langBtn, lang === v && styles.langOn]}>
+        <View key={v} style={[styles.langBtn, lang === v && styles.langOn]}>
           <Text style={[styles.langText, { color: lang === v ? '#fff' : gray[600] }]}>{v === 'en' ? 'EN' : '中文'}</Text>
-        </Pressable>
+        </View>
       ))}
-    </View>
+    </Pressable>
   );
 }
 
@@ -94,7 +98,7 @@ const styles = StyleSheet.create({
   kicker: { fontSize: 11, fontWeight: '700', letterSpacing: 2.1, color: gray[400] },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lang: { flexDirection: 'row', borderWidth: 1, borderColor: gray[200], borderRadius: 999, padding: 2, backgroundColor: '#fff' },
-  langBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  langBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, overflow: 'hidden' },
   langOn: { backgroundColor: gray[900] },
   langText: { fontSize: 14, fontWeight: '500' },
   points: {
