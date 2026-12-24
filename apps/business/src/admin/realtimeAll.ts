@@ -96,6 +96,9 @@ export function useRealtimeAll(tenantId: string) {
       }, () => {
         invalidateCustomerDerived()
         inv('booking-redeem-map'); inv('booking-points-redeemed')
+        // A reschedule refund ("Returned as credit") is written just after the
+        // booking moves, so the booking's own change came too early for it.
+        inv('booking-rescheduled')
       })
       // ── Billing documents + their line items ──
       .on('postgres_changes', {

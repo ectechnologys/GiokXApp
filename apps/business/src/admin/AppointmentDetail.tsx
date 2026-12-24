@@ -740,6 +740,11 @@ export function AppointmentDetail({
               {pointsRedeemed > 0 && localPayment !== 'refund' && !showRedeemInput && (
                 <Row tone="purple" label={`${pointsName} Redeemed`} value={`-${money(pointsRedeemed)}`} />
               )}
+              {/* Paid in credit and moved somewhere cheaper: the difference went back
+                  as credit (paid / cash bookings show it in their summary below). */}
+              {localPayment === 'redemption' && (rescheduled?.refund ?? 0) > 0.001 && !showRedeemInput && (
+                <Row tone="green" label="Returned as credit (rescheduled)" value={`-${money(rescheduled?.refund ?? 0)}`} />
+              )}
               {pointsRedeemed > 0 && pointsRedeemed < totalAmount && localPayment === 'redemption' && !showRedeemInput && (
                 <DueRow amount={money(totalAmount - pointsRedeemed)} onPaid={() => handlePaymentChange('paid')} onCash={() => handlePaymentChange('cash')} />
               )}
