@@ -1,12 +1,14 @@
 // Rewards page: the dark balance card (balance, earned / used in the last 3
 // months, Reload), the statement bar (period + PDF), All / Earned / Used tabs
-// and the history grouped by month.
+// and the history grouped by month. The history is a virtualised list: only
+// the rows on screen are drawn (an account can have hundreds of rows, which
+// took seconds to open and to switch language when all were drawn at once).
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
 import { ChevronDown, ChevronLeft, Coins, Download, FileText, TrendingDown, TrendingUp, Zap } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, type RefreshControlProps } from 'react-native';
 
 import { Notice } from '@/components/ui';
 import { GOLD_TEXT, GOLD_TEXT_LIGHT, goldGlass, goldGlassLight } from '@/components/GoldFill';
@@ -29,8 +31,13 @@ const friendlyDesc = (text: string) => text
   .replace(/\s*\[[A-Z][A-Z0-9]{4,}\]/g, '');
 
 type Filter = 'all' | 'in' | 'out';
+type Item =
+  | { kind: 'month'; key: string; month: string }
+  | { kind: 'txn'; key: string; x: CoinTxn; first: boolean; last: boolean };
 
-function RewardsBody({ onReload }: { onReload: () => void }) {
+function RewardsBody({ onReload, top, refresh, bottom }: {
+  onReload: () => void; top: ReactNode; refresh: ReactElement<RefreshControlProps>; bottom: number;
+}) {
   const { t } = useT();
   const q = useCoins();
   const profileQ = useProfile().data;
@@ -97,107 +104,123 @@ function RewardsBody({ onReload }: { onReload: () => void }) {
     }
   };
 
-  if (!data?.enabled) return null;
   const shownGroups = grouped
     .map(([k, items]) => [k, items.filter(x => filter === 'all' || (filter === 'in' ? x.amount >= 0 : x.amount < 0))] as const)
     .filter(([, items]) => items.length > 0);
+  const items: Item[] = [];
+  for (const [month, list] of shownGroups) {
+    items.push({ kind: 'month', key: `m${month}`, month });
+    list.forEach((x, i) => items.push({ kind: 'txn', key: x.id, x, first: i === 0, last: i === list.length - 1 }));
+  }
 
-  return (
-    <>
-      {/* Balance card */}
-      <View style={styles.hero}>
-        <HeroBackground />
-        <Text style={styles.kicker}>{pointsName.toUpperCase()}</Text>
-        <Text style={styles.balance}>{fmtPts(Number(data.balance ?? 0))}</Text>
-        <View style={styles.earnRow}>
-          <Coins size={14} color={gold} strokeWidth={2.2} />
-          <Text style={styles.earnText}>{t('Earned with every booking')}</Text>
+  const renderItem = ({ item }: { item: Item }) => {
+    if (item.kind === 'month') return <Text style={styles.month}>{monthLabel(item.month).toUpperCase()}</Text>;
+    const { x } = item;
+    const pos = x.amount >= 0;
+    const desc = friendlyDesc(x.description || x.reason || x.type);
+    const isReload = pos && /reload|top.?up/i.test(desc);
+    const inv = invoiceMarkerOf(x.description || '');
+    return (
+      <View style={[styles.txn, styles.listSide, item.first ? styles.listTop : styles.txnLine, item.last && styles.listBottom]}>
+        <View style={[styles.txnIcon, { backgroundColor: isReload ? 'rgba(195,164,111,0.16)' : pos ? 'rgba(8,96,72,0.08)' : 'rgba(164,56,31,0.08)' }]}>
+          {isReload ? <Zap size={16} color={accentDeep} strokeWidth={2.4} />
+            : pos ? <TrendingUp size={16} color="#086048" strokeWidth={2.4} /> : <TrendingDown size={16} color={danger} strokeWidth={2.4} />}
         </View>
-        <View style={styles.stats}>
-          <View style={styles.stat}>
-            <Text style={styles.statKey}>{t('Earned · 3 mo')}</Text>
-            <Text style={[styles.statVal, { color: '#8fdcb6' }]}>{`+${fmtPts(earned)}`}</Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={styles.statKey}>{t('Used · 3 mo')}</Text>
-            <Text style={[styles.statVal, { color: '#f0a08a' }]}>{`−${fmtPts(used)}`}</Text>
-          </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.txnDesc} numberOfLines={1}>{desc}</Text>
+          <Text style={styles.txnDate}>{`${fmtShortDate(x.created_at)} · ${pos ? t('Earned') : t('Used')}`}</Text>
         </View>
-        {data.reload?.enabled && (
-          <Pressable onPress={onReload} style={({ pressed }) => [styles.reload, pressed && { opacity: 0.8 }]}>
-            <Zap size={15} color={GOLD_TEXT} strokeWidth={2.4} />
-            <Text style={styles.reloadText}>{t('Reload credits')}</Text>
+        {!!inv && (
+          <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: inv, number: inv } })}
+            hitSlop={8} accessibilityLabel={t('Download invoice')} style={styles.invBtn}>
+            <Download size={16} color={bf.muted2} strokeWidth={2.25} />
           </Pressable>
         )}
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={[styles.txnAmt, { color: pos ? '#086048' : danger }]}>{signed(x.amount)}</Text>
+          <Text style={styles.txnBal}>{`${t('Bal')} ${fmtPts(balanceAfter.get(x.id) ?? 0)}`}</Text>
+        </View>
       </View>
+    );
+  };
 
-      {txns.length > 0 && (
-        <View style={styles.stmt}>
-          <FileText size={18} color={accentDeep} strokeWidth={2.2} />
-          <Pressable onPress={pickScope} style={{ flex: 1, minWidth: 0 }} hitSlop={6}>
-            <Text style={styles.stmtTitle}>{t('Statement')}</Text>
-            <View style={styles.stmtPick}>
-              <Text style={styles.stmtSub} numberOfLines={1}>{scope === 'all' ? t('All (last 3 months)') : monthLabel(scope)}</Text>
-              <ChevronDown size={13} color={bf.muted} strokeWidth={2.4} />
+  const head = (
+    <View style={{ gap: 14, paddingBottom: 14 }}>
+      {top}
+      {data?.enabled && (<>
+        {/* Balance card */}
+        <View style={styles.hero}>
+          <HeroBackground />
+          <Text style={styles.kicker}>{pointsName.toUpperCase()}</Text>
+          <Text style={styles.balance}>{fmtPts(Number(data.balance ?? 0))}</Text>
+          <View style={styles.earnRow}>
+            <Coins size={14} color={gold} strokeWidth={2.2} />
+            <Text style={styles.earnText}>{t('Earned with every booking')}</Text>
+          </View>
+          <View style={styles.stats}>
+            <View style={styles.stat}>
+              <Text style={styles.statKey}>{t('Earned · 3 mo')}</Text>
+              <Text style={[styles.statVal, { color: '#8fdcb6' }]}>{`+${fmtPts(earned)}`}</Text>
             </View>
-          </Pressable>
-          <Pressable onPress={exportPdf} style={({ pressed }) => [styles.pdf, pressed && { opacity: 0.8 }]} accessibilityLabel={t('Export PDF')}>
-            <Download size={14} color={GOLD_TEXT_LIGHT} strokeWidth={2.4} />
-            <Text style={styles.pdfText}>PDF</Text>
-          </Pressable>
+            <View style={styles.stat}>
+              <Text style={styles.statKey}>{t('Used · 3 mo')}</Text>
+              <Text style={[styles.statVal, { color: '#f0a08a' }]}>{`−${fmtPts(used)}`}</Text>
+            </View>
+          </View>
+          {data.reload?.enabled && (
+            <Pressable onPress={onReload} style={({ pressed }) => [styles.reload, pressed && { opacity: 0.8 }]}>
+              <Zap size={15} color={GOLD_TEXT} strokeWidth={2.4} />
+              <Text style={styles.reloadText}>{t('Reload credits')}</Text>
+            </Pressable>
+          )}
+        </View>
+
+        {txns.length > 0 && (
+          <View style={styles.stmt}>
+            <FileText size={18} color={accentDeep} strokeWidth={2.2} />
+            <Pressable onPress={pickScope} style={{ flex: 1, minWidth: 0 }} hitSlop={6}>
+              <Text style={styles.stmtTitle}>{t('Statement')}</Text>
+              <View style={styles.stmtPick}>
+                <Text style={styles.stmtSub} numberOfLines={1}>{scope === 'all' ? t('All (last 3 months)') : monthLabel(scope)}</Text>
+                <ChevronDown size={13} color={bf.muted} strokeWidth={2.4} />
+              </View>
+            </Pressable>
+            <Pressable onPress={exportPdf} style={({ pressed }) => [styles.pdf, pressed && { opacity: 0.8 }]} accessibilityLabel={t('Export PDF')}>
+              <Download size={14} color={GOLD_TEXT_LIGHT} strokeWidth={2.4} />
+              <Text style={styles.pdfText}>PDF</Text>
+            </Pressable>
+          </View>
+        )}
+        <View style={styles.tabs}>
+          {([['all', t('All')], ['in', t('Earned')], ['out', t('Used')]] as const).map(([k, label]) => (
+            <Pressable key={k} onPress={() => setFilter(k)} style={[styles.tab, filter === k && styles.tabOn]}>
+              <Text style={[styles.tabText, filter === k && styles.tabTextOn]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </>)}
+    </View>
+  );
+
+  return (
+    <FlatList
+      data={data?.enabled ? items : []}
+      keyExtractor={it => it.key}
+      renderItem={renderItem}
+      ListHeaderComponent={head}
+      ListEmptyComponent={!data?.enabled ? undefined : q.isPending ? <Text style={styles.empty}>{t('Loading…')}</Text> : (
+        <View style={styles.emptyCard}>
+          <Coins size={20} color={accentDeep} strokeWidth={2.2} />
+          <Text style={styles.empty}>{t('No {points} activity in the last 3 months.', { points: pointsName })}</Text>
         </View>
       )}
-
-      <View style={styles.tabs}>
-        {([['all', t('All')], ['in', t('Earned')], ['out', t('Used')]] as const).map(([k, label]) => (
-          <Pressable key={k} onPress={() => setFilter(k)} style={[styles.tab, filter === k && styles.tabOn]}>
-            <Text style={[styles.tabText, filter === k && styles.tabTextOn]}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {q.isPending ? <Text style={styles.empty}>{t('Loading…')}</Text>
-        : shownGroups.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Coins size={20} color={accentDeep} strokeWidth={2.2} />
-            <Text style={styles.empty}>{t('No {points} activity in the last 3 months.', { points: pointsName })}</Text>
-          </View>
-        ) : shownGroups.map(([month, items]) => (
-          <View key={month} style={{ gap: 8 }}>
-            <Text style={styles.month}>{monthLabel(month).toUpperCase()}</Text>
-            <View style={styles.list}>
-              {items.map((x, i) => {
-                const pos = x.amount >= 0;
-                const desc = friendlyDesc(x.description || x.reason || x.type);
-                const isReload = pos && /reload|top.?up/i.test(desc);
-                const inv = invoiceMarkerOf(x.description || '');
-                return (
-                  <View key={x.id} style={[styles.txn, i > 0 && styles.txnLine]}>
-                    <View style={[styles.txnIcon, { backgroundColor: isReload ? 'rgba(195,164,111,0.16)' : pos ? 'rgba(8,96,72,0.08)' : 'rgba(164,56,31,0.08)' }]}>
-                      {isReload ? <Zap size={16} color={accentDeep} strokeWidth={2.4} />
-                        : pos ? <TrendingUp size={16} color="#086048" strokeWidth={2.4} /> : <TrendingDown size={16} color={danger} strokeWidth={2.4} />}
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.txnDesc} numberOfLines={1}>{desc}</Text>
-                      <Text style={styles.txnDate}>{`${fmtShortDate(x.created_at)} · ${pos ? t('Earned') : t('Used')}`}</Text>
-                    </View>
-                    {!!inv && (
-                      <Pressable onPress={() => router.push({ pathname: '/booking/[id]/invoice', params: { id: inv, number: inv } })}
-                        hitSlop={8} accessibilityLabel={t('Download invoice')} style={styles.invBtn}>
-                        <Download size={16} color={bf.muted2} strokeWidth={2.25} />
-                      </Pressable>
-                    )}
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={[styles.txnAmt, { color: pos ? '#086048' : danger }]}>{signed(x.amount)}</Text>
-                      <Text style={styles.txnBal}>{`${t('Bal')} ${fmtPts(balanceAfter.get(x.id) ?? 0)}`}</Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        ))}
-    </>
+      contentContainerStyle={[styles.content, { paddingBottom: 32 + bottom }]}
+      refreshControl={refresh}
+      initialNumToRender={14}
+      maxToRenderPerBatch={20}
+      windowSize={7}
+      removeClippedSubviews
+    />
   );
 }
 
@@ -216,12 +239,12 @@ export default function Credits() {
           <ChevronLeft size={24} color={bf.ink} strokeWidth={2.2} />
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 32 + insets.bottom }]}
-        refreshControl={<RefreshControl {...pull} colors={[accent]} />}>
-        <Text style={styles.title} accessibilityRole="header">{t('Rewards')}</Text>
-        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-        <RewardsBody onReload={() => { setMsg(null); setReload(true); }} />
-      </ScrollView>
+      <RewardsBody onReload={() => { setMsg(null); setReload(true); }} bottom={insets.bottom}
+        refresh={<RefreshControl {...pull} colors={[accent]} />}
+        top={<>
+          <Text style={styles.title} accessibilityRole="header">{t('Rewards')}</Text>
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        </>} />
       {reload && coins.data?.reload && (
         <ReloadSheet cfg={coins.data.reload} pointsName={coins.data.points_name} balance={coins.data.balance} onClose={() => setReload(false)} onResult={setMsg} />
       )}
@@ -238,7 +261,7 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: 12, paddingBottom: 4, backgroundColor: bf.ground },
   back: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 28, fontWeight: '800', color: bf.ink, letterSpacing: -0.5, marginLeft: 4, marginBottom: -2 },
-  content: { padding: 16, paddingTop: 0, paddingBottom: 32, gap: 14 },
+  content: { padding: 16, paddingTop: 0, paddingBottom: 32 },
   hero: { backgroundColor: ink, borderRadius: 22, padding: 18, overflow: 'hidden', boxShadow: '0 18px 36px -20px rgba(20,18,14,0.7)' },
   kicker: { fontSize: 12, fontWeight: '800', letterSpacing: 2.4, color: gold },
   balance: { fontSize: 40, lineHeight: 46, fontWeight: '900', letterSpacing: -1, color: cream, marginTop: 8 },
@@ -261,8 +284,12 @@ const styles = StyleSheet.create({
   tabOn: { backgroundColor: ink },
   tabText: { fontSize: 14, fontWeight: '700', color: bf.ink2 },
   tabTextOn: { color: cream },
-  month: { fontSize: 12.5, fontWeight: '800', letterSpacing: 1.8, color: bf.muted, marginLeft: 4, marginTop: 4 },
-  list: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, overflow: 'hidden' },
+  month: { fontSize: 12.5, fontWeight: '800', letterSpacing: 1.8, color: bf.muted, marginLeft: 4, marginTop: 4, marginBottom: 8 },
+  // One month's rows read as one white card: sides on every row, the
+  // rounded top on its first and the rounded bottom (and gap) on its last.
+  listSide: { backgroundColor: '#fff', borderLeftWidth: 1, borderRightWidth: 1, borderColor: bf.line },
+  listTop: { borderTopWidth: 1, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  listBottom: { borderBottomWidth: 1, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, marginBottom: 14 },
   txn: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
   txnLine: { borderTopWidth: 1, borderTopColor: bf.line },
   txnIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
