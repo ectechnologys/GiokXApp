@@ -195,7 +195,9 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
 
   return (
     <Sheet open onClose={close}>
-      <SheetHead kicker={t('Reschedule')} title={title} onClose={close} sub={`${nameOf(orig.service)} · ${t('now')} ${now}`} />
+      <SheetHead kicker={t('Reschedule')} title={title} onClose={close} sub={step === 'done' && date && service && time
+        ? `${svcLabel(service)} · ${t('now')} ${fmtBookingDate(date)}, ${fmtBookingTime(time, timeFormat)}`
+        : `${nameOf(orig.service)} · ${t('now')} ${now}`} />
       <ScrollView style={st.scroll} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
         {!!crumbs && (
@@ -251,7 +253,7 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
             ? <Text style={st.empty}>{t('No times on this day — please pick another date.')}</Text>
             : services.map(s => (
               <PickCard key={s.id} on={service?.id === s.id} onPress={() => pickService(s)} title={svcLabel(s)}
-                sub={s.current ? t('Current') : undefined} />
+                sub={[s.current ? t('Current') : null, s.from_price ? t('from {amount}', { amount: `RM ${s.from_price.toLocaleString('en-MY')}` }) : null].filter(Boolean).join(' · ') || undefined} />
             )))}
 
         {step === 'time' && (!times
@@ -300,6 +302,17 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
               <View style={st.warn}><Text style={st.warnText}>{payNext(price) && step === 'confirm'
                 ? t('The new time costs {amount} more. Your booking moves once it’s paid.', { amount: rm(price.due) })
                 : t('The new time costs {amount} more. It shows as the amount due on your booking — pay it with the Pay button.', { amount: rm(price.due) })}</Text></View>
+            )}
+            {price.paid <= 0 && price.old_total !== price.new_total && (
+              // Nothing paid yet: no top-up or refund, the amount due just
+              // follows the new price (2026-12-24).
+              <View style={price.new_total > price.old_total ? st.warn : st.good}>
+                <Text style={price.new_total > price.old_total ? st.warnText : st.goodText}>{t(
+                  price.new_total > price.old_total
+                    ? (step === 'done' ? 'The new time costs {diff} more. Your amount due is now {amount}.' : 'The new time costs {diff} more. Your amount due becomes {amount}.')
+                    : (step === 'done' ? 'The new time costs {diff} less. Your amount due is now {amount}.' : 'The new time costs {diff} less. Your amount due becomes {amount}.'),
+                  { diff: rm(Math.abs(price.new_total - price.old_total)), amount: rm(price.new_total) })}</Text>
+              </View>
             )}
             {price.refund > 0 && (
               <View style={st.good}><Text style={st.goodText}>{step === 'done'

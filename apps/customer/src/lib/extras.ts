@@ -480,7 +480,11 @@ export interface RescheduleDay {
   /** Per catalog service, its times that day as [hour, 1 free / 0 full]. */
   times?: Array<Array<[number, number]>>;
 }
-export interface RescheduleCatalog { id: string; name: string; name_zh: string | null; pax: number; current: boolean }
+export interface RescheduleCatalog {
+  id: string; name: string; name_zh: string | null; pax: number; current: boolean;
+  /** Lowest slot price for this customer ("from RM x"); older servers leave it out. */
+  from_price?: number | null;
+}
 export interface RescheduleService extends RescheduleCatalog { list: RescheduleTime[] }
 export interface RescheduleTime {
   time: string; label: string; available: boolean; current: boolean;
