@@ -473,20 +473,56 @@ export function supportSendImage(token: string, threadId: string, f: { uri: stri
 
 // ── Customer reschedule (2026-12-23) — web customerApi rescheduleDays… ──────
 // Date (up to 30 days) → service → time → team member (when offered) → confirm.
-export interface RescheduleDay { date: string; open: boolean; current: boolean }
-export interface RescheduleService { id: string; name: string; name_zh: string | null; pax: number; times: number; current: boolean }
+export interface RescheduleDay {
+  date: string; open: boolean; current: boolean;
+  /** Public holiday's name, if it is one. */
+  holiday?: string | null;
+  /** Per catalog service, its times that day as [hour, 1 free / 0 full]. */
+  times?: Array<Array<[number, number]>>;
+}
+export interface RescheduleCatalog { id: string; name: string; name_zh: string | null; pax: number; current: boolean }
+export interface RescheduleService extends RescheduleCatalog { list: RescheduleTime[] }
 export interface RescheduleTime {
   time: string; label: string; available: boolean; current: boolean;
   cleaners: Array<{ id: string; name: string; label: string }>;
 }
 export interface ReschedulePrice { old_total: number; new_total: number; paid: number; refund: number; due: number }
 const RS = 'customer-reschedule-booking';
-export const rescheduleDays = (token: string, bookingId: string) =>
-  postJson<{ days: RescheduleDay[]; current: { date: string; time: string; service_id: string }; chose_cleaner: boolean }>(RS, token, { booking_id: bookingId, action: 'days' });
-export const rescheduleServices = (token: string, bookingId: string, date: string) =>
-  postJson<{ services: RescheduleService[] }>(RS, token, { booking_id: bookingId, action: 'services', date });
-export const rescheduleTimes = (token: string, bookingId: string, date: string, serviceId: string) =>
-  postJson<{ times: RescheduleTime[]; pax: number; chose_cleaner: boolean }>(RS, token, { booking_id: bookingId, action: 'times', date, service_id: serviceId });
+export interface RescheduleCalendar {
+  days: RescheduleDay[]; catalog?: RescheduleCatalog[]; holidays_open?: boolean;
+  current: { date: string; time: string; service_id: string };
+}
+const fetchRescheduleDays = (token: string, bookingId: string) =>
+  postJson<RescheduleCalendar>(RS, token, { booking_id: bookingId, action: 'days' });
+// The calendar, asked for as the Reschedule button goes down and used by the
+// sheet a moment later. Short-lived: the final step always checks again.
+const calendars = new Map<string, { at: number; p: Promise<RescheduleCalendar> }>();
+export function rescheduleDays(token: string, bookingId: string): Promise<RescheduleCalendar> {
+  const hit = calendars.get(bookingId);
+  if (hit && Date.now() - hit.at < 30_000) return hit.p;
+  const p = fetchRescheduleDays(token, bookingId);
+  calendars.set(bookingId, { at: Date.now(), p });
+  p.catch(() => { if (calendars.get(bookingId)?.p === p) calendars.delete(bookingId); })
+  return p;
+}
+export const forgetRescheduleDays = (bookingId: string) => { calendars.delete(bookingId); };
+/** A day's services and times from the calendar already loaded (no names yet). */
+export function rescheduleDayFromCalendar(cal: RescheduleCalendar, date: string): RescheduleService[] | null {
+  const day = cal.days.find(d => d.date === date);
+  if (!cal.catalog || !day?.times) return null;
+  return cal.catalog
+    .map((c, i) => ({
+      ...c,
+      list: (day.times![i] ?? []).map(([h, free]) => ({
+        time: `${String(h).padStart(2, '0')}:00`, label: '', available: free === 1, cleaners: [],
+        current: c.current && date === cal.current.date && h === Number(cal.current.time.slice(0, 2)),
+      })),
+    }))
+    .filter(x => x.list.some(l => l.available));
+}
+/** One day in full: every service, its times, and who is free at each. */
+export const rescheduleDay = (token: string, bookingId: string, date: string) =>
+  postJson<{ services: RescheduleService[] }>(RS, token, { booking_id: bookingId, action: 'day', date });
 export const reschedulePreview = (token: string, bookingId: string, date: string, serviceId: string, time: string) =>
   postJson<{ price: ReschedulePrice }>(RS, token, { booking_id: bookingId, action: 'preview', date, service_id: serviceId, time });
 export const rescheduleConfirm = (token: string, bookingId: string, date: string, serviceId: string, time: string, requestedMaidId: string | null) =>

@@ -4,7 +4,7 @@
 //   team member (only when the picker applies, e.g. members) → confirm.
 // Server: customer-reschedule-booking.
 import { CalendarClock, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DarkFoot, GoldButton, PickCard, Sheet, SheetHead } from '@/components/bookflow/atoms';
@@ -12,8 +12,8 @@ import { GOLD_TEXT } from '@/components/GoldFill';
 import type { CustomerBooking } from '@/lib/api';
 import { ApiError } from '@/lib/api';
 import {
-  rescheduleConfirm, rescheduleDays, reschedulePreview, rescheduleServices, rescheduleTimes,
-  type ReschedulePrice, type RescheduleDay, type RescheduleMove, type RescheduleService, type RescheduleTime,
+  forgetRescheduleDays, rescheduleConfirm, rescheduleDay, rescheduleDayFromCalendar, rescheduleDays, reschedulePreview,
+  type ReschedulePrice, type RescheduleCalendar, type RescheduleDay, type RescheduleMove, type RescheduleService,
 } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, fmtMonth, getLang, nameOf, t } from '@/lib/i18n';
 import { queryClient } from '@/lib/queries';
@@ -34,23 +34,24 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
   // on confirm, but "From" must keep the old one.
   const [orig] = useState(() => ({ date: b.booking_date, time: b.start_time, service: b.service_name }));
   const [step, setStep] = useState<Step>('date');
-  const [days, setDays] = useState<RescheduleDay[] | null>(null);
+  const [cal, setCal] = useState<RescheduleCalendar | null>(null);
+  const days = cal?.days ?? null;
   const [date, setDate] = useState<string | null>(null);
   const [services, setServices] = useState<RescheduleService[] | null>(null);
   const [service, setService] = useState<RescheduleService | null>(null);
-  const [times, setTimes] = useState<RescheduleTime[] | null>(null);
   const [time, setTime] = useState<string | null>(null);
   const [maid, setMaid] = useState<string | null>(null);
   const [price, setPrice] = useState<ReschedulePrice | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [month, setMonth] = useState(0);
+  const holidaysOpen = cal?.holidays_open !== false;
   const [teamOk, setTeamOk] = useState(true);
 
   useEffect(() => {
     let live = true;
     rescheduleDays(token, b.id)
-      .then(r => { if (live) setDays(r.days); })
+      .then(r => { if (live) setCal(r); })
       .catch(e => { if (live) setErr((e as Error).message || 'Could not load dates.'); });
     return () => { live = false; };
   }, [token, b.id]);
@@ -70,36 +71,76 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
     return out;
   }, [days]);
 
-  const pickDate = async (d: string) => {
-    setDate(d); setServices(null); setService(null); setTimes(null); setTime(null); setMaid(null); setErr(null); setStep('service');
-    try {
-      const r = await rescheduleServices(token, b.id, d);
-      setServices(r.services);
-    } catch (e) { setErr((e as Error).message || 'Could not load services.'); }
+  // Each step shows from what is already loaded: the calendar carries every
+  // day's services and times. The day in full (who is free at each time) loads
+  // behind the service step, and the price as soon as a time is tapped.
+  const detail = useRef<{ date: string; p: Promise<RescheduleService[]> } | null>(null);
+  const priced = useRef<{ key: string; p: Promise<{ price: ReschedulePrice }> } | null>(null);
+  const loadDay = (d: string, quick: RescheduleService[] | null) => {
+    setServices(quick);
+    const p = rescheduleDay(token, b.id, d).then(r => r.services);
+    detail.current = { date: d, p };
+    p.then(
+      full => { if (detail.current?.p === p) setServices(full); },
+      e => { if (detail.current?.p === p && !quick) setErr((e as Error).message || 'Could not load services.'); },
+    );
   };
-  const pickService = async (s: RescheduleService) => {
+  const pickDate = (d: string) => {
+    setDate(d); setService(null); setTime(null); setMaid(null); setErr(null); setStep('service');
+    loadDay(d, cal ? rescheduleDayFromCalendar(cal, d) : null);
+  };
+  const pickService = (s: RescheduleService) => {
+    setService(s); setTime(null); setMaid(null); setErr(null); setStep('time');
+  };
+  // The time (or cleaner) went in the meantime: back to the times, fresh.
+  const timesAgain = () => {
     if (!date) return;
-    setService(s); setTimes(null); setTime(null); setMaid(null); setErr(null); setStep('time');
-    try {
-      const r = await rescheduleTimes(token, b.id, date, s.id);
-      setTimes(r.times);
-    } catch (e) { setErr((e as Error).message || 'Could not load times.'); }
+    forgetRescheduleDays(b.id); priced.current = null;
+    setTime(null); setMaid(null); setStep('time');
+    loadDay(date, null);
   };
+  const times = !services || !service ? null : services.find(x => x.id === service.id)?.list ?? [];
   const slot = times?.find(x => x.time === time) ?? null;
   const hasMaids = !!slot && slot.cleaners.length > 0;
   const maidId = maid && maid !== ANY ? maid : null;
 
+  const askPrice = (at: string) => {
+    const key = `${date}|${service!.id}|${at}`;
+    if (priced.current?.key === key) return priced.current.p;
+    const p = reschedulePreview(token, b.id, date!, service!.id, at);
+    priced.current = { key, p };
+    p.catch(() => { if (priced.current?.p === p) priced.current = null; });
+    return p;
+  };
+  const pickTime = (at: string) => { setTime(at); setMaid(null); void askPrice(at); };
   const preview = async () => {
     if (!date || !service || !time) return;
     setBusy(true); setErr(null);
     try {
-      const r = await reschedulePreview(token, b.id, date, service.id, time);
+      const r = await askPrice(time);
       setPrice(r.price); setStep('confirm');
     } catch (e) { setErr((e as Error).message || 'Could not check the price.'); }
     setBusy(false);
   };
   // After a time: the team member step when names are offered, else confirm.
-  const afterTime = () => { if (hasMaids) { setMaid(m => m ?? ANY); setStep('maid'); } else void preview(); };
+  // The names come with the day in full, normally here by now.
+  const afterTime = async () => {
+    if (!date || !service || !time || busy) return;
+    setBusy(true); setErr(null);
+    let full: RescheduleService[];
+    try {
+      if (!detail.current || detail.current.date !== date) throw new Error('Could not load times.');
+      full = await detail.current.p;
+    } catch (e) {
+      setErr((e as Error).message || 'Could not load times.'); setBusy(false);
+      loadDay(date, services);
+      return;
+    }
+    setBusy(false);
+    const now = full.find(x => x.id === service.id)?.list.find(x => x.time === time);
+    if (!now?.available) { setServices(full); setTime(null); setErr('That time was just taken — please pick another.'); return; }
+    if (now.cleaners.length > 0) { setMaid(m => m ?? ANY); setStep('maid'); } else await preview();
+  };
 
   const payNext = (p: ReschedulePrice | null) => !!onPay && !!p && p.due > 0 && p.paid > 0;
   const confirm = async () => {
@@ -121,11 +162,11 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
         : old);
       void queryClient.invalidateQueries({ queryKey: ['bookings'] });
       if (r.price.refund > 0) void queryClient.invalidateQueries({ queryKey: ['coins'] });
-      setStep('done');
+      forgetRescheduleDays(b.id); setStep('done');
     } catch (e) {
       setErr((e as Error).message || 'Could not reschedule — please try again.');
       const code = e instanceof ApiError ? e.code : '';
-      if ((code === 'slot_unavailable' || code === 'maid_unavailable') && service) void pickService(service);
+      if ((code === 'slot_unavailable' || code === 'maid_unavailable') && service) timesAgain();
     }
     setBusy(false);
   };
@@ -146,6 +187,7 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
   const svcLabel = (s: { name: string; name_zh?: string | null }) => nameOf(s.name, s.name_zh);
   const wk = getLang() === 'zh' ? ['日', '一', '二', '三', '四', '五', '六'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const m = months[Math.min(month, Math.max(0, months.length - 1))];
+  const hols = (m?.cells ?? []).filter((c): c is RescheduleDay => !!c?.holiday);
   const changedService = !!service && !service.current;
   const crumbs = date && step !== 'date' && step !== 'confirm' && step !== 'done'
     ? [fmtBookingDate(date), service && step !== 'service' ? svcLabel(service) : null, time && step === 'maid' ? fmtBookingTime(time, timeFormat) : null].filter(Boolean).join(' · ')
@@ -183,10 +225,22 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
                     <Pressable onPress={() => pickDate(c.date)} disabled={!c.open}
                       style={({ pressed }) => [st.day, c.open ? st.dayOpen : null, c.current && st.dayCurrent, pressed && c.open && { opacity: 0.6 }]}>
                       <Text style={[st.dayText, !c.open && st.dayShut]}>{Number(c.date.slice(8, 10))}</Text>
+                      {c.holiday ? <View style={st.holDot} /> : null}
                     </Pressable>
                   </View>
                 ))}
               </View>
+              {hols.length > 0 ? (
+                <View style={st.hols}>
+                  {hols.map(h => (
+                    <View key={h.date} style={st.holRow}>
+                      <View style={st.holMark} />
+                      <Text style={st.holText}>{Number(h.date.slice(8, 10))} · {h.holiday}</Text>
+                    </View>
+                  ))}
+                  {!holidaysOpen ? <Text style={st.holShut}>{t('Bookings closed on public holidays')}</Text> : null}
+                </View>
+              ) : null}
               <Text style={st.note}>{t('You can move your booking up to 30 days ahead. The outlined day is your current booking.')}</Text>
             </View>
           ))}
@@ -197,7 +251,7 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
             ? <Text style={st.empty}>{t('No times on this day — please pick another date.')}</Text>
             : services.map(s => (
               <PickCard key={s.id} on={service?.id === s.id} onPress={() => pickService(s)} title={svcLabel(s)}
-                sub={s.current ? t('Current') : s.times === 1 ? t('1 time free') : t('{n} times free', { n: s.times })} />
+                sub={s.current ? t('Current') : undefined} />
             )))}
 
         {step === 'time' && (!times
@@ -210,7 +264,7 @@ export function RescheduleSheet({ b, token, timeFormat, onClose, onPay }: {
                   const on = time === x.time;
                   const can = x.available && !x.current;
                   return (
-                    <Pressable key={x.time} disabled={!can} onPress={() => { setTime(x.time); setMaid(null); }}
+                    <Pressable key={x.time} disabled={!can} onPress={() => pickTime(x.time)}
                       style={[st.timeBtn, can && st.timeOpen, on && st.timeOn]}>
                       <Text style={[st.timeText, !can && st.dayShut, on && { color: GOLD_TEXT }]}>{fmtBookingTime(x.time, timeFormat)}</Text>
                       {x.current && <Text style={st.timeSub}>{t('Current')}</Text>}
@@ -308,6 +362,12 @@ const st = StyleSheet.create({
   dayCurrent: { borderWidth: 1.5, borderColor: GOLD },
   dayText: { fontSize: 15, fontWeight: '700', color: bf.ink },
   dayShut: { color: '#c9c4b6', fontWeight: '500' },
+  holDot: { position: 'absolute', bottom: 5, width: 4, height: 4, borderRadius: 2, backgroundColor: bf.danger },
+  hols: { marginTop: 8, gap: 3 },
+  holRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  holMark: { width: 4, height: 4, borderRadius: 2, backgroundColor: bf.danger },
+  holText: { fontSize: 13, color: bf.ink3, flexShrink: 1 },
+  holShut: { fontSize: 12.5, color: bf.danger },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   timeBtn: { width: '31.5%', borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
   timeOpen: { backgroundColor: '#fff' },

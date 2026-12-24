@@ -15,7 +15,7 @@ import { VanPills, markBookingPaid, usePayment } from '@/components/booking/Extr
 import { CARD_MIN, cardLabel } from '@/lib/cards';
 import { Badge } from '@/components/web';
 import type { CustomerBooking } from '@/lib/api';
-import { bookingCreditMax, deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview, type RescheduleMove } from '@/lib/extras';
+import { bookingCreditMax, deleteBookingPhoto, getAddonOptions, isImageUrl, pickPhoto, rescheduleDays, startBookingPayment, submitReview, uploadBookingPhoto, type MyReview, type RescheduleMove } from '@/lib/extras';
 import { fmtBookingDate, fmtBookingTime, getLang, t, useT } from '@/lib/i18n';
 import { queryClient, useCoins } from '@/lib/queries';
 import { addBookingReminder, isUpcoming } from '@/lib/reminder';
@@ -313,7 +313,7 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
                   </Pressable>
                 )}
               {moveBtn && (
-                <Pressable onPress={() => setMoveOpen(true)} style={[styles.ghostBtn, styles.ghostTight]}>
+                <Pressable onPressIn={() => { rescheduleDays(token, b.id).catch(() => {}); }} onPress={() => setMoveOpen(true)} style={[styles.ghostBtn, styles.ghostTight]}>
                   <CalendarClock size={15} color={bf.ink3} strokeWidth={2.2} />
                   <Text style={styles.ghostText}>{t('Reschedule')}</Text>
                 </Pressable>
