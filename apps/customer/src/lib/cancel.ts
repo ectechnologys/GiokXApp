@@ -10,6 +10,12 @@ import type { DisplaySettings } from '@/lib/settings';
 
 export const isPaid = (b: CustomerBooking) => b.payment_status === 'paid' || b.payment_status === 'cash';
 
+/** What a cancel gives back before any fee. The server's figure takes off what
+ *  a reschedule already returned and adds a top-up; an older server's list
+ *  falls back to the booking's own amounts. */
+export const cancelRefund = (b: CustomerBooking) =>
+  b.refund_amount != null ? Number(b.refund_amount) : isPaid(b) ? Number(b.total_amount ?? 0) : Number(b.redeemed_amount ?? 0);
+
 /** Same rule as the web: not cancelled/completed, the crew hasn't started. */
 /** No cancelling once the team has arrived (2026-12-17), started or finished. */
 export const canCancel = (b: CustomerBooking) =>
@@ -26,7 +32,7 @@ export function feePreview(b: CustomerBooking, fee: DisplaySettings['cancelFee']
   }
   const hoursUntil = (wallClockToUtcMs(fee.timezone, b.booking_date, b.start_time ?? '00:00') - Date.now()) / 3_600_000;
   if (fee.hours > 0 && hoursUntil > fee.hours) return null;
-  const gross = isPaid(b) ? Number(b.total_amount ?? 0) : Number(b.redeemed_amount ?? 0);
+  const gross = cancelRefund(b);
   if (gross > 0) {
     // What's withheld is capped at the refund (the server does the same), but
     // the notice states the company's full fee, as the web does.

@@ -27,7 +27,7 @@ const refreshBooking = () => Promise.all([
 export function markBookingPaid(bookingId: string, credit = 0) {
   queryClient.setQueriesData<import('@/lib/api').CustomerBooking[]>({ queryKey: ['bookings'] }, old =>
     Array.isArray(old) ? old.map(b => b.id === bookingId
-      ? { ...b, payment_status: 'paid', outstanding_amount: 0, redeemed_amount: (b.redeemed_amount ?? 0) + credit, card_declined: null }
+      ? { ...b, payment_status: 'paid', outstanding_amount: 0, redeemed_amount: (b.redeemed_amount ?? 0) + credit, ...(b.refund_amount != null ? { refund_amount: b.refund_amount + credit } : {}), card_declined: null }
       : b) : old);
   if (credit > 0) {
     queryClient.setQueriesData<{ balance: number }>({ queryKey: ['coins'] }, old =>

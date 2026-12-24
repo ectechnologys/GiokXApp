@@ -150,6 +150,9 @@ export interface CustomerBooking {
   payment_status: string;
   total_amount: number;
   redeemed_amount: number;
+  /** What a cancel gives back as credit before any fee: money paid + credit
+   *  used − what a reschedule already returned (server, 2026-12-24). */
+  refund_amount?: number;
   outstanding_amount: number;
   /** "Charge my saved card after the job" booking (web pay_by_card). */
   pay_by_card?: boolean;

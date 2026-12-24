@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { DarkFoot, Sheet, SheetHead } from '@/components/bookflow/atoms';
 import type { CustomerBooking } from '@/lib/api';
+import { cancelRefund } from '@/lib/cancel';
 import { fmtBookingDate, fmtBookingTime, useT } from '@/lib/i18n';
 import { bf } from '@/lib/theme';
 
@@ -37,6 +38,10 @@ export function CancelSheet({ b, fee, pointsName, timeFormat, busy, err, onKeep,
   const pts = pointsName || t('points');
   const B = (s: string) => <Text style={st.b}>{s}</Text>;
   const paid = b && (b.payment_status === 'paid' || b.payment_status === 'cash');
+  // After a reschedule (or money + credit together) the booking's own amounts
+  // aren't what comes back: say the real figure (2026-12-24).
+  const back = b ? cancelRefund(b) : 0;
+  const mixed = !!b && back > 0 && (!!b.rescheduled || (!!paid && b.redeemed_amount > 0));
 
   const keep = () => { if (!busy) onKeep(); };
 
@@ -50,7 +55,9 @@ export function CancelSheet({ b, fee, pointsName, timeFormat, busy, err, onKeep,
             <View style={st.info}>
               <Coins size={16} color="#a8873f" strokeWidth={2.2} style={{ marginTop: 2 }} />
               <Text style={st.infoText}>
-                {paid
+                {mixed
+                  ? fill(t("{amount} will be returned to your account as {points} you can use on your next booking — no cash refund.", { points: pts }), { amount: B(rm(back)) })
+                  : paid
                   ? fill(t("You've paid {amount} for this booking. It'll be returned to your account as {points} you can use on your next booking — no cash refund.", { points: pts }), { amount: B(`RM ${b.total_amount.toLocaleString()}`) })
                   : b.redeemed_amount > 0
                     ? fill(t('The {amount} {points} you redeemed will be returned to your account.', { points: pts }), { amount: B(b.redeemed_amount.toLocaleString()) })

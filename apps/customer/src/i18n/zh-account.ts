@@ -240,6 +240,7 @@ export const ZH_ACCOUNT: Record<string, string> = {
   "Could not add the add-on. Please try again.": "无法添加附加服务，请重试。",
   // ── Cancel booking
   "Cancel this booking?": "取消这个预约？",
+  "{amount} will be returned to your account as {points} you can use on your next booking — no cash refund.": "{amount} 会以{points}的形式退回您的账户，可用于下次预约 — 不退现金。",
   "You've paid {amount} for this booking. It'll be returned to your account as {points} you can use on your next booking — no cash refund.": "您已为此预约支付 {amount}。这笔款项会以{points}的形式退回您的账户，可用于下次预约 — 不退现金。",
   "The {amount} {points} you redeemed will be returned to your account.": "您兑换的 {amount} {points}会退回您的账户。",
   "This booking will be cancelled. Any {points} you paid are returned to your account.": "此预约将被取消。您已支付的{points}会退回您的账户。",
