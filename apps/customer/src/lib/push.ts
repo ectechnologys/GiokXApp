@@ -158,6 +158,8 @@ Notifications.setNotificationHandler({
     const channel = String(data.channel ?? '');
     const url = typeof data.url === 'string' ? data.url : '';
     const quietly = { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+    // Signed out on this phone: a notice still on its way shows nothing.
+    if (signedOut) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
     // The hidden update sent with each notification (lib/backgroundSync):
     // nothing to show.
     if (data.sync === '1') return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
@@ -296,6 +298,11 @@ async function makeChannels() {
 }
 
 let lastToken: string | null = null;
+// Set by signing out, cleared by the next sign-in (register).
+let signedOut = false;
+// A sign-out still finishing: the next sign-in waits for it, so it can't
+// switch off the new push address.
+let unregistering: Promise<void> | null = null;
 
 /** What the server needs to reach this phone. iPhone: Apple addresses the
  *  app by its bundle id, and each tenant's app has its own. Android sends its
@@ -308,6 +315,8 @@ const device = (t: string) => ({
 });
 
 async function register(token: string) {
+  if (unregistering) await unregistering;
+  signedOut = false;
   await makeChannels();
   let { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
@@ -318,12 +327,41 @@ async function register(token: string) {
   await callFunction('customer-push', device(t.data), token);
 }
 
-/** Signing out: this phone stops getting the account's notifications. */
-export async function unregisterPush(token: string) {
-  if (!lastToken) return;
-  const t = lastToken;
-  lastToken = null;
-  await callFunction('customer-push', { action: 'unregister', token: t }, token).catch(() => {});
+/** Signing out: this phone stops getting the account's notifications.
+ *  Two ways, so one failing can't leave it ringing (2026-12-25: a phone kept
+ *  its sign-up from 17 Dec through sign-outs): the server forgets this
+ *  phone, and the phone switches off its own push address, so nothing sent
+ *  to the old address arrives (the server drops an address FCM / Apple
+ *  report as gone). The next sign-in gets a new address. */
+export function unregisterPush(token: string): Promise<void> {
+  signedOut = true;
+  mayRing = false;
+  ringingUntil = 0;
+  void Notifications.dismissAllNotificationsAsync().catch(() => {});
+  const run = (async () => {
+    let t = lastToken;
+    lastToken = null;
+    if (!t) {
+      // Not learnt yet this run (sign-in still registering, or it failed):
+      // ask the phone, without asking the customer for permission.
+      try {
+        const { status } = await Notifications.getPermissionsAsync();
+        if (status === 'granted') {
+          const d = await Notifications.getDevicePushTokenAsync();
+          if (typeof d.data === 'string' && d.data) t = d.data;
+        }
+      } catch { /* no Firebase / offline */ }
+    }
+    if (t) {
+      await Promise.race([
+        callFunction('customer-push', { action: 'unregister', token: t }, token).catch(() => {}),
+        new Promise(r => setTimeout(r, 5000)),
+      ]);
+    }
+    await Notifications.unregisterForNotificationsAsync().catch(() => {});
+  })().finally(() => { unregistering = null; });
+  unregistering = run;
+  return run;
 }
 
 /** While signed in: ask once, register this phone, keep the token current,
