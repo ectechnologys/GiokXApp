@@ -28,6 +28,7 @@ import {
   CELL_H, END_H, HEADER_H, START_H, STATUS_BG, cardStyleFromColor, fmtHour, isMemberOnDate, layoutDay, priceMemberAddonSet, resolveSlotPrice,
 } from './calendar';
 import { AppointmentDetail } from './AppointmentDetail';
+import { BookingActivityButton } from './BookingActivity';
 import { fetchAdminChat } from './pages/chats/BookingChat';
 import { EditBooking } from './EditBooking';
 import { NewBooking } from './NewBooking';
@@ -1181,6 +1182,10 @@ export function Appointments() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {view === 'month' && <NewBookingPlus onPress={onNewBooking} />}
             <Text style={s.dateLabel} numberOfLines={1}>{dateLabel}</Text>
+            {/* Booking activity — new / cancelled / rescheduled / paid / jobs (as the web). */}
+            <BookingActivityButton tenantId={tenantId}
+              timeFormat={(settings as any)?.time_format === '24h' ? '24h' : '12h'}
+              onOpenBooking={openBookingDetails} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <ViewKeys view={view} onChange={setView} />
