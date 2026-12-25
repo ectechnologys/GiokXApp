@@ -110,6 +110,8 @@ export default function Book() {
   const [err, setErr] = useState<string | null>(null);
   const [hold, setHold] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const listRefresh = useRef<Promise<unknown> | null>(null);
+  const [viewBusy, setViewBusy] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
   const [done, setDone] = useState<(BookingSuccess & { booking_ref?: string }) | null>(null);
   // The booking went through: the "booking confirmed" sound, once.
@@ -458,7 +460,10 @@ export default function Book() {
     setPaying(false);
     setHold(null);
     setStep(5);
-    queryClient.invalidateQueries({ queryKey: ['bookings'] });
+    // Fetch the bookings list now, even if Appt. isn't open yet, and keep the
+    // promise: View my bookings waits on it, so the list never opens without
+    // the new booking (2026-12-25).
+    listRefresh.current = queryClient.refetchQueries({ queryKey: ['bookings'], type: 'all' }).catch(() => {});
     queryClient.invalidateQueries({ queryKey: ['coins'] });
     queryClient.invalidateQueries({ queryKey: ['customer-cards'] });
   };
@@ -816,7 +821,13 @@ export default function Book() {
         more={(done.bookings?.length ?? 0) > 1 ? done.bookings!.slice(1).map(b => ({
           ref: formatBookingId(b.booking_id), serviceName: b.service_name, date: b.appointment_date, time: b.appointment_time,
         })) : undefined}
-        onBookAgain={reset} onViewBookings={() => { reset(); router.navigate('/appointments'); }} />;
+        onBookAgain={reset} viewBusy={viewBusy} onViewBookings={async () => {
+          setViewBusy(true);
+          // Usually done already; never hold the customer more than 4 s.
+          await Promise.race([listRefresh.current, new Promise(r => setTimeout(r, 4000))]);
+          setViewBusy(false);
+          reset(); router.navigate('/appointments');
+        }} />;
     }
     return null;
   })();

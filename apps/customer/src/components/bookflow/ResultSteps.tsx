@@ -66,12 +66,14 @@ export function ConfirmStep({ tenantName, serviceName, date, time, timeFormat, n
 
 // ── Step 5 — Success ────────────────────────────────────────────────────────
 
-export function SuccessStep({ tenantName, bookingRef, serviceName, date, time, timeFormat, addons, more, onBookAgain, onViewBookings }: {
+export function SuccessStep({ tenantName, bookingRef, serviceName, date, time, timeFormat, addons, more, onBookAgain, onViewBookings, viewBusy = false }: {
   tenantName: string; bookingRef: string; serviceName: string; date: string; time: string; timeFormat: '12h' | '24h';
   addons?: { name: string }[];
   /** Multi-date checkout: the confirmed visits after the first one. */
   more?: { ref: string; serviceName: string; date: string; time: string }[];
   onBookAgain: () => void; onViewBookings: () => void;
+  /** Waiting for the fresh bookings list before opening it. */
+  viewBusy?: boolean;
 }) {
   const { t, name: sName } = useT();
   const n = more?.length ?? 0;
@@ -131,8 +133,8 @@ export function SuccessStep({ tenantName, bookingRef, serviceName, date, time, t
         <Pressable onPress={onBookAgain} style={({ pressed }) => [st.act, st.actPrimary, pressed && { backgroundColor: bf.ink2 }]}>
           <Text style={[st.actText, { color: '#fff' }]}>{t('Book another')}</Text>
         </Pressable>
-        <Pressable onPress={onViewBookings} style={({ pressed }) => [st.act, st.actSecondary, pressed && { backgroundColor: bf.hover }]}>
-          <Text style={st.actText}>{t('View my bookings')}</Text>
+        <Pressable onPress={onViewBookings} disabled={viewBusy} style={({ pressed }) => [st.act, st.actSecondary, pressed && { backgroundColor: bf.hover }]}>
+          {viewBusy ? <ActivityIndicator size="small" color={bf.ink} /> : <Text style={st.actText}>{t('View my bookings')}</Text>}
         </Pressable>
       </View>
     </View>
