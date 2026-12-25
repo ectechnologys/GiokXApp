@@ -227,6 +227,14 @@ Notifications.setNotificationHandler({
     // The phone loads the sound before playing it, so the chime starts
     // 0.6-0.7 s after the notification (measured 2026-12-17). The banner
     // waits for it so the two land together; a silent one shows at once.
+    // Messages are sound-only while the app is open, as WhatsApp on Android:
+    // the unread dot on the Chat tab shows them (2026-12-25). Status updates
+    // (driver, started, completed, booking confirmed) keep the banner.
+    if (message) return { ...quietly, shouldPlaySound: sound };
+    // Booking confirmed for a booking just made in the app: its success
+    // screen already says so and chimed, so no banner over it (2026-12-25).
+    // One an admin confirms still drops down with its chime.
+    if (channel === 'booking_v1' && Date.now() - confirmedAt <= 120_000) return { ...quietly, shouldPlaySound: false };
     const banner = { id: n.request.identifier + ':' + n.date, title: content.title ?? '', body: content.body ?? '', url };
     if (sound) setTimeout(() => showBanner?.(banner), BANNER_WAIT_MS);
     else showBanner?.(banner);
@@ -612,8 +620,8 @@ function soundOnly(sound: 'chat' | 'push' | 'booking'): boolean {
 
 let elsewhereAt = 0;
 /** A message from the team or customer service arrived live while the app is
- *  open on another screen (not its chat): the message sound and the app's
- *  drop-down at once, as its notification would bring them about 2 s later
+ *  open on another screen (not its chat): the message sound at once (no
+ *  drop-down since 2026-12-25), as its notification would bring them about 2 s later
  *  (2026-12-17). Its notification then only goes in the list (firstCopy).
  *  Returns true when the chime is on its way (the message's line in the
  *  Chats list then waits BANNER_WAIT_MS for it). */
@@ -627,11 +635,9 @@ export function playElsewhere(chat: string, messageId: string, banner: { title: 
   if (!firstCopy(url, 'live')) return false;
   const chimes = Date.now() - elsewhereAt >= 2500;
   if (chimes) elsewhereAt = Date.now();
-  const late = chimes && soundOnly('push');
-  const b = { id: `live:${messageId}`, ...banner, url };
-  if (late) setTimeout(() => showBanner?.(b), BANNER_WAIT_MS);
-  else showBanner?.(b);
-  return late;
+  // Sound only, no banner (as WhatsApp on Android, 2026-12-25).
+  void banner;
+  return chimes && soundOnly('push');
 }
 /** The phone starts a notification's sound about 0.75 s after it's posted
  *  (measured 2026-12-17): a chiming message shows that much later, so the
