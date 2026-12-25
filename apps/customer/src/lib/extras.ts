@@ -389,8 +389,9 @@ export interface InvoiceResponse {
 
 /** The finalized bill for one of the customer's bookings (code 'no_invoice'
  *  when there isn't one yet). */
-export const getInvoice = (token: string, bookingId: string) =>
-  callFunction<InvoiceResponse>('customer-auth', { action: 'get-invoice', booking_id: bookingId }, token);
+/** `invoiceNumber` picks one of a booking's several bills; none = its latest. */
+export const getInvoice = (token: string, bookingId: string, invoiceNumber?: string) =>
+  callFunction<InvoiceResponse>('customer-auth', { action: 'get-invoice', booking_id: bookingId, ...(invoiceNumber ? { invoice_number: invoiceNumber } : {}) }, token);
 
 export const canHaveInvoice = (b: { status: string; payment_status: string; outstanding_amount: number }) => {
   const settled = ['paid', 'cash', 'redemption'].includes(b.payment_status);

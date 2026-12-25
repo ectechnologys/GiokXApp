@@ -38,9 +38,13 @@ export default function Invoice() {
   const { session } = useSession();
   const bookings = useBookings().data;
   const byNumber = !!number;
+  // A booking with several bills (first payment + a top-up / balance): chips
+  // above the page pick one. '' = the latest bill, which opens first.
+  const bills = byNumber ? [] : (bookings?.find(b => b.id === id)?.bills ?? []);
+  const [pick, setPick] = useState('');
   const q = useQuery({
-    queryKey: byNumber ? ['invoice-number', number] : ['invoice', id],
-    queryFn: () => (byNumber ? getInvoiceByNumber(session!.token, number!) : getInvoice(session!.token, id)) as Promise<InvoiceData>,
+    queryKey: byNumber ? ['invoice-number', number] : ['invoice', id, pick],
+    queryFn: () => (byNumber ? getInvoiceByNumber(session!.token, number!) : getInvoice(session!.token, id, pick || undefined)) as Promise<InvoiceData>,
     retry: false,
   });
   const v = useMemo(() => {
@@ -52,7 +56,23 @@ export default function Invoice() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  if (q.isPending) return <ActivityIndicator style={{ marginTop: 40 }} color={accent} />;
+  const latest = bills[bills.length - 1]?.number;
+  const chips = bills.length > 1 && (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+      {bills.map(bl => {
+        const on = (pick || latest) === bl.number;
+        return (
+          <Pressable key={bl.number} onPress={() => setPick(bl.number === latest ? '' : bl.number)} accessibilityRole="button" accessibilityState={{ selected: on }}
+            style={[styles.chip, on && { borderColor: accent, backgroundColor: '#fff' }]}>
+            <Text style={[styles.chipNo, on && { color: '#111827' }]}>{bl.number}</Text>
+            <Text style={styles.chipAmt}>RM {bl.total.toFixed(2)}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+
+  if (q.isPending) return <View style={{ flex: 1, backgroundColor: '#f3f4f6', padding: 12, gap: 14 }}>{chips}<ActivityIndicator style={{ marginTop: 40 }} color={accent} /></View>;
   if (q.isError || !v) {
     const none = q.error instanceof ApiError && q.error.code === 'no_invoice';
     return (
@@ -80,6 +100,7 @@ export default function Invoice() {
   return (
     <ScrollView style={{ backgroundColor: '#f3f4f6' }} contentContainerStyle={{ padding: 12, gap: 14, paddingBottom: 32 }}>
       <Stack.Screen options={{ title }} />
+      {chips}
       <Page v={v} />
       {err && <Notice tone="error">{err}</Notice>}
       <PrimaryButton label={t('Download invoice')} busy={busy} onPress={share} />
@@ -240,6 +261,9 @@ function Meta({ l, r }: { l: string; r: string }) {
 }
 
 const styles = StyleSheet.create({
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1.5, borderColor: '#e5e7eb', backgroundColor: '#f9fafb' },
+  chipNo: { fontSize: 13, fontWeight: '700', color: '#6b7280', fontVariant: ['tabular-nums'] },
+  chipAmt: { fontSize: 12, color: '#6b7280', marginTop: 1 },
   sheet: { backgroundColor: '#fff', minHeight: PAGE_H, paddingBottom: U(14) },
   paper: {
     backgroundColor: '#fff', overflow: 'hidden',
