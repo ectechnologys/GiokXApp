@@ -116,6 +116,13 @@ Notifications.setNotificationHandler({
     // Its live copy came first and already chimed and dropped down: this one
     // only goes in the notification list.
     if (!first) return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+    // Chat messages (staff booking / team chats, admin chat / support / team):
+    // sound only while open, as WhatsApp on Android; the unread dot on Chats
+    // shows them (2026-12-25, same as the customer app). Other alerts (new
+    // booking and the like) keep the drop-down.
+    if (to || /[?&](chat|support|team)=/.test(url)) {
+      return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+    }
     // Open on another screen: the app's own drop-down (Android doesn't drop
     // down a notification that comes without a sound, and the app plays the
     // sound itself), and the notification goes in the list.

@@ -143,11 +143,8 @@ export function playIncoming(chat: string, messageId: string, fromPush = false, 
   const ok = chime('push');
   if (fromPush) return true;
   if (ok && Platform.OS === 'android') hideUntilChime(messageId);
-  if (banner && bannerSink) {
-    const b = { id: `live:${messageId}`, ...banner };
-    const wait = chimeDueIn();
-    if (wait > 0) setTimeout(() => bannerSink?.(b), wait); else bannerSink(b);
-  }
+  // Sound only, no drop-down (as WhatsApp on Android, 2026-12-25).
+  void banner;
   return ok;
 }
 
