@@ -202,7 +202,12 @@ export function AppointmentDetail({
     && Math.abs(specialDiscountAmt - detailSdBase * detailSdCfg.value / 100) < 0.02)
     ? detailSdCfg.value : 0;
   // The (tax-inclusive) total: the settled amount when paid, else the live price.
-  const inclusiveBase = Math.round((detailIsPaid ? Math.max(totalAmount, billedTotalLocal) : totalAmount) * 100) / 100;
+  // Money billed, NET of credit a customer reschedule gave back (2026-12-25):
+  // paid 63 + balance 27, then moved to a RM 63 service with RM 27 returned →
+  // 63, not 90. Without this the RM 27 showed as a "Round up" on the total and,
+  // with the refund also taken off what was paid, as a phantom Balance Due.
+  const billedNetLocal = Math.max(0, Math.round((billedTotalLocal - (rescheduled?.refund ?? 0)) * 100) / 100);
+  const inclusiveBase = Math.round((detailIsPaid ? Math.max(totalAmount, billedNetLocal) : totalAmount) * 100) / 100;
   const detailTaxRoundUp = (settings as any)?.tax_round_up === true;
   const detailTax = detailTaxRate <= 0
     ? 0
@@ -213,7 +218,7 @@ export function AppointmentDetail({
   const detailRound = detailTaxMode === 'inclusive'
     ? 0
     : (detailIsPaid
-        ? Math.max(0, Math.round((billedTotalLocal - totalAmount - detailTax) * 100) / 100)
+        ? Math.max(0, Math.round((billedNetLocal - totalAmount - detailTax) * 100) / 100)
         : computeTax(totalAmount, detailTaxRate, 'exclusive', detailTaxRoundUp).rounding);
   const totalWithTax = detailTaxMode === 'inclusive'
     ? inclusiveBase
