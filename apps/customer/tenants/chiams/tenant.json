@@ -7,8 +7,8 @@
   "iosBundleId": "com.giokx.chiams",
   "scheme": "chiams",
   "primaryColor": "#1f80ff",
-  "version": "1.0.0",
-  "androidVersionCode": 4,
+  "version": "3.0.5",
+  "androidVersionCode": 5,
   "iconBackground": "#f1e6d6",
   "accent": "#a98545"
 }
