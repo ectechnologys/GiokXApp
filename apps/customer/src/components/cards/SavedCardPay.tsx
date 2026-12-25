@@ -17,15 +17,17 @@ import { accent, accentSoft, twGray as gray } from '@/lib/theme';
 const rm = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** `locked`: shown greyed out with this reason, and can't be picked. */
-export function ChoiceRow({ on, title, sub, onPress, locked }: { on: boolean; title: string; sub: string; onPress: () => void; locked?: string }) {
+/** `locked`: greyed out with that reason under it; `off`: greyed out, no reason. */
+export function ChoiceRow({ on, title, sub, onPress, locked, off: offProp }: { on: boolean; title: string; sub: string; onPress: () => void; locked?: string; off?: boolean }) {
+  const off = !!locked || !!offProp;
   return (
-    <Pressable onPress={locked ? undefined : onPress} disabled={!!locked}
-      style={[st.row, on && !locked && { borderColor: accent, backgroundColor: accentSoft }, !!locked && st.rowLocked]}
-      accessibilityRole="radio" accessibilityState={{ checked: on && !locked, disabled: !!locked }}>
-      <View style={[st.radio, on && !locked && { borderColor: accent }, !!locked && { opacity: 0.5 }]}>{on && !locked && <View style={st.dot} />}</View>
+    <Pressable onPress={off ? undefined : onPress} disabled={off}
+      style={[st.row, on && !off && { borderColor: accent, backgroundColor: accentSoft }, off && st.rowLocked]}
+      accessibilityRole="radio" accessibilityState={{ checked: on && !off, disabled: off }}>
+      <View style={[st.radio, on && !off && { borderColor: accent }, off && { opacity: 0.5 }]}>{on && !off && <View style={st.dot} />}</View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[st.rowTitle, !!locked && st.lockedText]}>{title}</Text>
-        <Text style={[st.rowSub, !!locked && st.lockedText]}>{sub}</Text>
+        <Text style={[st.rowTitle, off && st.lockedText]}>{title}</Text>
+        <Text style={[st.rowSub, off && st.lockedText]}>{sub}</Text>
         {!!locked && <Text style={st.lockedNote}>{locked}</Text>}
       </View>
     </Pressable>

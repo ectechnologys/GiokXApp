@@ -13,8 +13,11 @@ import { bf, gray } from '@/lib/theme';
 
 export type PayPick = 'card' | 'other' | 'after';
 
-export function PayChoice({ card, allowAfter = true, pick, onPick }: { card: SavedCard | null; allowAfter?: boolean; pick: PayPick; onPick: (p: PayPick) => void }) {
+export function PayChoice({ card, allowAfter = true, pick: picked, onPick, covered = false }: { card: SavedCard | null; allowAfter?: boolean; pick: PayPick; onPick: (p: PayPick) => void; covered?: boolean }) {
   const { t } = useT();
+  // Credit covers the whole booking: nothing to pay, so no way to pay is
+  // picked and the choices are greyed out (2026-12-25, web parity).
+  const pick: PayPick | null = covered ? null : picked;
   const name = card ? cardLabel(card) : '';
   return (
     <View style={st.box}>
@@ -22,19 +25,20 @@ export function PayChoice({ card, allowAfter = true, pick, onPick }: { card: Sav
         <Text style={st.h}>{t('How would you like to pay?')}</Text>
         {card && <CardLogo brand={card.brand} />}
       </View>
+      {covered && <Text style={[st.note, { marginTop: 0, marginBottom: 4 }]}>{t('Fully covered by your credits — no payment needed.')}</Text>}
       {card ? (
         <>
-          <ChoiceRow on={pick === 'card'} onPress={() => onPick('card')}
+          <ChoiceRow on={pick === 'card'} off={covered} onPress={() => onPick('card')}
             title={t('Pay now with {card}', { card: name })} sub={t('Charged now — no payment page.')} />
-          <ChoiceRow on={pick === 'other'} onPress={() => onPick('other')}
+          <ChoiceRow on={pick === 'other'} off={covered} onPress={() => onPick('other')}
             title={t('Pay now another way')} sub={t('Online banking, e-wallet or another card.')} />
-          <ChoiceRow on={pick === 'after'} onPress={() => onPick('after')}
+          <ChoiceRow on={pick === 'after'} off={covered} onPress={() => onPick('after')}
             title={t('Charge my saved card after the job')} sub={t('{card} is charged automatically when the job is completed.', { card: name })}
             locked={allowAfter ? undefined : t('Not available while your account is restricted. Please pay now.')} />
         </>
       ) : (
         <>
-          <ChoiceRow on onPress={() => onPick('other')} title={t('Pay now')} sub={t('Pay online now to confirm your booking.')} />
+          <ChoiceRow on={!covered} off={covered} onPress={() => onPick('other')} title={t('Pay now')} sub={t('Pay online now to confirm your booking.')} />
           {allowAfter && <Text style={st.note}>{t('Want to pay after the job instead? Add a card under My account → Payment methods.')}</Text>}
         </>
       )}

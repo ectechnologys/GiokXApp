@@ -879,7 +879,7 @@ export default function Book() {
           <View style={suspended ? { opacity: 0.45 } : null} pointerEvents={suspended ? 'none' : 'auto'}>
             {stepView}
             {step === 4 && !paying && !failed && cardsOn && (
-              <PayChoice card={defaultCard} allowAfter={payAfterAllowed} pick={payPick} onPick={setPayPick} />
+              <PayChoice card={defaultCard} allowAfter={payAfterAllowed} covered={pointsCover} pick={payPick} onPick={setPayPick} />
             )}
           </View>
           {err && !failed && (

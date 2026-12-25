@@ -5,6 +5,7 @@
 // role labels and the server's known error messages are looked up at render
 // time, so they are listed here even though no t('...') literal names them.
 export const ZH_ACCOUNT: Record<string, string> = {
+  "Fully covered by your credits — no payment needed.": "已由您的积分全额支付 — 无需付款。",
   // ── Page, header, tabs
   "My account — {name}": "我的账户 — {name}",
   "My account": "我的账户",
