@@ -252,6 +252,14 @@ export function useCalendarMaps(tenantId: string) {
           attribute(match[1], Number(d.total_amount ?? 0), ps, (d as any).id, items)
         }
       }
+      // Paid / Cash just tapped, bill not written yet: keep counting it, so a
+      // re-read in that gap can't flip the card Paid → Unpaid → Paid (web parity).
+      for (const [id, pb] of pendingPaidBills) {
+        if (Date.now() - pb.at > 20_000 || (billedTotal[id] ?? 0) >= pb.expect - 0.01) { pendingPaidBills.delete(id); continue }
+        const keep = billedServices[id]
+        attribute(id, pb.chunk, pb.ps, `optimistic-${id}`, [])
+        if (keep) billedServices[id] = keep
+      }
       return { billedTotal, billedTax, billedSubtotal, billedTaxRate, billedTaxMode, pkgApplied, breakdown, bills, billedServices }
     },
     staleTime: 5000,
@@ -310,3 +318,6 @@ export function serviceChangedSinceBill(billed: string[] | undefined, currentNam
   if (!billedSvcs.length) return false
   return !billedSvcs.includes(norm(currentName))
 }
+
+/** Paid / Cash taps whose bill is still being written (see the snapshot query). */
+export const pendingPaidBills = new Map<string, { expect: number; chunk: number; ps: 'paid' | 'cash'; at: number }>()

@@ -28,7 +28,7 @@ import { readSpecialDiscount, specialDiscountFor, specialDiscountLabel } from '.
 import { computeTax, type TaxMode } from './web/tax';
 import { serviceSlotMinutes } from './web/serviceDuration';
 import type { Booking, BookingStatus, PaymentStatus } from './web/types';
-import { serviceChangedSinceBill } from './web/calendarMaps';
+import { serviceChangedSinceBill, pendingPaidBills } from './web/calendarMaps';
 
 const STATUS_LABEL: Record<string, string> = { pending: 'Pending', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled' };
 const PAY_LABEL: Record<string, string> = {
@@ -492,6 +492,7 @@ export function AppointmentDetail({
       // redemption) until the snapshot refetches. For a plain paid booking chunk == total
       // so this is unchanged. Matches the synthetic-bill chunk pushed into the snapshot below.
       setBilledTotalOverride(initialBilledTotal + chunk)
+      if (chunk > 0.001) pendingPaidBills.set(b.id, { expect: initialBilledTotal + chunk, chunk, ps: p, at: Date.now() })
       if (chunk > 0.001) {
         const base = initialBilledBreakdown ?? { paid: 0, cash: 0, redemption: 0 }
         setBilledBreakdownOverride({ ...base, [p]: base[p] + chunk })
