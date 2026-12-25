@@ -41,7 +41,7 @@ import { useUpdateBooking } from './web/billing';
 import { useRealtimeBilling } from './web/billingExtra';
 import { useRealtimeCustomers } from './web/customersExtra';
 import { useAssignments, useRealtimeAssignments, useRealtimeBookings } from './web/assignments';
-import { useCalendarMaps } from './web/calendarMaps';
+import { useCalendarMaps, serviceChangedSinceBill } from './web/calendarMaps';
 import {
   bookingsQuery, publicHolidaysQuery, staffOffDaysQuery, useAddons, useBookings, usePeakPricingRules, usePublicHolidays, useServices, useSettings,
   useStaffOffDays, useWorkingHours,
@@ -1031,6 +1031,8 @@ export function Appointments() {
     const hasAddonBalanceAfterPaid = badgeMapsReady && isPaidStatus && addonSum > 0 && (currentTotal - effectiveBilledTotal) > 0.01;
     // Rescheduled to a dearer slot/service after paying: the difference is owed.
     const hasRescheduleBalance = badgeMapsReady && isPaidStatus && !!rescheduledMap[b.id] && (currentTotal - effectiveBilledTotal) > 0.01;
+    // The office changed the SERVICE after it was paid (e.g. 2 h → 3 h): the difference is owed.
+    const hasServiceChangeBalance = badgeMapsReady && isPaidStatus && serviceChangedSinceBill((bookingPaidSnapshots as any).billedServices?.[b.id], (svcForCard as any)?.name, services as any) && (currentTotal - effectiveBilledTotal) > 0.01;
     // Same idea for a fully-redeemed booking: an addon added after the
     // redemption is an unpaid balance.
     const isFullyRedeemed = b.payment_status === 'redemption' && billingStatus === 'redemption';
@@ -1046,6 +1048,7 @@ export function Appointments() {
       : hasAddonBalance ? 'unpaid'
       : hasAddonBalanceAfterPaid ? 'unpaid'
       : hasRescheduleBalance ? 'unpaid'
+      : hasServiceChangeBalance ? 'unpaid'
       : b.payment_status;
   }, [badgeMapsReady, bookingBillingMap, redeemMap, bookingBilledTotalMap, bookingPkgAppliedMap, addonMetaMap,
     memberAddonMode, services, peakRules]);
@@ -1343,6 +1346,7 @@ export function Appointments() {
             initialBilledBreakdown={snap.breakdown[fresh.id]}
             initialBills={snap.bills[fresh.id]}
             rescheduled={rescheduledMap[fresh.id]}
+            billedServices={(snap as any).billedServices?.[fresh.id]}
             onClose={() => setSelected(null)}
             onStatusChange={(id, st) => { void actions.handleStatusChange(id, st); }}
             onPaymentChange={(id, p) => { void actions.handlePaymentChangeSafe(id, p); }}

@@ -807,10 +807,11 @@ export function useBookingActions({ tenantId, bookings, services, tenantSettings
       const { [id]: _p, ...pkgApplied  } = old.pkgApplied  ?? {}
       const { [id]: _r, ...breakdown   } = old.breakdown   ?? {}
       const { [id]: _bl, ...bills      } = old.bills       ?? {}
+      const { [id]: _bs, ...billedServices } = old.billedServices ?? {}
       // Preserve every sub-map in the snapshot — dropping `bills` here
       // crashed the detail modal on the next click (TypeError reading
       // properties of undefined).
-      return { billedTotal, billedTax, billedSubtotal, billedTaxRate, billedTaxMode, pkgApplied, breakdown, bills }
+      return { billedTotal, billedTax, billedSubtotal, billedTaxRate, billedTaxMode, pkgApplied, breakdown, bills, billedServices }
     })
     // Optimistically drop the booking from the sidebar's stats counters so the
     // Total / Pending / Confirmed / Completed numbers tick down in the same paint

@@ -134,7 +134,7 @@ export function useCalendarMaps(tenantId: string) {
   // "Package Applied" line items. The calendar card uses billedTotal to flag addon
   // balance due; the modal uses both as seed values so it can open with the final
   // layout already in place and avoid query-resolution flicker.
-  const { data: bookingPaidSnapshots = { billedTotal: {}, billedTax: {}, billedSubtotal: {}, billedTaxRate: {}, billedTaxMode: {}, pkgApplied: {}, breakdown: {}, bills: {} }, isFetched: paidSnapshotsReady, dataUpdatedAt: snapshotsAt } = useQuery({
+  const { data: bookingPaidSnapshots = { billedTotal: {}, billedTax: {}, billedSubtotal: {}, billedTaxRate: {}, billedTaxMode: {}, pkgApplied: {}, breakdown: {}, bills: {}, billedServices: {} as Record<string, string[]> }, isFetched: paidSnapshotsReady, dataUpdatedAt: snapshotsAt } = useQuery({
     queryKey: ['booking-paid-snapshots', tenantId],   // tenant-wide: see booking-billing-map
     queryFn: async () => {
       const docs = await readAll<any>((from, to) =>
@@ -193,7 +193,11 @@ export function useCalendarMaps(tenantId: string) {
       // Per-bill list so the modal can show one Balance Paid row per actual bill,
       // not per method — separate addon top-ups using the same method stay separate.
       const bills: Record<string, Array<{ id: string; payment_status: 'paid' | 'cash' | 'redemption'; total_amount: number }>> = {}
+      // What each booking's LATEST bill was for — lets the price lock tell a
+      // membership change from the office changing the SERVICE after payment.
+      const billedServices: Record<string, string[]> = {}
       const attribute = (id: string, amt: number, ps: 'paid' | 'cash' | 'redemption', billId: string, items: any[]) => {
+        billedServices[id] = billedServiceNames(items)
         billedTotal[id] = (billedTotal[id] ?? 0) + amt
         breakdown[id] ??= { paid: 0, cash: 0, redemption: 0 }
         breakdown[id][ps] += amt
@@ -248,7 +252,7 @@ export function useCalendarMaps(tenantId: string) {
           attribute(match[1], Number(d.total_amount ?? 0), ps, (d as any).id, items)
         }
       }
-      return { billedTotal, billedTax, billedSubtotal, billedTaxRate, billedTaxMode, pkgApplied, breakdown, bills }
+      return { billedTotal, billedTax, billedSubtotal, billedTaxRate, billedTaxMode, pkgApplied, breakdown, bills, billedServices }
     },
     staleTime: 5000,
   })
@@ -281,4 +285,28 @@ export function useCalendarMaps(tenantId: string) {
     membershipMap, redeemMap, _redeemMapReady, bookingBillingMap, _billingMapReady,
     bookingPaidSnapshots, paidSnapshotsReady, snapshotsAt, rescheduledMap,
   }
+}
+
+/** Service names a bill was for: the text before " · " on its lines
+ *  ("1 Maid 2 Hour · 2026-12-27 · BK-…"). Same as the web's AppointmentsPage. */
+export function billedServiceNames(items: Array<{ description?: string | null }>): string[] {
+  const out: string[] = []
+  for (const it of items ?? []) {
+    const d = String(it?.description ?? '')
+    const i = d.indexOf(' · ')
+    if (i > 0) out.push(d.slice(0, i).trim())
+  }
+  return out
+}
+
+/** True when the booking's latest bill names a known service and none of those is
+ *  the booking's current service — i.e. the office changed the service after
+ *  payment. Unknown (no bill, old bill wording, service renamed) reads as unchanged. */
+export function serviceChangedSinceBill(billed: string[] | undefined, currentName: string | undefined | null, services: Array<{ name?: string | null }>): boolean {
+  if (!billed?.length || !currentName) return false
+  const norm = (x: string) => x.replace(/\s+/g, ' ').trim().toLowerCase()
+  const known = new Set((services ?? []).map(s => norm(String(s?.name ?? ''))))
+  const billedSvcs = billed.map(norm).filter(n => known.has(n))
+  if (!billedSvcs.length) return false
+  return !billedSvcs.includes(norm(currentName))
 }

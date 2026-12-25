@@ -28,6 +28,7 @@ import { readSpecialDiscount, specialDiscountFor, specialDiscountLabel } from '.
 import { computeTax, type TaxMode } from './web/tax';
 import { serviceSlotMinutes } from './web/serviceDuration';
 import type { Booking, BookingStatus, PaymentStatus } from './web/types';
+import { serviceChangedSinceBill } from './web/calendarMaps';
 
 const STATUS_LABEL: Record<string, string> = { pending: 'Pending', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled' };
 const PAY_LABEL: Record<string, string> = {
@@ -39,7 +40,7 @@ type Bill = { id: string; payment_status: 'paid' | 'cash' | 'redemption'; total_
 export function AppointmentDetail({
   booking: b, onClose, initialPointsRedeemed = 0, initialIsMember = false, initialAddonsMember,
   initialBilledTotal = 0, initialBilledTax = 0, initialBilledSubtotal, initialBilledTaxRate, initialBilledTaxMode,
-  initialPkgApplied = 0, initialBilledBreakdown, initialBills, rescheduled, initialCustPrefs, onStatusChange, onPaymentChange, onEdit, onDelete,
+  initialPkgApplied = 0, initialBilledBreakdown, initialBills, rescheduled, billedServices, initialCustPrefs, onStatusChange, onPaymentChange, onEdit, onDelete,
 }: {
   booking: Booking
   onClose: () => void
@@ -58,6 +59,8 @@ export function AppointmentDetail({
   initialBills?: Bill[]
   /** Set when the customer rescheduled this booking; refund = credit returned then. */
   rescheduled?: { refund: number }
+  /** Service names on this booking's latest bill — to spot a service changed after payment. */
+  billedServices?: string[]
   /** Per-customer preferences/coins/membership snapshot from the parent's tenant-wide
    *  membership map (web initialCustPrefs). Seeds the prefs query so the header
    *  (crown, coin badge, preference chips) renders in its final shape on the first frame. */
@@ -167,6 +170,9 @@ export function AppointmentDetail({
     if (bookingAddons.length > 0) return listServicePrice;
     // Customer-rescheduled: priced as it now is (new date/service), not as billed.
     if (rescheduled) return listServicePrice;
+    // Office changed the service after payment: priced as it now is, so the
+    // difference shows as Balance Due (web parity).
+    if (serviceChangedSinceBill(billedServices, (svc as any)?.name, services as any)) return listServicePrice;
     const settled = billedTotalLocal + pointsRedeemed + pkgAppliedLocal;
     if (settled <= 0) return listServicePrice;
     // Prefer the invoice's exact PRE-tax subtotal (GROSS — the discount rides on the document).
