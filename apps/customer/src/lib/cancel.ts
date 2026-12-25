@@ -63,12 +63,19 @@ export function useCancelBooking(token: string, settings: DisplaySettings | unde
         setFeePay({ b, fee: r.cancellation_fee, balance: r.points_balance });
         return;
       }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['bookings'] }),
-        queryClient.invalidateQueries({ queryKey: ['coins'] }),
-      ]);
+      // Show it cancelled at once (2026-12-25): the card moves to Cancelled
+      // and the sheet closes as soon as the server says yes, instead of after
+      // a full reload of the list (4–6 s). The reload still runs behind it.
+      queryClient.setQueriesData<CustomerBooking[]>({ queryKey: ['bookings'] }, old =>
+        Array.isArray(old) ? old.map(x => x.id === b.id ? { ...x, status: 'cancelled' } : x) : old);
+      if (typeof r.points_balance === 'number') {
+        const bal = r.points_balance;
+        queryClient.setQueriesData<{ balance: number }>({ queryKey: ['coins'] }, old => old ? { ...old, balance: bal } : old);
+      }
       setTarget(null);
       setMsg({ tone: 'ok', text: t('Booking cancelled.') });
+      void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['coins'] });
     } catch (e) {
       setErr((e as Error).message);
     } finally {
