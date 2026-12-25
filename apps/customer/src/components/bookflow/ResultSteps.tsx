@@ -196,9 +196,9 @@ export function PayingStep({ busy, onCancel }: { busy: boolean; onCancel: () => 
       <ActivityIndicator size="large" color={accent} accessibilityLabel={t('Checking payment')} />
       <Text style={[st.failRowT, { fontSize: 16, textAlign: 'center' }]}>{t('Waiting for your payment to go through…')}</Text>
       <Text style={[st.failRowP, { fontSize: 14, textAlign: 'center' }]}>{t('This screen updates by itself.')}</Text>
-      <Pressable onPress={onCancel} disabled={busy} style={{ padding: 10 }}>
-        <Text style={{ color: bf.danger, fontWeight: '600', fontSize: 14.5 }}>{busy ? t('Checking…') : t('I cancelled the payment')}</Text>
-      </Pressable>
+      {/* No "I cancelled the payment" link (easy to tap by mistake): the back
+          arrow at the top stops the wait (onCancel); the server re-checks first. */}
+      {busy && <Text style={[st.failRowP, { fontSize: 13 }]}>{t('Checking…')}</Text>}
     </View>
   );
 }

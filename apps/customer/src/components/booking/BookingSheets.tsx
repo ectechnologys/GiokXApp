@@ -26,12 +26,15 @@ import { bf } from '@/lib/theme';
 const rm = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const bkId = (id: string) => `BK-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 
-function Waiting({ onCancel }: { onCancel: () => void }) {
+// No "I cancelled the payment" link here (2026-12-25): it sat right under the
+// pay buttons and was easy to tap by mistake. The sheet's ✕ stops the wait
+// instead — the server re-checks with HitPay first, so a payment that did go
+// through still counts.
+function Waiting() {
   return (
     <View style={{ gap: 8, alignItems: 'center', paddingVertical: 6 }}>
       <ActivityIndicator color="#a8873f" />
       <Text style={{ color: bf.ink, textAlign: 'center', fontSize: 14.5 }}>{t('Confirming your payment…')}</Text>
-      <Pressable onPress={onCancel} hitSlop={8}><Text style={{ color: '#dc2626', fontWeight: '600', fontSize: 14.5 }}>{t('I cancelled the payment')}</Text></Pressable>
     </View>
   );
 }
@@ -120,8 +123,8 @@ export function BookingPaySheet({ b, token, onClose, onResult, move }: {
   };
 
   return (
-    <Sheet open onClose={() => { if (!busy) onClose(); }}>
-      <SheetHead kicker={t('Payment')} title={t('Pay for booking')} onClose={() => { if (!busy) onClose(); }} />
+    <Sheet open onClose={() => { if (pay.waiting) pay.cancel(); else if (!busy) onClose(); }}>
+      <SheetHead kicker={t('Payment')} title={t('Pay for booking')} onClose={() => { if (pay.waiting) pay.cancel(); else if (!busy) onClose(); }} />
       <ScrollView style={st.scroll} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         <View style={st.due}>
           <View style={st.dueTop}>
@@ -143,7 +146,7 @@ export function BookingPaySheet({ b, token, onClose, onResult, move }: {
         )}
         {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
         {cardOk && <PayChoice pay={pay} />}
-        {pay.waiting && <Waiting onCancel={pay.cancel} />}
+        {pay.waiting && <Waiting />}
         {!allCredit && !(cardOk && pay.useCard) && <Text style={st.note}>{t("You'll be redirected to our secure payment page.")}</Text>}
       </ScrollView>
       {pay.dialog}
@@ -192,8 +195,8 @@ export function CancelFeePaySheet({ b, fee, balance, pointsName, token, onClose,
   };
 
   return (
-    <Sheet open onClose={() => { if (!busy) onClose(); }}>
-      <SheetHead kicker={t('Cancellation fee')} title={t('Pay the fee to cancel')} onClose={() => { if (!busy) onClose(); }}
+    <Sheet open onClose={() => { if (pay.waiting) pay.cancel(); else if (!busy) onClose(); }}>
+      <SheetHead kicker={t('Cancellation fee')} title={t('Pay the fee to cancel')} onClose={() => { if (pay.waiting) pay.cancel(); else if (!busy) onClose(); }}
         sub={t("Your {points} (RM {bal}) don't cover the RM {fee} fee. Pay it now and the booking is cancelled straight away.", { points: pts, bal: rm(balance), fee: rm(fee) })} />
       <ScrollView style={st.scroll} contentContainerStyle={st.body}>
         <View style={st.due}>
@@ -206,7 +209,7 @@ export function CancelFeePaySheet({ b, fee, balance, pointsName, token, onClose,
         </View>
         {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
         <PayChoice pay={pay} />
-        {pay.waiting && <Waiting onCancel={pay.cancel} />}
+        {pay.waiting && <Waiting />}
         {!pay.useCard && <Text style={st.note}>{t("You'll be redirected to our secure payment page.")}</Text>}
       </ScrollView>
       {pay.dialog}
@@ -260,7 +263,7 @@ export function AddonPickerSheet({ b, token, onClose, onResult }: {
     }
   };
 
-  const close = () => { if (!busy) onClose(); };
+  const close = () => { if (pay.waiting) pay.cancel(); else if (!busy) onClose(); };
   const n = picked.length;
 
   return (
@@ -285,7 +288,7 @@ export function AddonPickerSheet({ b, token, onClose, onResult }: {
         ) : null}
         {!isFree && n > 0 && <PayChoice pay={pay} />}
         {!!err && <View style={st.err}><Text style={st.errText}>{t(err)}</Text></View>}
-        {pay.waiting && <Waiting onCancel={pay.cancel} />}
+        {pay.waiting && <Waiting />}
       </ScrollView>
       {pay.dialog}
       <DarkFoot>

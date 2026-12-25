@@ -418,12 +418,16 @@ export const BookingRow = memo(function BookingRow({ b, token, timeFormat, muted
       {pay.dialog}
 
       {/* Waiting for HitPay */}
-      <Modal visible={pay.waiting} transparent animationType="fade">
+      {/* No "I cancelled the payment" link (easy to tap by mistake): the ✕ in
+          the corner, or Back, stops the wait; the server re-checks first. */}
+      <Modal visible={pay.waiting} transparent animationType="fade" onRequestClose={pay.cancel}>
         <View style={styles.waitWrap}>
           <View style={styles.waitCard}>
+            <Pressable onPress={pay.cancel} hitSlop={12} accessibilityLabel={t('Close')} style={{ position: 'absolute', top: 10, right: 10 }}>
+              <X size={18} color={gray[400]} strokeWidth={2.4} />
+            </Pressable>
             <ActivityIndicator color={accent} />
             <Text style={{ color: gray[700], textAlign: 'center' }}>{t('Confirming your payment…')}</Text>
-            <Pressable onPress={pay.cancel} hitSlop={8}><Text style={{ color: '#a4381f', fontWeight: '600' }}>{t('I cancelled the payment')}</Text></Pressable>
           </View>
         </View>
       </Modal>

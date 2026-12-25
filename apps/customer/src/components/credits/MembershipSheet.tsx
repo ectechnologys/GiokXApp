@@ -78,7 +78,7 @@ export function MembershipSheet({ mode, cfg, currentStart, currentExpires, onClo
     <Modal visible animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View style={[styles.page, { paddingTop: insets.top }]}>
         <View style={styles.top}>
-          <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityLabel={t('Close')}>
+          <Pressable onPress={() => { if (pay.waiting) pay.cancel(); else onClose(); }} hitSlop={10} style={styles.close} accessibilityLabel={t('Close')}>
             <X size={20} color={bf.ink} strokeWidth={2.4} />
           </Pressable>
         </View>
@@ -107,7 +107,6 @@ export function MembershipSheet({ mode, cfg, currentStart, currentExpires, onClo
             <View style={styles.wait}>
               <ActivityIndicator color={accentDeep} />
               <Text style={styles.waitText}>{t('Confirming your membership…')}</Text>
-              <Pressable onPress={pay.cancel} hitSlop={8}><Text style={styles.waitCancel}>{t('I cancelled the payment')}</Text></Pressable>
             </View>
           ) : (
             <>
@@ -177,7 +176,6 @@ const styles = StyleSheet.create({
   err: { marginTop: 14, fontSize: 14, color: '#a4381f', backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
   wait: { marginTop: 18, alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: bf.line, padding: 24 },
   waitText: { color: bf.ink2, fontSize: 15 },
-  waitCancel: { color: '#a4381f', fontWeight: '700', fontSize: 14.5 },
   bar: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: bf.ground, borderTopWidth: 1, borderTopColor: bf.line },
   pay: { height: 54, borderRadius: 16, backgroundColor: ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 12px 24px -12px rgba(20,18,14,0.6)' },
   payText: { fontSize: 16.5, fontWeight: '800', color: cream, letterSpacing: 0.2 },

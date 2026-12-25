@@ -850,11 +850,9 @@ export default function Book() {
     <View style={styles.root}>
       <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
         <View style={styles.headRow}>
-          {!paying ? (
-            <Pressable onPress={() => (step === 5 || failed ? router.back() : back())} hitSlop={10} style={styles.headBack} accessibilityLabel={t('Back')}>
-              <ChevronLeft size={24} color={bf.ink} strokeWidth={2.4} />
-            </Pressable>
-          ) : <View style={styles.headBack} />}
+          <Pressable onPress={() => (paying ? (!busy && void cancelPayment()) : step === 5 || failed ? router.back() : back())} hitSlop={10} style={styles.headBack} accessibilityLabel={t('Back')}>
+            <ChevronLeft size={24} color={bf.ink} strokeWidth={2.4} />
+          </Pressable>
           <Text style={styles.headStep} numberOfLines={1}>
             {step === 5 ? t('Booking confirmed') : t('Step {n} of {m}', { n: shownStep, m: 4 }) + ' · ' + stepLabels[shownStep - 1]}
           </Text>
