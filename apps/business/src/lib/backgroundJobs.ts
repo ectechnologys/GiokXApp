@@ -136,7 +136,7 @@ export async function dropDriverPops(ids: string[]) {
 export async function ackDriverArrived(ids: string[], appointmentIds: string[]) {
   await dropDriverPops(ids);
   for (const appointmentId of appointmentIds) {
-    try { await withSession((tk) => staffAlertAck(tk, { kind: 'driver', appointmentId })); } catch { /* the 2nd alert may still come */ }
+    try { await withSession((tk) => staffAlertAck(tk, { kind: 'driver', appointmentId })); } catch { /* a later alert may still come */ }
   }
 }
 AppState.addEventListener('change', (st) => {
@@ -185,7 +185,7 @@ export async function ringFromPush(data: unknown) {
   if (await alreadyRung(p.id, at)) return true;
   ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' || p.kind === 'driver' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles(), at);
   // "Your driver has arrived": the jobs screen shows its pop-up now, or when
-  // the app is next opened. The time is the driver's (the 2nd alert is +5 min).
+  // the app is next opened. The time is the driver's (each later alert is +5 min).
   // Open: "Ready for pick-up" shows its pop-up with the chime.
   if (p.kind === 'pickup' && AppState.currentState === 'active') showPickupPopup();
   if (p.kind === 'driver') {

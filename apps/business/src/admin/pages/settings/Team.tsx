@@ -226,10 +226,10 @@ export function TeamSettings({ tenantId }: { tenantId: string }) {
               desc="Same three alerts, counted from when they tap Start Job plus the job length, until they tap Complete."
               on={s?.job_alert_finish ?? true} onChange={v => update.mutateAsync({ tenantId, updates: { job_alert_finish: v } })} />
             <AlertRow title="Ready for pick-up"
-              desc="When the whole team taps Complete, alerts the pick-up driver, then every 5 minutes until they tap OK on the pop-up or tap On the way. A driver already on the way or arrived is alerted twice, unless they tap OK."
+              desc="When the whole team taps Complete, alerts the pick-up driver every 5 minutes, up to 3 times, until they tap OK on the pop-up or tap On the way. A driver already on the way is alerted once; one already arrived, up to 3 times until they tap OK."
               on={s?.job_alert_pickup ?? true} onChange={v => update.mutateAsync({ tenantId, updates: { job_alert_pickup: v } })} />
             <AlertRow title="Driver has arrived"
-              desc="After the team taps Complete, when the pick-up driver taps Arrived, alerts every team member on the job twice: at once and 5 minutes later."
+              desc="After the team taps Complete, when the pick-up driver taps Arrived, alerts every team member on the job every 5 minutes, up to 3 times, until one of them taps OK."
               on={s?.job_alert_driver_arrived ?? true} onChange={v => update.mutateAsync({ tenantId, updates: { job_alert_driver_arrived: v } })} />
           </SettingCard>
 

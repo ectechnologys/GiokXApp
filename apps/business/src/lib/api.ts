@@ -33,7 +33,7 @@ export async function call<T>(fn: string, body: Record<string, unknown>, token?:
 
 export interface StaffProfile { id: string; name: string; role: string; tenant_id: string }
 
-export interface Person { id?: string; name: string; status: string | null }
+export interface Person { id?: string; name: string; status: string | null; phone?: string | null; plate?: string | null }
 
 export interface StaffJob {
   assignment_id: string;

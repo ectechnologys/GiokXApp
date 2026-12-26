@@ -42,7 +42,7 @@ const LEAD_MS = 5_000;
 
 export type JobAlerts = { start?: boolean; finish?: boolean; pickup?: boolean } | undefined;
 export type AlarmTitles = { start: string; finish: string; pickup: string; driver: string };
-/** driver: the pick-up driver arrived after the team finished (server only, rung twice). */
+/** driver: the pick-up driver arrived after the team finished (server only, up to 3 rings, 5 minutes apart). */
 type Kind = 'start' | 'finish' | 'pickup' | 'driver';
 
 /** 'YYYY-MM-DD' + 'HH:MM' → the phone's local time (the web's localMs). */
@@ -98,24 +98,22 @@ export function plan(jobs: StaffJob[], alerts: JobAlerts, now: number): Planned[
       out.push({ id: `${PREFIX}${j.assignment_id}:${kind}:${n + 1}`, at, kind, date: j.booking.booking_date });
     }
   }
-  // Pick-up drivers: once the whole team has tapped Complete, until the driver
-  // opens or touches the app (acked) or taps On the way. A driver already On
-  // the way or Arrived hears two (at once and 5 minutes later), as the server
-  // (web staff-app-alerts) sends them. The one waiting longest.
-  const twoOnly = (j: StaffJob) => j.job_status !== 'pending';
+  // Pick-up drivers: once the whole team has tapped Complete, every 5 minutes
+  // until the driver taps OK or On the way: at most 3 while waiting or
+  // Arrived, 1 if already On the way (as the server, web staff-app-alerts
+  // pickupRings, 2026-12-26). The one waiting longest.
+  const rings = (j: StaffJob) => (j.job_status === 'in_progress' ? 1 : 3);
   const waiting = alerts?.pickup === false ? undefined : jobs
     .filter((j) => j.kind === 'driver' && j.driver_leg === 'pickup' && j.booking.booking_date >= yesterday)
     .map((j) => ({ j, done: parseTime(j.team_time?.completed_at)?.getTime() ?? NaN }))
     // Seen counts only after this finish: a team redone or changed since rings again.
     .filter((x) => Number.isFinite(x.done) && !seenSince(x.j.assignment_id, parseTime(x.j.alert_ack_at)?.getTime(), x.done))
-    // Its two have gone (the second's 5 minutes are up).
-    .filter((x) => !twoOnly(x.j) || now < x.done + 2 * REPEAT_MS)
+    // Its rings have gone (the last one's 5 minutes are up).
+    .filter((x) => now < x.done + rings(x.j) * REPEAT_MS)
     .sort((a, b) => a.done - b.done || a.j.assignment_id.localeCompare(b.j.assignment_id))[0];
   if (waiting) {
-    const until = Math.max(now, waiting.done) + RUN_MS;
-    for (let n = 0; n < (twoOnly(waiting.j) ? 2 : Infinity); n++) {
+    for (let n = 0; n < rings(waiting.j); n++) {
       const at = waiting.done + n * REPEAT_MS;
-      if (at > until) break;
       out.push({ id: `${PREFIX}${waiting.j.assignment_id}:pickup:${n + 1}`, at, kind: 'pickup', date: waiting.j.booking.booking_date });
     }
   }
@@ -212,7 +210,7 @@ export function syncJobAlarms(jobs: StaffJob[], alerts: JobAlerts, from: string,
     for (const n of shown) newest.set(jobOf(n.request.identifier), Math.max(newest.get(jobOf(n.request.identifier)) ?? 0, n.date));
     for (const n of shown) {
       const job = jobOf(n.request.identifier);
-      // "Driver has arrived" comes only from the server (two, 5 minutes apart)
+      // "Driver has arrived" comes only from the server (up to three, 5 minutes apart)
       // and isn't in this phone's plan: it stays until it times out or is cleared.
       if (job.endsWith(':driver') && current(n.request)) continue;
       if (!due.has(job) || n.date < (newest.get(job) ?? 0) || !current(n.request)) await Notifications.dismissNotificationAsync(n.request.identifier);

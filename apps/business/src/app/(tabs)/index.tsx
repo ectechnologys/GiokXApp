@@ -270,11 +270,15 @@ export default function Schedule() {
     goTo(new Date(y, m - 1, d));
     setFocusId(j.assignment_id);
   };
-  const viewDriver = (j: StaffJob) => {
+  // Seen without going to the card (Call / Chat on the pop-up): the alert stops.
+  const seenDriver = () => {
     const seen = driverItems.map((x) => x.job);
     setDriverPops([]);
     void ackDriverArrived(seen.map((x) => x.assignment_id), seen.map((x) => x.booking.id));
     if (me) for (const x of seen) sendDriverSeen(me.tenant_id, x.booking.id, me.id);
+  };
+  const viewDriver = (j: StaffJob) => {
+    seenDriver();
     viewPickup(j);
   };
   useEffect(() => {
@@ -673,8 +677,9 @@ export default function Schedule() {
       )}
 
       <ArrivePhoto job={arriving} onClose={cancelArrive} onTaken={arriveWithPhoto} />
-      <PickupReady jobs={pickupJobs} h24={h24} onOk={(j) => { void ackPickupAlerts(); viewPickup(j); }} />
-      {!pickupJobs.length && <DriverArrived items={driverItems} h24={h24} onOk={viewDriver} />}
+      <PickupReady jobs={pickupJobs} h24={h24} meId={me?.id} onOk={(j) => { void ackPickupAlerts(); viewPickup(j); }}
+        onSeen={() => { void ackPickupAlerts(); setPickupIds([]); }} />
+      {!pickupJobs.length && <DriverArrived items={driverItems} h24={h24} meId={me?.id} onOk={viewDriver} onSeen={seenDriver} />}
 
       <SafeAreaView edges={['bottom']} style={s.tabBar}>
         {([['jobs', t('nav.jobs'), Briefcase], ['chats', t('nav.chats'), MessageCircle], ['profile', t('nav.profile'), UserRound]] as const).map(([id, label, Icon]) => {
