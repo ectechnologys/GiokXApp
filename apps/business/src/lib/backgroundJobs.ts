@@ -145,14 +145,27 @@ AppState.addEventListener('change', (st) => {
 
 const RUNG_KEY = 'giokx.business.rung';
 const rungNow = new Set<string>();
-/** True if this alert id already rang on this phone (kept for the last 60). */
-async function alreadyRung(id: string) {
-  if (rungNow.has(id)) return true;
-  rungNow.add(id);
+/** True if this alert already rang on this phone (kept for the last 60).
+ *  An alert is its id AND its run: the id alone (`…:pickup:1`) comes back when
+ *  the same job's team taps Complete again (redone, or a team member reset),
+ *  and that new run must ring. A run is told by its start (`at` less 5 minutes
+ *  per alert before it); the server's two copies of one alert (the instant one
+ *  from staff-update-status and the sweep's) start within a few seconds of
+ *  each other, so anything within LATE_MS is the same run. */
+async function alreadyRung(id: string, at: number) {
+  const nth = Number(id.slice(id.lastIndexOf(':') + 1)) || 1;
+  const run = at - (nth - 1) * 5 * 60_000;
+  const same = (e: string) => {
+    const i = e.lastIndexOf('@');
+    return i > 0 && e.slice(0, i) === id && Math.abs(Number(e.slice(i + 1)) - run) <= LATE_MS;
+  };
+  if ([...rungNow].some(same)) return true;
+  const key = `${id}@${run}`;
+  rungNow.add(key);
   let list: string[] = [];
   try { list = JSON.parse((await SecureStore.getItemAsync(RUNG_KEY)) ?? '[]'); } catch { list = []; }
-  if (list.includes(id)) return true;
-  await SecureStore.setItemAsync(RUNG_KEY, JSON.stringify([...list, id].slice(-60))).catch(() => {});
+  if (list.some(same)) return true;
+  await SecureStore.setItemAsync(RUNG_KEY, JSON.stringify([...list, key].slice(-60))).catch(() => {});
   return false;
 }
 
@@ -169,7 +182,7 @@ export async function ringFromPush(data: unknown) {
   // The server sends an alert's first ring twice (at once, and again from the
   // every-minute sweep in case the first was lost). Ring each alert once, even
   // if it was opened or swiped away in between.
-  if (await alreadyRung(p.id)) return true;
+  if (await alreadyRung(p.id, at)) return true;
   ringJobAlarm(p.id, p.kind === 'finish' || p.kind === 'pickup' || p.kind === 'driver' ? p.kind : 'start', String(p.date ?? ''), await alarmTitles(), at);
   // "Your driver has arrived": the jobs screen shows its pop-up now, or when
   // the app is next opened. The time is the driver's (the 2nd alert is +5 min).
