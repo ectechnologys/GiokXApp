@@ -112,6 +112,16 @@ export default function Schedule() {
     setWaiting(new Set(left.map((p) => p.assignmentId)));
   }, [authed]);
 
+  /** A list from the server, with the cards I tapped in the last few seconds
+   *  kept at my step when the copy is behind it (it set off before my tap
+   *  landed). Every way a whole list comes in goes through this. */
+  const keepMyTaps = useCallback((prev: JobsReply | null, r: JobsReply): JobsReply => ({ ...r, jobs: r.jobs.map((j) => {
+    if ((localAt.current[j.assignment_id] ?? 0) <= Date.now() - 8_000) return j;
+    const mine = prev?.jobs.find((x) => x.assignment_id === j.assignment_id);
+    if (!mine || STEPS.indexOf(mine.job_status) <= STEPS.indexOf(j.job_status)) return j;
+    return { ...j, job_status: mine.job_status, arrived_at: mine.arrived_at, started_at: mine.started_at, completed_at: mine.completed_at };
+  }) }), []);
+
   const load = useCallback(async () => {
     await flush();
     try {
@@ -123,12 +133,7 @@ export default function Schedule() {
       });
       // A reload that set off before my tap landed (e.g. coming back from the
       // camera) mustn't move a card I just tapped back a step.
-      setData((prev) => ({ ...r, jobs: r.jobs.map((j) => {
-        if ((localAt.current[j.assignment_id] ?? 0) <= Date.now() - 8_000) return j;
-        const mine = prev?.jobs.find((x) => x.assignment_id === j.assignment_id);
-        if (!mine || STEPS.indexOf(mine.job_status) <= STEPS.indexOf(j.job_status)) return j;
-        return { ...j, job_status: mine.job_status, arrived_at: mine.arrived_at, started_at: mine.started_at, completed_at: mine.completed_at };
-      }) }));
+      setData((prev) => keepMyTaps(prev, r));
       writeCache(`jobs-${from}-${to}`, r);
       setError('');
     } catch (e) {
@@ -136,7 +141,7 @@ export default function Schedule() {
     } finally {
       setLoading(false);
     }
-  }, [authed, flush, from, to]);
+  }, [authed, flush, from, to, keepMyTaps]);
 
   useEffect(() => {
     const id = setTimeout(load, 0);
@@ -145,10 +150,14 @@ export default function Schedule() {
 
   // A teammate's tap that arrived while the app was in the background
   // (lib/backgroundJobs): show it now, unless taps of ours are still waiting.
+  // My own taps of the last few seconds win here too: OK on "Ready for
+  // pick-up" sends this phone a reload, and one that set off just before an
+  // On the way tap landed flipped the card back a step, then forward again
+  // (2026-12-27).
   useEffect(() => {
-    onJobsRefreshed((name, r) => { if (name === `jobs-${from}-${to}` && !waiting.size) setData(r); });
+    onJobsRefreshed((name, r) => { if (name === `jobs-${from}-${to}` && !waiting.size) setData((prev) => keepMyTaps(prev, r)); });
     return () => onJobsRefreshed(null);
-  }, [from, to, waiting.size]);
+  }, [from, to, waiting.size, keepMyTaps]);
 
   // A teammate's step tap: that job's buttons count the same cooldown down
   // here too (by booking, until when).
