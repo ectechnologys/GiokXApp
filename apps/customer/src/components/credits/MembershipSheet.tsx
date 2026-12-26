@@ -20,7 +20,7 @@ import { accentDeep, bf } from '@/lib/theme';
 const fmtRm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function MembershipSheet({ mode, cfg, currentStart, currentExpires, onClose, onResult }: {
+export function MembershipSheet({ mode, cfg, currentExpires, onClose, onResult }: {
   mode: 'signup' | 'extend';
   cfg: MembershipConfig;
   currentStart: string | null;
@@ -39,11 +39,17 @@ export function MembershipSheet({ mode, cfg, currentStart, currentExpires, onClo
   const fee = Number(cfg.fee ?? 0);
   const validDays = Number(cfg.valid_days ?? 0);
   const lifetime = validDays <= 0;
-  // Window after paying (web/server finalizeMembership): sign-up starts today
-  // and counts its first day; extend keeps the start and stacks a whole period
-  // onto the current expiry.
+  // What this payment buys (web/server finalizeMembership): sign-up starts today
+  // and counts its first day; extend stacks a whole period onto the current
+  // expiry, so it shows only the added days (day after the current expiry → new
+  // expiry), not the old window, which would read as if it were being re-bought.
   const stacking = mode === 'extend' && !!currentExpires;
-  const fromIso = mode === 'extend' && currentStart ? currentStart : iso(new Date());
+  const fromIso = (() => {
+    if (!stacking) return iso(new Date());
+    const d = new Date(`${currentExpires!.slice(0, 10)}T00:00:00`);
+    d.setDate(d.getDate() + 1);
+    return iso(d);
+  })();
   const preview = (() => {
     if (lifetime) return null;
     const d = stacking ? new Date(`${currentExpires!.slice(0, 10)}T00:00:00`) : new Date();
