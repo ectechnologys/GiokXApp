@@ -2,9 +2,11 @@
 // the ID / passport and work permit pictures or PDFs the office added (view
 // only, tap for full screen, pinch to zoom), the EN | BM switch and Logout.
 import { Image } from 'expo-image';
-import { FileText, IdCard, Languages, LogOut } from 'lucide-react-native';
+import { FileText, IdCard, Languages, LogOut, Moon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+
+import { useAdminTheme } from '@/admin/theme/dark';
 
 import { LangSwitch } from '@/components/LangSwitch';
 import { ProfilePhotoButton } from '@/components/ProfilePhoto';
@@ -81,6 +83,21 @@ function DocsCard({ token, staffId }: { token: string; staffId: string }) {
   );
 }
 
+/** Dark mode for the team and driver screens (kept on this phone), as the
+ *  admin's Dark mode switch. */
+function DarkRow() {
+  const { t } = useT();
+  const { dark, setDark } = useAdminTheme();
+  return (
+    <Pressable onPress={() => setDark(!dark)} style={[s.card, s.row, { paddingVertical: 12 }]}>
+      <Moon size={20} color={c.ink} />
+      <Text style={s.rowText}>{t('profile.darkMode')}</Text>
+      <Switch value={dark} onValueChange={setDark}
+        trackColor={{ false: '#d1d5db', true: '#1f80ff' }} thumbColor="#ffffff" ios_backgroundColor="#d1d5db" />
+    </Pressable>
+  );
+}
+
 export function ProfileTab({ token, staffId, name, role, company, onLogout }: {
   token: string; staffId: string; name: string; role: string; company: string; onLogout: () => void;
 }) {
@@ -101,6 +118,8 @@ export function ProfileTab({ token, staffId, name, role, company, onLogout }: {
         <Text style={s.rowText}>{t('profile.language')}</Text>
         <LangSwitch />
       </View>
+
+      <DarkRow />
 
       <Pressable onPress={onLogout} style={({ pressed }) => [s.card, s.row, pressed && { opacity: 0.7 }]}>
         <LogOut size={20} color={c.red} />

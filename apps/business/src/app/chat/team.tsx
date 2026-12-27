@@ -1,5 +1,6 @@
 // One team conversation (web TeamChatThread): the Team group, a group, the
 // office or a private chat with a teammate. Always sendable.
+import { DarkChat } from '@/admin/theme/dark';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ChatThread } from '@/components/ChatThread';
@@ -64,8 +65,9 @@ export default function TeamChat() {
   const threads = store.threads;
   const mention = useMemo(() => (threads ? teamMentionables(key, me.id, me.name ?? '') : null), [threads, key, me.id, me.name]);
 
+  // Dark mode (Profile tab): the chat's own dark palette, as the admin's Chats.
   return (
-    <>
+    <DarkChat>
       <Stack.Screen options={{ headerShown: false }} />
       <ChatThread
         id={`g:${key}`}
@@ -98,7 +100,7 @@ export default function TeamChat() {
         onRetry={(m) => void send(m as TeamMessage, files.get(m.id))}
         onError={setErr}
       />
-    </>
+    </DarkChat>
   );
 }
 

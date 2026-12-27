@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -13,6 +13,7 @@ import { usePush } from '@/lib/push';
 import { preloadSounds } from '@/lib/sounds';
 import { SessionProvider, useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
+import { DARK_GROUND, StaffThemeProvider, useAdminDark } from '@/admin/theme/dark';
 import { LaunchLogo } from '@/components/LaunchLogo';
 
 // The launch screen stays until we know who is signed in, so the app opens
@@ -39,11 +40,13 @@ export default function RootLayout() {
       <LangProvider>
       <SessionProvider>
         <PushSetup />
-        <StatusBar style="dark" />
+        <StaffTheme>
+        <StaffBar />
         {/* A plain slide in from the right: Android's default opening drew a
             grey band down the right edge of the chat as it came in. iPhone keeps its own. */}
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground }, ...(Platform.OS === 'android' ? { animation: 'slide_from_right' as const } : {}) }} />
+        <Screens />
         <SignedInBanner />
+        </StaffTheme>
         <Opening />
       </SessionProvider>
       </LangProvider>
@@ -52,6 +55,20 @@ export default function RootLayout() {
     </KeyboardProvider>
     </View>
   );
+}
+
+/** Team and driver Dark mode (Profile tab), only while one is signed in:
+ *  the sign-in pages and the admin (its own switch) stay as they are. */
+function StaffTheme({ children }: { children: ReactNode }) {
+  const { session } = useSession();
+  return <StaffThemeProvider on={!!session}>{children}</StaffThemeProvider>;
+}
+function StaffBar() {
+  return <StatusBar style={useAdminDark() ? 'light' : 'dark'} />;
+}
+function Screens() {
+  const dark = useAdminDark();
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: dark ? DARK_GROUND : c.ground }, ...(Platform.OS === 'android' ? { animation: 'slide_from_right' as const } : {}) }} />;
 }
 
 /** A message that comes in while the app is open drops down at the top. */

@@ -110,6 +110,29 @@ const CHAT_TEXT: Record<string, string> = {
 const CHAT_BORDER: Record<string, string> = { '#e8edf5': '#232c40', '#ffffff': '#111827', '#1f80ff': '#3b8cff' };
 export const CHAT_DARK_TEXT = '#e8ecf6';
 
+// The team and driver screens' Dark mode (Profile tab) uses the tables above
+// plus these: their own greys (lib/theme c) and the soft tints and tint
+// borders their cards and banners use. Kept apart so the admin still matches
+// the web's admin-theme.css exactly.
+const STAFF_BG: Record<string, string> = {
+  '#f6f6f8': '#0d1117', '#f1f1f4': '#202730', '#eeeef1': '#2b323d',
+  '#fdf3e3': 'rgba(210,153,34,0.17)', '#e8f5ee': 'rgba(63,185,80,0.15)',
+  '#e7f6ee': 'rgba(63,185,80,0.15)', '#ecfdf3': 'rgba(63,185,80,0.15)',
+  '#e0edff': 'rgba(88,166,255,0.15)', '#e8f2ff': 'rgba(88,166,255,0.15)',
+  '#eef4ff': 'rgba(88,166,255,0.15)', '#f5f9ff': 'rgba(88,166,255,0.10)',
+};
+const STAFF_TEXT: Record<string, string> = {
+  '#111318': '#e6edf3', '#6b6f78': '#97a2ae', '#9a9ea7': '#6e7681',
+  '#c26a00': '#e3b341', '#1f9d55': '#56d364', '#c0392b': '#ff7b72',
+  '#92400e': '#e3b341',
+};
+const STAFF_BORDER: Record<string, string> = {
+  '#eeeef1': '#232a34', '#dcdce1': '#3a424d',
+  '#6ee7b7': 'rgba(63,185,80,0.45)', '#a7f3d0': 'rgba(63,185,80,0.35)',
+  '#bae6fd': 'rgba(88,166,255,0.35)', '#bfdbfe': 'rgba(88,166,255,0.35)', '#cfe1ff': 'rgba(88,166,255,0.35)',
+  '#fde68a': 'rgba(210,153,34,0.40)', '#fecaca': 'rgba(248,81,73,0.40)',
+};
+
 /** Default text colour (web `body { color: #e6edf3 }`) and placeholder. */
 export const DARK_TEXT = '#e6edf3';
 export const DARK_PLACEHOLDER = '#5b626d';
@@ -132,9 +155,9 @@ function normRaw(c: string): string {
   return s;
 }
 
-type Mode = 'off' | 'dark' | 'chat' | 'light' | 'dim';
+type Mode = 'off' | 'dark' | 'staff' | 'chat' | 'light' | 'dim';
 /** Dark mode is on here (the dashboard's, or the Chats workspace's). */
-export const isDarkMode = (m: Mode) => m === 'dark' || m === 'chat';
+export const isDarkMode = (m: Mode) => m === 'dark' || m === 'staff' || m === 'chat';
 const map = (table: Record<string, string>, first?: Record<string, string>) => {
   const memo = new Map<string, string>();
   return (c: unknown): unknown => {
@@ -172,10 +195,16 @@ export const darkBorder = map(BORDER);
 const chatBg = map(BG, CHAT_BG);
 const chatText = map(TEXT, CHAT_TEXT);
 const chatBorder = map(BORDER, CHAT_BORDER);
-/** The colour tables for a mode ('dark' or 'chat'). */
+const staffSolid = map(BG, STAFF_BG);
+const staffBg = (c: unknown): unknown => { const r = staffSolid(c); return r !== c ? r : darkBg(c); };
+const staffText = map(TEXT, STAFF_TEXT);
+const staffBorder = map(BORDER, STAFF_BORDER);
+/** The colour tables for a mode ('dark', 'staff' or 'chat'). */
 export const tablesFor = (m: Mode) => m === 'chat'
   ? { bg: chatBg, text: chatText, border: chatBorder, defaultText: CHAT_DARK_TEXT }
-  : { bg: darkBg, text: darkText, border: darkBorder, defaultText: DARK_TEXT };
+  : m === 'staff'
+    ? { bg: staffBg, text: staffText, border: staffBorder, defaultText: DARK_TEXT }
+    : { bg: darkBg, text: darkText, border: darkBorder, defaultText: DARK_TEXT };
 
 /** brightness(0.9): an opaque colour × 0.9 (web .cal-fullbody). */
 function dim90(c: unknown): unknown {
@@ -283,17 +312,27 @@ function useOwnChannel<T>(): React.Context<T> {
   return c;
 }
 
-export function AdminThemeProvider({ children }: { children: ReactNode }) {
-  const [dark, setDarkState] = useState(() => readCache<string>(THEME_KEY) === 'dark');
-  useEffect(() => { writeCache(THEME_KEY, dark ? 'dark' : 'light'); }, [dark]);
+export function AdminThemeProvider({ children, storageKey = THEME_KEY, on = true, darkMode = 'dark' }: {
+  children: ReactNode; storageKey?: string; on?: boolean; darkMode?: Mode;
+}) {
+  const [saved, setDarkState] = useState(() => readCache<string>(storageKey) === 'dark');
+  useEffect(() => { writeCache(storageKey, saved ? 'dark' : 'light'); }, [saved, storageKey]);
+  // `on` false (signed out): drawn light, the saved choice kept for later.
+  const dark = saved && on;
   const value = useMemo(() => ({ dark, setDark: setDarkState }), [dark]);
   return (
     <ThemeCtx.Provider value={value}>
       <RootDark.Provider value={dark}>
-        <RootMode.Provider value={dark ? 'dark' : 'off'}>{children}</RootMode.Provider>
+        <RootMode.Provider value={dark ? darkMode : 'off'}>{children}</RootMode.Provider>
       </RootDark.Provider>
     </ThemeCtx.Provider>
   );
+}
+
+/** Team and driver screens' own Dark mode (Profile tab switch), kept per
+ *  phone apart from the admin's. Light while nobody is signed in. */
+export function StaffThemeProvider({ children, on }: { children: ReactNode; on: boolean }) {
+  return <AdminThemeProvider storageKey="giokx-staff-theme" on={on} darkMode="staff">{children}</AdminThemeProvider>;
 }
 
 /** Web `dark` / `setDark` in SidebarLayout. */
@@ -364,7 +403,7 @@ export function HoldTheme({ lag, queue, soon, children }: { lag: number; queue?:
  *  its own dark palette while the dashboard is dark. */
 export function DarkChat({ children }: { children: ReactNode }) {
   const mode = useThemeMode();
-  return <OwnMode mode={mode === 'dark' ? 'chat' : mode}>{children}</OwnMode>;
+  return <OwnMode mode={mode === 'dark' || mode === 'staff' ? 'chat' : mode}>{children}</OwnMode>;
 }
 
 /** Inside a <Text>: a nested Text without its own colour inherits the outer

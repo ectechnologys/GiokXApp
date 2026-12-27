@@ -6,6 +6,7 @@ import { takeLeftEdge, useFullFrameRate } from '@/admin/rotationGate';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, LayoutAnimation, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DarkChat, remapStyle, useThemeMode } from '@/admin/theme/dark';
 import { onShowChats, onShowJobs } from '@/lib/push';
 import { ChatsList } from '@/components/ChatsList';
 import { isAuto, isMine, lastReal, setMineRule } from '@/components/chat/format';
@@ -65,6 +66,7 @@ function isLate(j: StaffJob, now: number, alerts: { start?: boolean; finish?: bo
 export default function Schedule() {
   const { session, authed, signOut } = useSession();
   const { t, lang } = useT();
+  const themeMode = useThemeMode();
   const [tab, setTab] = useState<'jobs' | 'chats' | 'profile'>('jobs');
   useFullFrameRate(tab === 'chats');
   // A tapped message notification opens its chat over the chat list (lib/push).
@@ -586,7 +588,7 @@ export default function Schedule() {
   const blockDate = blocking ? new Date(`${blocking.booking.booking_date}T00:00:00`) : null;
 
   return (
-    <SafeAreaView edges={['top']} style={s.root}>
+    <SafeAreaView edges={['top']} style={remapStyle(s.root, themeMode)}>
       {tab === 'jobs' && (
         <View style={s.bar}>
           <MyPhoto token={session!.token} />
@@ -600,7 +602,7 @@ export default function Schedule() {
       {tab === 'profile' ? (
         <ProfileTab token={session!.token} staffId={session?.staff?.id ?? ""} name={session?.staff.name ?? ''} role={role} company={session?.company ?? ''} onLogout={out} />
       ) : tab === 'chats' ? (
-        <ChatsList token={session!.token} me={{ id: me!.id, name: me!.name }} h24={h24} jobs={chatJobs} onOpenBooking={openChat} onOpenTeam={openTeam} />
+        <DarkChat><ChatsList token={session!.token} me={{ id: me!.id, name: me!.name }} h24={h24} jobs={chatJobs} onOpenBooking={openChat} onOpenTeam={openTeam} /></DarkChat>
       ) : (
       <ScrollView
         ref={scroll}
@@ -694,7 +696,7 @@ export default function Schedule() {
         onSeen={() => { void ackPickupAlerts(); setPickupIds([]); }} />
       {!pickupJobs.length && <DriverArrived items={driverItems} h24={h24} meId={me?.id} onOk={viewDriver} onSeen={seenDriver} />}
 
-      <SafeAreaView edges={['bottom']} style={s.tabBar}>
+      <SafeAreaView edges={['bottom']} style={remapStyle(s.tabBar, themeMode)}>
         {([['jobs', t('nav.jobs'), Briefcase], ['chats', t('nav.chats'), MessageCircle], ['profile', t('nav.profile'), UserRound]] as const).map(([id, label, Icon]) => {
           const on = tab === id;
           return (

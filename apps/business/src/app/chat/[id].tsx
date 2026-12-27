@@ -1,6 +1,7 @@
 // One booking's chat (web StaffChatModal / the Chats tab's pane): the
 // customer, the office and everyone on the job. Sendable while the job is
 // live; read-only before and after.
+import { DarkChat } from '@/admin/theme/dark';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Car, Users } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
@@ -105,8 +106,9 @@ export default function BookingChat() {
     ];
     return { list, me: [me.name].filter(Boolean) as string[] };
   }, [people, me.id, me.name]);
+  // Dark mode (Profile tab): the chat's own dark palette, as the admin's Chats.
   return (
-    <>
+    <DarkChat>
       <Stack.Screen options={{ headerShown: false }} />
       <ChatThread
         id={`b:${id}`}
@@ -142,7 +144,7 @@ export default function BookingChat() {
         onRetry={(m) => { const f = files.get(m.id); void send({ ...m, created_at: m.created_at }, f); }}
         onError={setErr}
       />
-    </>
+    </DarkChat>
   );
 }
 
