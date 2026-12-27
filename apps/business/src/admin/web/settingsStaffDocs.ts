@@ -3,6 +3,8 @@
 // (StaffDoc, isPdfDoc) and lib/imageCompress (compressImage with the options
 // StaffDocs passes): the same staff-documents function, the same form fields.
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { Image } from 'expo-image';
+import type { QueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabase';
 
 export type StaffDoc = { id: string; kind: 'id' | 'permit'; type: string; url: string; created_at: string }
@@ -62,5 +64,26 @@ export async function compressDocImage(uri: string, w: number, h: number, orig?:
     return { uri: out.uri, name: `${name}.jpg`, type: 'image/jpeg' }
   } catch {
     return original
+  }
+}
+
+// Kept between openings of Edit staff (2026-12-27): the documents come once,
+// with their pictures, and are there at once next time. The links last an hour
+// (staff-documents LINK_SECONDS), so a list is reused for 40 minutes and kept
+// until 50; past that it loads again in the background while the old shows.
+export const staffDocsKey = (memberId: string) => ['staff-docs', memberId] as const
+export const STAFF_DOCS_STALE = 40 * 60_000
+export const STAFF_DOCS_GC = 50 * 60_000
+/** Lists a member's documents and downloads their pictures to the image cache. */
+export async function loadStaffDocs(memberId: string): Promise<StaffDoc[]> {
+  const docs = await adminDocs(memberId, 'list')
+  const pics = docs.filter(d => !isPdfDoc(d)).map(d => d.url)
+  if (pics.length) void Image.prefetch(pics, 'memory-disk').catch(() => {})
+  return docs
+}
+/** Settings → Team: get everyone's documents ready before an Edit staff opens. */
+export function prefetchStaffDocs(qc: QueryClient, memberIds: string[]) {
+  for (const id of memberIds) {
+    void qc.prefetchQuery({ queryKey: staffDocsKey(id), queryFn: () => loadStaffDocs(id), staleTime: STAFF_DOCS_STALE, gcTime: STAFF_DOCS_GC })
   }
 }

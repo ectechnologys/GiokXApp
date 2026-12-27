@@ -4,13 +4,15 @@
 // team list (add, edit, Active / Inactive, PINs, delete, leavers).
 import { format, parseISO } from 'date-fns';
 import { Camera, Check, Copy, MessageSquare, Pencil, Plus, Timer } from 'lucide-react-native';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import { tell } from '../../dialogs';
 import { Input, Label, Select } from '../../form';
 import { supabase } from '../../supabase';
 import { blue, gray } from '../../ui';
 import { useSettings, useTenant, useUpdateSettings } from '../../web/data';
+import { prefetchStaffDocs } from '../../web/settingsStaffDocs';
 import { useCreateStaff, useDeactivateStaff, useDeleteStaff, useSetStaffPin, useStaff, useTenantDomains, useUpdateStaff } from '../../web/settingsData';
 import type { StaffMember } from '../../web/types';
 import { CollectPaymentBank } from './CollectPaymentBank';
@@ -51,6 +53,10 @@ export function TeamSettings({ tenantId }: { tenantId: string }) {
   const { data: s, isLoading } = useSettings(tenantId)
   const update = useUpdateSettings()
   const { data: members = [], isLoading: membersLoading } = useStaff(tenantId)
+  // Everyone's documents (and pictures) ready before an Edit staff opens.
+  const qcDocs = useQueryClient()
+  const memberIdsKey = members.map(m => m.id).join(',')
+  useEffect(() => { if (memberIdsKey) prefetchStaffDocs(qcDocs, memberIdsKey.split(',')) }, [memberIdsKey, qcDocs])
   const { data: tenant } = useTenant(tenantId)
   const { data: customDomains = [] } = useTenantDomains(tenantId)
   const createStaff = useCreateStaff()

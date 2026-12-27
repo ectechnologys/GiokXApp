@@ -10,11 +10,12 @@ import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { FileText, Plus, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 import { ask } from '../../dialogs';
 import { gray } from '../../ui';
-import { adminDocs, compressDocImage, isPdfDoc, type StaffDoc } from '../../web/settingsStaffDocs';
+import { adminDocs, compressDocImage, isPdfDoc, loadStaffDocs, staffDocsKey, STAFF_DOCS_GC, STAFF_DOCS_STALE, type StaffDoc } from '../../web/settingsStaffDocs';
 import { DocViewer } from './StaffDocViewer';
 
 const DOC_KINDS = ['id', 'permit'] as const
@@ -29,7 +30,7 @@ function Thumb({ doc, onOpen, onRemove, busy }: { doc: StaffDoc; onOpen: () => v
         style={{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden', backgroundColor: gray[100], borderWidth: 1, borderColor: gray[200], alignItems: 'center', justifyContent: 'center', gap: 2 }}>
         {pdf ? (
           <><FileText size={20} color="#ef4444" /><Text style={{ fontSize: 10, fontWeight: '700', color: '#ef4444' }}>PDF</Text></>
-        ) : broken ? <FileText size={20} color={gray[400]} /> : <Image source={{ uri: doc.url }} onError={() => setBroken(true)} style={{ width: '100%', height: '100%' }} contentFit="cover" />}
+        ) : broken ? <FileText size={20} color={gray[400]} /> : <Image source={{ uri: doc.url }} cachePolicy="memory-disk" onError={() => setBroken(true)} style={{ width: '100%', height: '100%' }} contentFit="cover" />}
       </Pressable>
       {onRemove && (
         <Pressable onPress={onRemove} disabled={busy} accessibilityLabel="Remove" hitSlop={6}
@@ -44,7 +45,11 @@ function Thumb({ doc, onOpen, onRemove, busy }: { doc: StaffDoc; onOpen: () => v
 /** Edit staff: upload / remove ID or passport and work permit pictures.
  *  Changes save at once (not on the dialog's Save). */
 export function StaffDocsEditor({ memberId }: { memberId: string }) {
-  const [docs, setDocs] = useState<StaffDoc[] | null>(null)
+  // Cached per member (Settings → Team gets them ready), so it shows at once.
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: staffDocsKey(memberId), queryFn: () => loadStaffDocs(memberId), staleTime: STAFF_DOCS_STALE, gcTime: STAFF_DOCS_GC })
+  const docs: StaffDoc[] | null = q.data ?? (q.isError ? [] : null)
+  const setDocs = (d: StaffDoc[]) => qc.setQueryData(staffDocsKey(memberId), d)
   const [busy, setBusy] = useState<DocKind | null>(null)
   const [err, setErr] = useState('')
   const [view, setView] = useState<{ kind: DocKind; index: number } | null>(null)
@@ -52,11 +57,6 @@ export function StaffDocsEditor({ memberId }: { memberId: string }) {
   const of = (k: DocKind) => (docs ?? []).filter(d => d.kind === k)
   const open = (kind: DocKind, i: number) => { if (of(kind)[i]) setView({ kind, index: i }) }
 
-  useEffect(() => {
-    let live = true
-    adminDocs(memberId, 'list').then(d => { if (live) setDocs(d) }).catch(e => { if (live) { setDocs([]); setErr((e as Error).message) } })
-    return () => { live = false }
-  }, [memberId])
 
   const run = async (kind: DocKind, job: () => Promise<StaffDoc[]>) => {
     setErr(''); setBusy(kind)
@@ -137,7 +137,7 @@ export function StaffDocsEditor({ memberId }: { memberId: string }) {
               </View>
             </View>
           ))}
-          {!!err && <Text style={{ fontSize: 12, fontWeight: '600', color: '#dc2626' }}>{err}</Text>}
+          {!!(err || (q.isError && !q.data)) && <Text style={{ fontSize: 12, fontWeight: '600', color: '#dc2626' }}>{err || (q.error as Error)?.message}</Text>}
         </View>
       )}
       {view && viewDocs.length > 0 && (
