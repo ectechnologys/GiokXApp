@@ -117,7 +117,7 @@ export function CustomersPage() {
       for (let from = 0; ; from += 1000) {
         const { data, error } = await supabase.from('card_charges')
           .select('appointment_id, appointments!inner(customer_id)')
-          .eq('tenant_id', tenantId!).eq('status', 'failed')
+          .eq('tenant_id', tenantId!).eq('status', 'failed').is('charged_by', null)
           .gte('created_at', declineResetDays > 0 ? new Date(Date.now() - declineResetDays * 86_400_000).toISOString() : '1970-01-01')
           .range(from, from + 999)
         if (error) throw error

@@ -38,7 +38,7 @@ const FILTERS = [
   { id: 'new', label: 'New', kinds: ['new_booking'] },
   { id: 'cancelled', label: 'Cancelled', kinds: ['cancelled', 'deleted'] },
   { id: 'rescheduled', label: 'Rescheduled', kinds: ['rescheduled'] },
-  { id: 'payments', label: 'Payments', kinds: ['paid', 'refunded', 'unpaid'] },
+  { id: 'payments', label: 'Payments', kinds: ['paid', 'refunded', 'unpaid', 'card_declined'] },
 ] as const;
 type FilterId = typeof FILTERS[number]['id'];
 
@@ -52,6 +52,7 @@ const KIND: Record<string, { label: string; dot: string }> = {
   paid: { label: 'Paid', dot: '#16a34a' },
   refunded: { label: 'Refunded', dot: '#9333ea' },
   unpaid: { label: 'Marked unpaid', dot: '#6b7280' },
+  card_declined: { label: 'Card declined', dot: '#b91c1c' },
   job_started: { label: 'Job started', dot: '#0d9488' },
   job_done: { label: 'Job completed', dot: '#15803d' },
 };
@@ -61,6 +62,10 @@ function title(r: ActivityRow): string {
     const ps = r.detail?.payment_status;
     if (ps === 'cash') return 'Paid (cash)';
     if (ps === 'redemption') return 'Paid with credits';
+  }
+  if (r.kind === 'card_declined') {
+    const amt = typeof r.detail?.amount === 'number' ? ` · RM ${r.detail.amount.toFixed(2)}` : '';
+    return `${r.detail?.outcome === 'unknown' ? 'Card charge unclear' : 'Card declined'}${amt}`;
   }
   return KIND[r.kind]?.label ?? r.kind;
 }

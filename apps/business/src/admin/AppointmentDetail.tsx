@@ -10,7 +10,7 @@ import { AdminChatSection } from './pages/chats/AdminChatSection';
 import { PlaceMap } from './PlaceMap';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CheckCircle2, Clock, Coins, Copy, Crown, ExternalLink, Gift, Hash, Home, Mail, MapPin, MessageCircle, Move, Pencil, Phone, User } from 'lucide-react-native';
+import { CheckCircle2, Clock, Coins, Copy, CreditCard, Crown, ExternalLink, Gift, Hash, Home, Mail, MapPin, MessageCircle, Move, Pencil, Phone, User } from 'lucide-react-native';
 import { Select } from './form';
 import * as Clipboard from 'expo-clipboard';
 import { ActivityIndicator } from 'react-native';
@@ -266,13 +266,40 @@ export function AppointmentDetail({
       const [{ data: card }, { data: tries }] = await Promise.all([
         supabase.from('customer_cards').select('brand, last4').eq('tenant_id', tenantId)
           .eq('customer_id', (appt as any).customer_id).eq('status', 'active').eq('is_default', true).maybeSingle(),
-        supabase.from('card_charges').select('attempt, status, error, amount_cents, created_at')
+        supabase.from('card_charges').select('attempt, status, error, amount_cents, created_at, charged_by')
           .eq('appointment_id', booking.id).order('attempt', { ascending: false }).limit(1),
       ]);
-      return { card: card as { brand: string | null; last4: string | null } | null, last: ((tries ?? [])[0] ?? null) as { attempt: number; status: string; error: string | null; amount_cents: number | null } | null };
+      return { card: card as { brand: string | null; last4: string | null } | null, last: ((tries ?? [])[0] ?? null) as { attempt: number; status: string; error: string | null; amount_cents: number | null; charged_by: string | null } | null };
     },
     staleTime: 15_000,
   });
+  // "Charge saved card" (2026-12-27), as the web: an admin tries the saved card
+  // again after the automatic charge declined or was skipped (admin-charge-card).
+  const [charging, setCharging] = useState(false);
+  const chargeSavedCard = async (cardLabel: string) => {
+    if (charging) return;
+    if (!(await ask(`Charge the amount owing on this booking to the customer's saved card (${cardLabel}) now?\n\nLet the customer know first.`, 'Charge'))) return;
+    setCharging(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-charge-card', { body: { tenantId, appointmentId: booking.id } });
+      if (error) {
+        let msg = (data as any)?.error as string | undefined;
+        try { msg = (await (error as any).context?.json())?.error ?? msg; } catch { /* keep */ }
+        void tell(msg || error.message || 'Could not charge the card.');
+        return;
+      }
+      const r = data as { ok: boolean; outcome: string; amount: number | null; card: string | null; error: string | null };
+      const amt = r.amount != null ? `RM ${r.amount.toFixed(2)}` : 'The amount';
+      if (r.ok) { setLocalPayment('paid'); void tell(`${amt} charged to ${r.card ?? 'the saved card'}.`); }
+      else if (r.outcome === 'unknown') void tell(`HitPay gave no clear answer for ${amt}. Check HitPay before charging again.`);
+      else if (r.outcome === 'failed') void tell(`Card declined: ${r.error ?? 'no reason given'}`);
+      else void tell(`Not charged: ${r.error ?? 'nothing to charge'}`);
+    } finally {
+      setCharging(false);
+      void qc.invalidateQueries({ queryKey: ['booking-card-charge', tenantId, booking.id] });
+      void qc.invalidateQueries({ queryKey: ['bookings'] });
+    }
+  };
 
   // ── Verbatim from the web modal: package revert, status / payment change, redeem ──
 /* eslint-disable */
@@ -814,16 +841,36 @@ export function AppointmentDetail({
                       Saved card ({cardLabel}) won't be charged — booking is already marked {localPayment.charAt(0).toUpperCase() + localPayment.slice(1)}
                     </Text>
                   );
+                  // Declined/skipped earlier, settled since: no retry (as the web, 2026-12-22).
+                  if (l && settledNow && (l.status === 'failed' || l.status === 'skipped')) return (
+                    <Text onPress={l.error ? () => { void tell(l.error!); } : undefined} style={[d.cardNote, { color: gray[500], backgroundColor: gray[100] }]}>
+                      {l.status === 'failed' ? `Card declined${amt} earlier` : 'Card not charged earlier'} — no retry, booking is marked {localPayment.charAt(0).toUpperCase() + localPayment.slice(1)}
+                    </Text>
+                  );
+                  const by = l?.charged_by ? ` by ${l.charged_by}` : '';
                   const line = !l ? `Saved card (${cardLabel}) — charged when the job is done`
-                    : l.status === 'succeeded' ? `Charged${amt} to saved card`
+                    : l.status === 'succeeded' ? `Charged${amt} to saved card${by}`
                     : l.status === 'pending' ? `Charging${amt} to saved card…`
                     : l.status === 'unknown' ? `Card charge${amt} unclear — check HitPay before charging again`
-                    : l.status === 'skipped' ? `Not charged: ${l.error ?? 'no card'} — payment link sent`
+                    : l.status === 'skipped' ? `Not charged: ${l.error ?? 'no card'}${by ? ` (tried${by})` : ' — payment link sent'}`
+                    : l.charged_by ? `Card declined${amt} — tried again${by}`
                     : l.attempt === 1 ? `Card declined${amt} — payment link sent; retried tomorrow 12:00`
                     : `Card declined again${amt} — payment link sent`;
                   const bad = l && (l.status === 'failed' || l.status === 'unknown' || l.status === 'skipped');
+                  const canCharge = !!cardInfo.card && !!l && (l.status === 'failed' || l.status === 'skipped') && localStatus !== 'cancelled';
                   // web shows l.error as a hover tooltip; a phone has no hover, so a tap shows it.
-                  return <Text onPress={l?.error ? () => { void tell(l.error!); } : undefined} style={[d.cardNote, bad ? { color: '#b91c1c', backgroundColor: '#fef2f2' } : { color: '#0369a1', backgroundColor: '#f0f9ff' }]}>{line}</Text>;
+                  return (
+                    <>
+                      <Text onPress={l?.error ? () => { void tell(l.error!); } : undefined} style={[d.cardNote, bad ? { color: '#b91c1c', backgroundColor: '#fef2f2' } : { color: '#0369a1', backgroundColor: '#f0f9ff' }]}>{line}</Text>
+                      {canCharge && (
+                        <Pressable disabled={charging} onPress={() => { void chargeSavedCard(cardLabel); }}
+                          style={({ pressed }) => [d.chargeBtn, (pressed || charging) && { opacity: 0.6 }]}>
+                          {charging ? <ActivityIndicator size="small" color={gray[700]} /> : <CreditCard size={14} color={gray[800]} />}
+                          <Text style={d.chargeTxt}>{charging ? 'Charging…' : 'Charge saved card'}</Text>
+                        </Pressable>
+                      )}
+                    </>
+                  );
                 })()}
               </View>
             </View>
@@ -1062,6 +1109,8 @@ const d = StyleSheet.create({
   coins: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a' },
   chip: { fontSize: 12, color: gray[600], backgroundColor: '#fff', borderWidth: 1, borderColor: gray[200], borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2, overflow: 'hidden' },
   cardNote: { fontSize: 11, lineHeight: 15, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, overflow: 'hidden' },
+  chargeBtn: { marginTop: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: gray[300], backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 7 },
+  chargeTxt: { fontSize: 12, fontWeight: '600', color: gray[800] },
   close: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: gray[100] },
   small: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6 },
   smallText: { fontSize: 12, color: gray[500] },
