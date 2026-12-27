@@ -12,6 +12,7 @@ import { isAuto, isMine, lastReal, setMineRule } from '@/components/chat/format'
 import { JobCard } from '@/components/JobCard';
 import { MyPhoto } from '@/components/ProfilePhoto';
 import { ProfileTab } from '@/components/ProfileTab';
+import { refreshDocuments } from '@/lib/documents';
 import { isNoConnection, staffJobs, staffUpdateStatus, type JobsReply, type StaffJob } from '@/lib/api';
 import { chatSendFile, readsSnapshot, readsSubscribe, shrinkPhoto, uuid, type RawPhoto } from '@/lib/chat';
 import { putOutgoing, refreshChat, useChatStore, useKeepChats } from '@/lib/chatStore';
@@ -71,6 +72,9 @@ export default function Schedule() {
   const [day, setDay] = useState(() => new Date());
   // A tapped late-job alarm opens on the jobs (lib/push).
   useEffect(() => { onShowJobs(() => { setDay(new Date()); setTab('jobs'); }); return () => onShowJobs(null); }, []);
+  // Profile's documents ready before it opens (kept per staff member, saved on the phone).
+  const docsToken = session?.token, docsStaff = session?.staff?.id;
+  useEffect(() => { if (docsToken && docsStaff) refreshDocuments(docsToken, docsStaff).catch(() => {}); }, [docsToken, docsStaff]);
   // The week as it was last seen on this phone, shown at once; the server's
   // answer replaces it a moment later (and is saved for next time).
   const [data, setData] = useState<JobsReply | null>(() => readCache<JobsReply>(jobsCacheName(new Date())));
@@ -594,7 +598,7 @@ export default function Schedule() {
       )}
 
       {tab === 'profile' ? (
-        <ProfileTab token={session!.token} name={session?.staff.name ?? ''} role={role} company={session?.company ?? ''} onLogout={out} />
+        <ProfileTab token={session!.token} staffId={session?.staff?.id ?? ""} name={session?.staff.name ?? ''} role={role} company={session?.company ?? ''} onLogout={out} />
       ) : tab === 'chats' ? (
         <ChatsList token={session!.token} me={{ id: me!.id, name: me!.name }} h24={h24} jobs={chatJobs} onOpenBooking={openChat} onOpenTeam={openTeam} />
       ) : (

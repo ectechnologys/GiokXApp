@@ -23,15 +23,15 @@ function DocThumb({ doc, onPress }: { doc: StaffDoc; onPress: () => void }) {
         <><FileText size={22} color="#ef4444" /><Text style={s.pdf}>PDF</Text></>
       ) : broken
         ? <FileText size={22} color={c.faint} />
-        : <Image source={{ uri: doc.url }} style={StyleSheet.absoluteFill} contentFit="cover" onError={() => setBroken(true)} />}
+        : <Image source={{ uri: doc.url, cacheKey: `staff-doc-${doc.id}` }} cachePolicy="disk" style={StyleSheet.absoluteFill} contentFit="cover" onError={() => setBroken(true)} />}
     </Pressable>
   );
 }
 
-function DocsCard({ token }: { token: string }) {
+function DocsCard({ token, staffId }: { token: string; staffId: string }) {
   const { t } = useT();
   // Shown at once from the last visit, then refreshed quietly.
-  const [docs, setDocs] = useState<StaffDoc[] | null>(() => keptDocuments(token));
+  const [docs, setDocs] = useState<StaffDoc[] | null>(() => keptDocuments(staffId));
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<{ show: DocShow; title: string } | null>(null);
   // A PDF opens on its own; a picture with that kind's other pictures
@@ -43,9 +43,9 @@ function DocsCard({ token }: { token: string }) {
   };
   useEffect(() => {
     let live = true;
-    refreshDocuments(token).then((d) => { if (live) { setDocs(d); setFailed(false); } }).catch(() => { if (live && !keptDocuments(token)) setFailed(true); });
+    refreshDocuments(token, staffId).then((d) => { if (live) { setDocs(d); setFailed(false); } }).catch(() => { if (live && !keptDocuments(staffId)) setFailed(true); });
     return () => { live = false; };
-  }, [token]);
+  }, [token, staffId]);
   const label = (k: typeof KINDS[number]) => (k === 'id' ? t('profile.docId') : t('profile.docPermit'));
   return (
     <View style={[s.card, s.docs]}>
@@ -81,8 +81,8 @@ function DocsCard({ token }: { token: string }) {
   );
 }
 
-export function ProfileTab({ token, name, role, company, onLogout }: {
-  token: string; name: string; role: string; company: string; onLogout: () => void;
+export function ProfileTab({ token, staffId, name, role, company, onLogout }: {
+  token: string; staffId: string; name: string; role: string; company: string; onLogout: () => void;
 }) {
   const { t } = useT();
   return (
@@ -94,7 +94,7 @@ export function ProfileTab({ token, name, role, company, onLogout }: {
         <Text style={s.hint}>{t('profile.photoHint')}</Text>
       </View>
 
-      <DocsCard token={token} />
+      <DocsCard token={token} staffId={staffId} />
 
       <View style={[s.card, s.row]}>
         <Languages size={20} color={c.ink} />
