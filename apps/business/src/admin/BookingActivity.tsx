@@ -39,7 +39,6 @@ const FILTERS = [
   { id: 'cancelled', label: 'Cancelled', kinds: ['cancelled', 'deleted'] },
   { id: 'rescheduled', label: 'Rescheduled', kinds: ['rescheduled'] },
   { id: 'payments', label: 'Payments', kinds: ['paid', 'refunded', 'unpaid'] },
-  { id: 'jobs', label: 'Jobs', kinds: ['job_started', 'job_done', 'confirmed', 'restored'] },
 ] as const;
 type FilterId = typeof FILTERS[number]['id'];
 
@@ -111,6 +110,8 @@ function useActivity(tenantId: string, filter: FilterId) {
         .order('created_at', { ascending: false })
         .range(pageParam, pageParam + PAGE - 1);
       if (kinds) q = q.in('kind', kinds as unknown as string[]);
+      // Job started / completed lines are not shown.
+      else q = q.not('kind', 'in', '(job_started,job_done)');
       const { data, error } = await q;
       if (error) throw error;
       return (data ?? []) as ActivityRow[];
