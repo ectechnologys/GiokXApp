@@ -507,6 +507,15 @@ export interface TenantSettings {
   /** Give each new customer booking its crew on arrival. Unset means ON —
    *  auto-assignment shipped before the switch existed. */
   auto_assign_enabled?: boolean
+  /** Smart auto-confirm of a customer's own unpaid booking (Settings →
+   *  Bookings). Unset means off. */
+  auto_confirm_enabled?: boolean
+  /** Only when a crew was assigned (Team & Driver on). Unset means on. */
+  auto_confirm_need_crew?: boolean
+  /** Only customers with at least one completed job. Unset means off. */
+  auto_confirm_returning_only?: boolean
+  /** The booking must start at least this many hours ahead. 0 = any time. */
+  auto_confirm_min_hours?: number
   /** On a 2-cleaner job, prefer a senior paired with a junior. A preference,
    *  not a rule: two seniors next, two juniors last, but a crew is always
    *  assigned. Unset means off. */

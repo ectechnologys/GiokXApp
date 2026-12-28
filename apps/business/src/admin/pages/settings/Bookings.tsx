@@ -1,6 +1,6 @@
-// Settings → Bookings, as the web's BookingsSettings: multiple bookings,
-// special discount, the cancellation fee and customer reschedule.
-import { Ban, CalendarClock, CalendarDays, Percent } from 'lucide-react-native';
+// Settings → Bookings, as the web's BookingsSettings: auto-confirm, multiple
+// bookings, special discount, the cancellation fee and customer reschedule.
+import { Ban, CalendarClock, CalendarDays, CheckCircle2, Percent } from 'lucide-react-native';
 import { useRef } from 'react';
 import { Text, View } from 'react-native';
 import { tell } from '../../dialogs';
@@ -28,10 +28,43 @@ export function BookingsSettings({ tenantId }: { tenantId: string }) {
   const sdOn      = s?.special_discount_enabled ?? false
   const waiveMember = s?.booking_cancel_fee_waive_member ?? false
   const rescheduleOn = s?.booking_reschedule_enabled ?? false
+  const autoConfirmOn = s?.auto_confirm_enabled === true
+  const crewOn = s?.team_driver_enabled ?? false
 
   return (
     <View style={{ width: '100%', maxWidth: 672 }}>
       <PageHead title="Bookings" sub="How customers book on the booking flow" />
+
+      {/* Read by customer-create-booking (web repo, _shared/auto-confirm.ts). */}
+      <SettingCard icon={CheckCircle2} title="Auto-confirm bookings" subtitle="Confirm a customer's own booking the moment it is made, instead of waiting for you"
+        action={<Toggle on={autoConfirmOn} onChange={v => save({ auto_confirm_enabled: v })} />}>
+        <RowText title="Confirm self-bookings automatically">
+          For bookings paid later or by saved card after the job — ones paid online are
+          confirmed already. A booking that passes the checks below is confirmed at once and the
+          customer gets the "Booking confirmed" email; one that fails any check stays
+          pending for you, as now. Guest bookings always wait for you.
+        </RowText>
+        {autoConfirmOn && (
+          <Sub>
+            {crewOn && (
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+                <RowText title="Only when a team was assigned">A booking that came in with nobody assigned stays pending so you can sort out the crew first.</RowText>
+                <Toggle on={s?.auto_confirm_need_crew !== false} onChange={v => save({ auto_confirm_need_crew: v })} />
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+              <RowText title="Returning customers only">Only customers who have had at least one job completed. A first booking waits for you.</RowText>
+              <Toggle on={s?.auto_confirm_returning_only === true} onChange={v => save({ auto_confirm_returning_only: v })} />
+            </View>
+            <View>
+              <FieldLabel>Booked at least (hours ahead)</FieldLabel>
+              <NumBox defaultValue={s?.auto_confirm_min_hours ?? 0} suffix="hours"
+                onChangeText={t => saveDebounced({ auto_confirm_min_hours: Math.max(0, Math.floor(+t || 0)) })} />
+              <Note>A booking that starts sooner than this stays pending. 0 = any time.</Note>
+            </View>
+          </Sub>
+        )}
+      </SettingCard>
 
       <SettingCard icon={CalendarDays} plan="multi_date" title="Multiple Bookings" subtitle="Let customers book several dates in one checkout"
         action={<Toggle on={s?.booking_multi_enabled ?? false} onChange={v => save({ booking_multi_enabled: v })} />}>
