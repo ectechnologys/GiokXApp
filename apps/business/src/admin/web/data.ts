@@ -42,18 +42,21 @@ export function useBookingStats(tenantId: string) {
   return useQuery({
     queryKey: ['booking-stats', tenantId],
     queryFn: async () => {
+      // Counted by the database, not by fetching rows: a plain select stops at
+      // 1000 rows, so a business past 1000 bookings saw Total stuck at 1000.
       // Cancelled bookings are hidden from the admin dashboard, so they are
       // not counted here either.
-      const { data, error } = await supabase
-        .from('bookings')
-        .select('status, payment_status')
-        .eq('tenant_id', tenantId)
-        .neq('status', 'cancelled');
-      if (error) throw error;
-      const total = data?.length ?? 0;
-      const pending = data?.filter((b) => b.status === 'pending').length ?? 0;
-      const confirmed = data?.filter((b) => b.status === 'confirmed').length ?? 0;
-      const completed = data?.filter((b) => b.status === 'completed').length ?? 0;
+      const count = async (status?: string) => {
+        let q = supabase.from('bookings').select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenantId).neq('status', 'cancelled');
+        if (status) q = q.eq('status', status);
+        const { count: n, error } = await q;
+        if (error) throw error;
+        return n ?? 0;
+      };
+      const [total, pending, confirmed, completed] = await Promise.all([
+        count(), count('pending'), count('confirmed'), count('completed'),
+      ]);
       return { total, pending, confirmed, completed };
     },
     enabled: !!tenantId,
