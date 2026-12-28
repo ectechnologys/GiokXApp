@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -13,7 +13,8 @@ import { usePush } from '@/lib/push';
 import { preloadSounds } from '@/lib/sounds';
 import { SessionProvider, useSession } from '@/lib/session';
 import { c } from '@/lib/theme';
-import { DARK_GROUND, StaffThemeProvider, useAdminDark } from '@/admin/theme/dark';
+import { DARK_GROUND, StaffThemeProvider, useAdminDark, type ThemeRemote } from '@/admin/theme/dark';
+import { call } from '@/lib/api';
 import { LaunchLogo } from '@/components/LaunchLogo';
 
 // The launch screen stays until we know who is signed in, so the app opens
@@ -61,7 +62,13 @@ export default function RootLayout() {
  *  the sign-in pages and the admin (its own switch) stay as they are. */
 function StaffTheme({ children }: { children: ReactNode }) {
   const { session } = useSession();
-  return <StaffThemeProvider on={!!session}>{children}</StaffThemeProvider>;
+  // The choice follows the account to every phone and browser (staff-prefs).
+  const token = session?.token;
+  const remote = useMemo<ThemeRemote | null>(() => token ? {
+    load: () => call<{ dark_mode: boolean | null }>('staff-prefs', {}, token).then((r) => r.dark_mode),
+    save: (dark) => call('staff-prefs', { dark_mode: dark }, token),
+  } : null, [token]);
+  return <StaffThemeProvider on={!!session} account={session ? `${session.staff.tenant_id}.${session.staff.id}` : null} remote={remote}>{children}</StaffThemeProvider>;
 }
 function StaffBar() {
   return <StatusBar style={useAdminDark() ? 'light' : 'dark'} />;

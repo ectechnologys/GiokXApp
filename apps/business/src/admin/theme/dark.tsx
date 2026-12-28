@@ -12,9 +12,10 @@
 // <KeepLight> is the web's `.doc-sheet` (invoices stay on white paper) and,
 // with `dim`, its `.cal-fullbody` (calendar cards keep their light fill,
 // dimmed 10%).
-import { createContext, startTransition, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { readCache, writeCache } from '@/lib/cache';
+import { readCache } from '@/lib/cache';
+import { readPref, writePref } from '@/lib/prefs';
 
 /** Web THEME_KEY ('bys-admin-theme' in localStorage); here per phone. */
 const THEME_KEY = 'bys-admin-theme';
@@ -312,14 +313,52 @@ function useOwnChannel<T>(): React.Context<T> {
   return c;
 }
 
-export function AdminThemeProvider({ children, storageKey = THEME_KEY, on = true, darkMode = 'dark' }: {
+/** Where an account's choice lives on the server, so it follows the account
+ *  to every phone and browser (staff: staff-prefs; admin: auth user_metadata). */
+export interface ThemeRemote {
+  load: () => Promise<boolean | null>;
+  save: (dark: boolean) => Promise<unknown>;
+}
+
+export function AdminThemeProvider({ children, storageKey = THEME_KEY, on = true, darkMode = 'dark', account, remote }: {
   children: ReactNode; storageKey?: string; on?: boolean; darkMode?: Mode;
+  /** Who is signed in: the choice is kept per account, in lib/prefs (which
+   *  log out leaves alone — lib/cache, where it used to live, is emptied on
+   *  log out, so every sign-in came back light). */
+  account?: string | null;
+  /** The account's choice on the server. The phone's copy draws at once; the
+   *  server's answer then wins (a change made on another device), unless the
+   *  switch was touched here meanwhile. A new object (fresh token) loads again. */
+  remote?: ThemeRemote | null;
 }) {
-  const [saved, setDarkState] = useState(() => readCache<string>(storageKey) === 'dark');
-  useEffect(() => { writeCache(storageKey, saved ? 'dark' : 'light'); }, [saved, storageKey]);
+  const key = account ? `${storageKey}.${account}` : storageKey;
+  const read = (k: string) => (readPref<string>(k) ?? readCache<string>(storageKey)) === 'dark';
+  const [st, setSt] = useState(() => ({ key, saved: read(key) }));
+  // Another account signed in on this phone: load that account's choice.
+  if (st.key !== key) setSt({ key, saved: read(key) });
+  const saved = st.key === key ? st.saved : read(key);
+  const touched = useRef<string | null>(null);
+  const remoteRef = useRef(remote);
+  remoteRef.current = remote;
+  useEffect(() => {
+    if (!remote || !account) return;
+    let live = true;
+    remote.load().then((v) => {
+      if (!live || typeof v !== 'boolean' || touched.current === key) return;
+      setSt({ key, saved: v });
+      writePref(key, v ? 'dark' : 'light');
+    }).catch(() => { /* offline: the phone's copy stands */ });
+    return () => { live = false; };
+  }, [remote, account, key]);
+  const setDarkState = useCallback((v: boolean) => {
+    touched.current = key;
+    setSt({ key, saved: v });
+    writePref(key, v ? 'dark' : 'light');
+    remoteRef.current?.save(v).catch(() => { /* saved on this phone; the next switch tries again */ });
+  }, [key]);
   // `on` false (signed out): drawn light, the saved choice kept for later.
   const dark = saved && on;
-  const value = useMemo(() => ({ dark, setDark: setDarkState }), [dark]);
+  const value = useMemo(() => ({ dark, setDark: setDarkState }), [dark, setDarkState]);
   return (
     <ThemeCtx.Provider value={value}>
       <RootDark.Provider value={dark}>
@@ -331,8 +370,8 @@ export function AdminThemeProvider({ children, storageKey = THEME_KEY, on = true
 
 /** Team and driver screens' own Dark mode (Profile tab switch), kept per
  *  phone apart from the admin's. Light while nobody is signed in. */
-export function StaffThemeProvider({ children, on }: { children: ReactNode; on: boolean }) {
-  return <AdminThemeProvider storageKey="giokx-staff-theme" on={on} darkMode="staff">{children}</AdminThemeProvider>;
+export function StaffThemeProvider({ children, on, account, remote }: { children: ReactNode; on: boolean; account?: string | null; remote?: ThemeRemote | null }) {
+  return <AdminThemeProvider storageKey="giokx-staff-theme" on={on} darkMode="staff" account={account} remote={remote}>{children}</AdminThemeProvider>;
 }
 
 /** Web `dark` / `setDark` in SidebarLayout. */

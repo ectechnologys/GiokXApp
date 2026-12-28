@@ -3,7 +3,7 @@
 import { Redirect, router } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ActivityIndicator, BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { AdminData, clearAdminData, queryClient, useAdmin } from '@/admin/AdminData';
@@ -23,7 +23,8 @@ import { ServicesPage } from '@/admin/pages/ServicesPage';
 import { SettingsPage } from '@/admin/pages/SettingsPage';
 import { openAdminMenu, Shell, type PageId } from '@/admin/Shell';
 import { SubscriptionGate } from '@/admin/SubscriptionGate';
-import { AdminThemeProvider, HoldTheme, useAdminDark } from '@/admin/theme/dark';
+import { AdminThemeProvider, HoldTheme, useAdminDark, type ThemeRemote } from '@/admin/theme/dark';
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/admin/supabase';
 import { blue, gray } from '@/admin/ui';
 import { supabase } from '@/admin/supabase';
 import { applyPushLive } from '@/admin/web/pushLive';
@@ -32,6 +33,19 @@ import { useSession } from '@/lib/session';
 
 export default function AdminScreen() {
   const { admin, ready, signOut } = useSession();
+  // Dark mode follows the admin's account to every phone and browser: kept in
+  // their sign-in's user_metadata (the web admin reads and writes the same).
+  const adminToken = admin?.accessToken;
+  const themeRemote = useMemo<ThemeRemote | null>(() => {
+    if (!adminToken) return null;
+    const user = (init?: RequestInit) => fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      ...init, headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    return {
+      load: () => user().then((u) => (typeof u?.user_metadata?.dark_mode === 'boolean' ? u.user_metadata.dark_mode : null)),
+      save: (dark) => user({ method: 'PUT', body: JSON.stringify({ data: { dark_mode: dark } }) }),
+    };
+  }, [adminToken]);
   const [page, setPageState] = useState<PageId>('appointments');
   // Web: an in-app page change adds a history entry, so Back walks the pages.
   const history = useRef<PageId[]>([]);
@@ -157,7 +171,7 @@ export default function AdminScreen() {
 
   return (
     // Web SidebarLayout's Dark mode (admin-theme.css): the admin only.
-    <AdminThemeProvider>
+    <AdminThemeProvider account={admin ? `${admin.tenantId}.${admin.userId}` : null} remote={themeRemote}>
       <AdminStatusBar />
       <AdminData fallback={(st) => (
         <View style={s.center}>
