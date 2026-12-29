@@ -31,9 +31,9 @@ import { GOLD_TEXT, goldGlass, goldGlassLight, GOLD_TEXT_LIGHT } from '@/compone
 import { MonthCalendar } from '@/components/MonthCalendar';
 import { Notice, PrimaryButton } from '@/components/ui';
 import { tenant } from '@/config/tenant';
-import { ApiError } from '@/lib/api';
+import { ApiError, getBookings } from '@/lib/api';
 import {
-  type ServerSlot, createBooking, getAddons, getBookingConfig, getCoins, getHolidays, getPeakRules, getServices, getSlots,
+  type ServerSlot, BOOKING_SLOW_MS, type BookedVisit, createBooking, getAddons, getBookingConfig, getCoins, getHolidays, getPeakRules, getServices, getSlots,
   memberOn, paymentStatus, priceAddons, restrictedOn, serviceSlotKeys, serviceTimes, slotKey, slotMinutes, startPayment,
   windowDays, type AddonRow, type BookingSuccess, type CreateBookingPayload, type MultiBookingItem, type ServiceRow,
 } from '@/lib/booking';
@@ -108,6 +108,13 @@ export default function Book() {
   const [pointsAmount, setPointsAmount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Weak connection (lib/booking BOOKING_*): `slow` while a confirm has waited
+  // past BOOKING_SLOW_MS; `lost` once one went unanswered and the look-up found
+  // nothing ('none' = checked, nothing was made; 'unknown' = couldn't check).
+  // The button then reads Try again, and the next press looks the bookings up
+  // FIRST, so a request that did land is never sent twice. Same as the web.
+  const [slow, setSlow] = useState(false);
+  const [lost, setLost] = useState<null | 'none' | 'unknown'>(null);
   const [hold, setHold] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const listRefresh = useRef<Promise<unknown> | null>(null);
@@ -498,6 +505,57 @@ export default function Book() {
     await openCheckout(r.checkout_url);
   };
 
+  // The bookings of an unanswered try, if the server made them after all —
+  // matched on date + start time (a customer never holds two bookings at the
+  // same start). null = couldn't look (still no connection).
+  const findMade = async (): Promise<BookedVisit[] | null> => {
+    if (!token) return null;
+    const want = multiOn ? visitItems() : [payload()];
+    const look = async () => {
+      const r = await getBookings(token);
+      return want.flatMap(it => {
+        const b = (r.bookings ?? []).find(x => x.status !== 'cancelled'
+          && x.booking_date === it.appointment_date
+          && String(x.start_time ?? '').slice(0, 5) === String(it.appointment_time ?? '').slice(0, 5));
+        return b ? [{ booking_id: b.id, service_name: b.service_name, appointment_date: b.booking_date, appointment_time: String(b.start_time).slice(0, 5) }] : [];
+      });
+    };
+    try {
+      let made = await look();
+      // Part-way through a multi-date checkout: give the rest a moment.
+      if (made.length > 0 && made.length < want.length) {
+        await new Promise(r => setTimeout(r, 4000));
+        made = await look();
+      }
+      return made;
+    } catch { return null; }
+  };
+  const showMade = (made: BookedVisit[]) => {
+    setLost(null);
+    finish({ ...made[0], bookings: made });
+  };
+  // Runs one confirm with the weak-connection handling around it.
+  const guarded = async (send: () => Promise<void>) => {
+    if (lost) {
+      const made = await findMade();
+      if (made && made.length > 0) { showMade(made); return; }
+    }
+    setLost(null);
+    setSlow(false);
+    const slowTimer = setTimeout(() => setSlow(true), BOOKING_SLOW_MS);
+    try {
+      await send();
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'timeout')) throw e;
+      const made = await findMade();
+      if (made && made.length > 0) { showMade(made); return; }
+      setLost(made ? 'none' : 'unknown');
+    } finally {
+      clearTimeout(slowTimer);
+      setSlow(false);
+    }
+  };
+
   const submit = async () => {
     if (!token || (multiOn && multiPicks.length === 0)) return;
     setErr(null);
@@ -509,12 +567,14 @@ export default function Book() {
     }
     setBusy(true);
     try {
-      if (!cfg?.paymentEnabled || payByCard) {
-        if (multiOn) { await createVisits(); return; }
-        finish(await createBooking(token, payload()));
-        return;
-      }
-      await startPay(false);
+      await guarded(async () => {
+        if (!cfg?.paymentEnabled || payByCard) {
+          if (multiOn) { await createVisits(); return; }
+          finish(await createBooking(token, payload()));
+          return;
+        }
+        await startPay(false);
+      });
     } catch (e) {
       onError(e);
     } finally {
@@ -532,7 +592,7 @@ export default function Book() {
       const code = e instanceof ApiError ? e.code : '';
       if (['slot_unavailable', 'maid_unavailable', 'no_saved_card', 'cards_disabled'].includes(code)) { setCardAsk(null); onError(e); }
       // An unclear card answer: the money may have moved — never offer to pay again.
-      else setCardAsk(a => a && { ...a, err: (e as Error).message, noRetry: code === 'card_unknown' });
+      else setCardAsk(a => a && { ...a, err: (e as Error).message, noRetry: code === 'card_unknown' || code === 'timeout' });
     } finally {
       setCardBusy(false);
     }
@@ -540,7 +600,7 @@ export default function Book() {
   const payOtherWay = async () => {
     setCardAsk(null);
     setBusy(true);
-    try { await startPay(false); } catch (e) { onError(e); } finally { setBusy(false); }
+    try { await guarded(() => startPay(false)); } catch (e) { onError(e); } finally { setBusy(false); }
   };
 
   // No-payment tenants, multi-date (web): one create call per visit. Dates run
@@ -904,6 +964,18 @@ export default function Book() {
       {/* Pinned dark bar: what's picked and the price · Continue (gold) / Pay (cream). */}
       {showFoot && (
         <View style={[styles.nav, { paddingBottom: Math.max(12, insets.bottom) + 4 }]}>
+          {step === 4 && (busy ? slow : lost) && (
+            <View style={[styles.netNote, busy ? styles.netSlow : styles.netLost]} accessibilityLiveRegion="polite">
+              <Text style={[styles.netText, { color: busy ? '#633806' : '#a4381f' }]}>
+                {busy
+                  ? t('Your connection is slow. Still confirming — please keep the app open.')
+                  : lost === 'none'
+                    ? t("We couldn't reach the server. Nothing was booked and no credits were used. Check your connection and try again.")
+                    : t("We couldn't reach the server to confirm. Check your connection, then tap Try again — we'll check first, so nothing is booked twice.")}
+              </Text>
+            </View>
+          )}
+          <View style={styles.navRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
             {!!footSmall && <Text style={styles.navSmall} numberOfLines={1}>{footSmall}</Text>}
             <Text style={styles.navBig} numberOfLines={1}>{footBig}</Text>
@@ -920,10 +992,12 @@ export default function Book() {
               {needsPay ? <CreditCard size={16} color="#c3a46f" strokeWidth={2.5} /> : <Check size={16} color="#c3a46f" strokeWidth={2.5} />}
               <Text style={styles.payText} numberOfLines={1}>
                 {busy ? (needsPay ? t('Redirecting…') : t('Confirming…'))
+                  : lost ? t('Try again')
                   : (needsPay ? (payPick === 'card' && defaultCard ? t('Pay with {card}', { card: cardLabel(defaultCard) }) : t('Proceed to payment')) : t('Confirm booking'))}
               </Text>
             </Pressable>
           )}
+          </View>
         </View>
       )}
 
@@ -963,9 +1037,14 @@ const styles = StyleSheet.create({
   formErr: { marginTop: 16, backgroundColor: 'rgba(164,56,31,0.08)', borderWidth: 1, borderColor: 'rgba(164,56,31,0.16)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   formErrText: { fontSize: 14, color: '#a4381f', lineHeight: 18 },
   nav: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12,
+    position: 'absolute', left: 0, right: 0, bottom: 0,
     paddingTop: 14, paddingHorizontal: 18, backgroundColor: '#29292f', borderTopLeftRadius: 24, borderTopRightRadius: 24,
   },
+  navRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  netNote: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12 },
+  netSlow: { backgroundColor: '#faeeda' },
+  netLost: { backgroundColor: '#fbe9e4' },
+  netText: { fontSize: 13.5, lineHeight: 19, fontWeight: '600' },
   navSmall: { fontSize: 12.5, color: '#b9b3a3', marginBottom: 2 },
   navBig: { fontSize: 17, fontWeight: '800', color: '#f5f2ea' },
   cont: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 18, paddingVertical: 12, ...goldGlass },

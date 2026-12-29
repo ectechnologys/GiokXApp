@@ -206,6 +206,9 @@ export const ZH_BOOKING: Record<string, string> = {
   // Footer / submit
   "Redirecting…": "正在跳转…",
   "Confirming…": "正在确认…",
+  "Your connection is slow. Still confirming — please keep the app open.": "您的网络较慢，仍在确认中 — 请不要关闭应用。",
+  "We couldn't reach the server. Nothing was booked and no credits were used. Check your connection and try again.": "无法连接服务器。没有完成预约，也没有扣除积分。请检查网络后重试。",
+  "We couldn't reach the server to confirm. Check your connection, then tap Try again — we'll check first, so nothing is booked twice.": "无法连接服务器确认预约。请检查网络后点击重试 — 我们会先核对，不会重复预约。",
   "Proceed to payment": "前往付款",
   "Confirm booking": "确认预约",
   // Success

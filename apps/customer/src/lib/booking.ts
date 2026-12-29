@@ -362,12 +362,33 @@ export interface MultiBookingItem {
   requested_maid_id?: string;
 }
 
+/** How long a booking request may go unanswered before the app stops waiting
+ *  and looks the bookings up instead — a weak signal can leave a request
+ *  hanging for minutes (web: Sarah, 29 Dec 2026, 4 minutes on "Confirming…").
+ *  The server may still have made them, so a timeout never means "failed".
+ *  Same figures as the web (src/lib/customerBookingApi.ts). */
+export const BOOKING_DEADLINE_MS = 60_000;
+/** When the app says the connection is slow (the request keeps going). */
+export const BOOKING_SLOW_MS = 15_000;
+
 async function post<T>(fn: string, token: string, body: Record<string, unknown>): Promise<T> {
-  const res = await fetch(`${FN_BASE}/${fn}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ host: tenant.host, ...body }),
-  });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), BOOKING_DEADLINE_MS);
+  let res: Response;
+  try {
+    res = await fetch(`${FN_BASE}/${fn}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ host: tenant.host, ...body }),
+      signal: ctl.signal,
+    });
+  } catch {
+    // No answer in time, or the connection dropped mid-way: either way the
+    // server may have the request, so the caller looks before retrying.
+    throw new ApiError(ctl.signal.aborted ? 'No reply from the server' : 'No connection', 'timeout', 0);
+  } finally {
+    clearTimeout(timer);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data?.error) throw new ApiError(data?.error ?? `Request failed (${res.status})`, data?.code ?? 'unknown', res.status);
   return data as T;
