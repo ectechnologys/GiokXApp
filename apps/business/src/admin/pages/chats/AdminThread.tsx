@@ -44,7 +44,7 @@ const isPinned = (m: Msg) => !!m.pinned_until && !m.deleted_at && new Date(m.pin
 const stamp = () => Date.now();
 const sent = (m: Msg) => !m.pending && !m.failed;
 
-export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra, fillText, onCartLookup, onSendDocument, hideHeader = false, canReply = true, classic = false, name, backUnread = 0, subtitle, subtitleWarn, member, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat, onEdit, onDelete, onPin, mentionables, myMentionNames, onBack, showBack = true, avatarNode, right, topInset = 0, quickReplies, onSendPhotoUrl, onLoadEarlier, loadingEarlier }: {
+export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra, fillText, onCartLookup, onSendDocument, hideHeader = false, canReply = true, classic = false, name, backUnread = 0, subtitle, subtitleWarn, member, banner, messages, loading, error, canSend, closedNote, emptyHint, placeholder, onSendText, onSendPhotos, onSendVoice, onRetry, onError, timeFormat, onEdit, onDelete, onPin, mentionables, myMentionNames, onBack, showBack = true, avatarNode, onOpenContact, right, topInset = 0, quickReplies, onSendPhotoUrl, onLoadEarlier, loadingEarlier }: {
   /** The conversation (web draftKey): its draft, and its messages waiting in
    *  the outbox (shown here even after the app was closed). */
   draftKey?: string | null;
@@ -74,6 +74,8 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
   /** Phones show the back arrow; the wide two-pane layout has the list beside it (web md:hidden). */
   showBack?: boolean;
   avatarNode: ReactNode;
+  /** Tapping the picture or name opens the contact (Customer Details). */
+  onOpenContact?: () => void;
   /** Buttons on the right of the header. */
   right?: ReactNode;
   /** Status-bar room above the header when the page is full screen. */
@@ -440,14 +442,25 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
             <View style={styles.backBadge}><Text style={styles.backBadgeText}>{backUnread > 99 ? '99+' : backUnread}</Text></View>
           )}
         </Pressable>}
-        {avatarNode}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            {member && <Crown size={15} color="#fbbf24" strokeWidth={2.2} />}
-            <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>{name}</Text>
-          </View>
-          {subtitle ? <Text style={[styles.sub, subtitleWarn && { color: cw.warnText }]} numberOfLines={1}>{subtitle}</Text> : null}
-        </View>
+        {(() => {
+          const who = (<>
+            {avatarNode}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                {member && <Crown size={15} color="#fbbf24" strokeWidth={2.2} />}
+                <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>{name}</Text>
+              </View>
+              {subtitle ? <Text style={[styles.sub, subtitleWarn && { color: cw.warnText }]} numberOfLines={1}>{subtitle}</Text> : null}
+            </View>
+          </>);
+          // Same gap as the header row (styles.head), so nothing moves when it's tappable.
+          return onOpenContact ? (
+            <Pressable onPress={onOpenContact} accessibilityRole="button" accessibilityLabel={t('Customer details')}
+              style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {who}
+            </Pressable>
+          ) : who;
+        })()}
         {right}
       </View>}
       {banner}

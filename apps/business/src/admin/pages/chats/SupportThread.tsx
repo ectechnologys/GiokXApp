@@ -4,6 +4,7 @@
 // stored in typed order), retries, edit / delete / pin, Open / End / Reopen,
 // the 24-hour reply window and the booking strip. Photos and voice notes are
 // the phone's picked files instead of browser File objects.
+import { useOpenCustomer } from '../customers/CustomerDetailsById';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, Car, MapPin, Users } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -56,6 +57,8 @@ export function SupportThread({ tenantId, thread, loadingThread = false, adminLa
   topInset: number
 }) {
   const qc = useQueryClient();
+  // Tapping the name / picture: Customer Details (as the web).
+  const openCust = useOpenCustomer(tenantId);
   const threadId = thread?.id as string | undefined;
   const [cached] = useState<ThreadCache | undefined>(() =>
     threadId ? qc.getQueryData<ThreadCache>(threadCacheKey(tenantId, threadId)) : undefined);
@@ -662,6 +665,7 @@ export function SupportThread({ tenantId, thread, loadingThread = false, adminLa
       name={conv.name || name}
       member={conv.member}
       avatarNode={<WsAvatar c={conv} size={40} />}
+      onOpenContact={() => { void openCust.open({ customerId: thread.customer_id, bookingId: thread.booking_id, phone: bookPhone || null }); }}
       subtitle={sub}
       subtitleWarn={isWhatsApp && !waWindowOpen}
       backUnread={backUnread}
@@ -710,6 +714,7 @@ export function SupportThread({ tenantId, thread, loadingThread = false, adminLa
       <CoverageCheckDialog tenantId={tenantId} text={covFor.text} pin={covFor.pin} quickReplies={quickReplies}
         onReply={text => setFill({ text, at: Date.now() })} onClose={() => setCovFor(null)} />
     )}
+    {openCust.dialog}
     </>
   );
 }

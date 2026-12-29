@@ -3,6 +3,7 @@
 // inside the booking's WsConvHeader (components/AdminChatInbox.tsx). Same
 // read, live channel, open / closed rule, sends, retries, @mentions, push,
 // edit / delete / pin. Photos and voice notes are the phone's picked files.
+import { useOpenCustomer } from '../customers/CustomerDetailsById';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
@@ -72,6 +73,8 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
   onBack?: () => void
 }) {
   const qc = useQueryClient();
+  // Tapping the name / picture: Customer Details (as the web).
+  const openCust = useOpenCustomer(tenantId);
   const { width } = useWindowDimensions();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [adminLabel, setAdminLabel] = useState('Support');
@@ -336,6 +339,7 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
   if (compact && enabled === false) return null;
 
   return (
+    <>
     <AdminThread
       draftKey={`admin:b:${appointmentId}`}
       hideHeader={compact}
@@ -346,6 +350,7 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
       name={c.name}
       member={c.member}
       avatarNode={<WsAvatar c={c} size={40} />}
+      onOpenContact={compact ? undefined : () => { void openCust.open({ bookingId: appointmentId, phone: bookPhone }); }}
       subtitle={subtitle}
       backUnread={backUnread}
       showBack={showBack}
@@ -384,5 +389,7 @@ export function BookingChat({ tenantId, appointmentId, conv, subtitle = '', crew
         qc.setQueryData<ChatMsg[]>(chatKey, old => applyEditedMessage(old, msg));
       }}
     />
+    {openCust.dialog}
+    </>
   );
 }

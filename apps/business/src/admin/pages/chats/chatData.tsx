@@ -175,7 +175,7 @@ export function durationMinOf(b: any): number | null {
 // runs in the background.
 export type ThreadCache = { messages: any[]; oldest: string | null; hasEarlier: boolean };
 export const THREAD_CACHE_MAX = 200;
-export const SUPPORT_THREAD_COLS = 'id, booking_id, subject, status, created_at, last_message_at, channel, wa_phone, wa_username, wa_window_expires_at, customers(name, phone, phone_country_code, avatar_url)';
+export const SUPPORT_THREAD_COLS = 'id, customer_id, booking_id, subject, status, created_at, last_message_at, channel, wa_phone, wa_username, wa_window_expires_at, customers(name, phone, phone_country_code, avatar_url)';
 export const threadCacheKey = (tenantId: string, threadId: string) => ['support-thread-msgs', tenantId, threadId];
 const isSettledMsg = (m: any) => !String(m?.id ?? '').startsWith('temp-') && !m?.pending && !m?.failed;
 export function toThreadCache(messages: any[], oldest: string | null, hasEarlier: boolean): ThreadCache {
