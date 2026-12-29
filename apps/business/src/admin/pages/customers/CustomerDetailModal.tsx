@@ -5,9 +5,10 @@
 import { useQuery, useQueryClient as useQC } from '@tanstack/react-query'
 import * as Clipboard from 'expo-clipboard'
 import {
-  Award, CalendarDays, Check, CheckCircle2, ChevronDown, Clock, Download, KeyRound, Minus,
+  Award, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, Download, KeyRound, Minus,
   Package, Percent, Plus, RefreshCw, Share2, Trash2, TrendingUp, User, X, XCircle,
 } from 'lucide-react-native'
+import { BookingDetailsHost } from '../../BookingDetailsHost'
 import { useEffect, useRef, useState } from 'react'
 import {
   Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View,
@@ -104,6 +105,8 @@ export function CustomerDetailModal({
   const kb = useKeyboardHeight()
 
   const [tab, setTab] = useState<Tab>('account')
+  // View details on the Appointments tab: that booking's Appointment Details, over this dialog.
+  const [openBookingId, setOpenBookingId] = useState<string | null>(null)
   const [form, setForm] = useState({
     name:                customer.name ?? '',
     race:                (customer as any).race ?? '',
@@ -1217,6 +1220,16 @@ export function CustomerDetailModal({
                           <Clock size={12} color={gray[400]} strokeWidth={2} />
                           <Text style={{ fontSize: 12, color: gray[400] }}>{fmtTime(b.start_time ?? '', settings?.time_format ?? '12h')}</Text>
                         </View>
+                        {/* Shortcut: this booking's Appointment Details, over this dialog (BookingDetailsHost, as the web).
+                            Not for cancelled ones: the calendar leaves them out, and the
+                            details dialog has no Cancelled status (it would read Pending). */}
+                        {bookingStatus !== 'cancelled' && (
+                          <Pressable onPress={() => setOpenBookingId(b.id)} hitSlop={8} accessibilityRole="button"
+                            style={[cs.row, { gap: 2, marginLeft: 'auto' }]}>
+                            <Text style={{ fontSize: 12, fontWeight: '500', color: '#3b82f6' }}>View details</Text>
+                            <ChevronRight size={14} color="#3b82f6" strokeWidth={2} />
+                          </Pressable>
+                        )}
                       </View>
                     </View>
                   )
@@ -1236,6 +1249,7 @@ export function CustomerDetailModal({
         </View>
       </View>
       </KeyboardAvoidingView>
+      {openBookingId && <BookingDetailsHost bookingId={openBookingId} onDone={() => setOpenBookingId(null)} />}
     </Modal>
   )
 }
