@@ -6,7 +6,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { useRef, useState } from 'react';
 import { BookingPhotos } from './BookingPhotos';
-import { AdminChatSection } from './pages/chats/AdminChatSection';
 import { PlaceMap } from './PlaceMap';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -908,8 +907,6 @@ export function AppointmentDetail({
             )}
 
             <BookingPhotos tenantId={tenantId} bookingId={booking.id} urls={(booking as any).attachment_urls} />
-
-            <AdminChatSection tenantId={tenantId} appointmentId={booking.id} />
 
             {/* ── Notes (web labels and colours) ── */}
             {!!booking.notes && (
