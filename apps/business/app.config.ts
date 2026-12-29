@@ -23,7 +23,7 @@ const keys: { googleMapsKey?: string; googleMapsKeyIos?: string } =
 /** SHA-1 of the key that signs this build (debug key until a Play upload key
  *  exists); sent with Places calls so the Android-restricted key accepts them. */
 const androidCertSha1 = '5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25';
-const version = { name: '1.0.0', code: 1 };
+const version = { name: '3.0.0', code: 1 };
 
 const config: ExpoConfig = {
   name: 'GiokX Business',
