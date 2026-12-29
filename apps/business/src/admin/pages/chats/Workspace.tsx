@@ -396,6 +396,8 @@ export function ChatWorkspace({
   const anchorRef = useRef<{ id: string; off: number } | null>(null);
   const restoreRef = useRef(false);
   const listShown = wide || !hasActive;
+  // A chat sliding in or out over the list (phone).
+  const [moving, setMoving] = useState(false);
   const listShownRef = useRef(listShown);
   listShownRef.current = listShown;
   const noteAnchor = (skip?: string | null) => {
@@ -467,11 +469,13 @@ export function ChatWorkspace({
   // Nor while the Chats page is kept built behind another page.
   const pageActive = usePageActive();
   useEffect(() => {
-    if (!listShown || !pageActive || drawCount >= shown.length) return;
+    // Nor while a chat slides over it: a batch of new rows landing mid-slide
+    // was a 60–80 ms hitch (trace, 2026-12-29, just after the app opened).
+    if (!listShown || moving || !pageActive || drawCount >= shown.length) return;
     const tm = setTimeout(() => setDrawUpTo(d => (d.key === drawKey && d.n > drawCount ? d : { key: drawKey, n: drawCount + MORE_ROWS })),
       drawCount < EAGER_ROWS ? MORE_ROWS_GAP_MS : LATER_ROWS_GAP_MS);
     return () => clearTimeout(tm);
-  }, [listShown, pageActive, drawCount, shown.length, drawKey]);
+  }, [listShown, moving, pageActive, drawCount, shown.length, drawKey]);
   /** Scrolled close to the last row drawn: draw on straight away. */
   const drawAhead = (offsetY: number, viewH: number, contentH: number) => {
     if (drawCount >= shown.length || offsetY + viewH * 2 < contentH) return;
@@ -553,7 +557,7 @@ export function ChatWorkspace({
   // list stays underneath while it moves, and the chat on its way out is
   // the last one drawn.
   const slide = useRef(new Animated.Value(hasActive ? 1 : 0)).current;
-  const [moving, setMoving] = useState(false);
+  // The open chat itself (not the box around it), kept for its slide out.
   const lastChat = useRef<ReactNode>(null);
   const wasActive = useRef(hasActive);
   useLayoutEffect(() => {
@@ -589,11 +593,25 @@ export function ChatWorkspace({
     slideOpenPending.current = false;
     requestAnimationFrame(() => requestAnimationFrame(() => runSlide(1)));
   };
-  const leaving = !wide && !hasActive && moving;
+  // Also true for the very first drawing after Back, before the effect above
+  // has set `moving`: without it that drawing had no chat on screen, so React
+  // took the chat apart and built it again for the slide out — a whole chat
+  // (wallpaper, bubbles) on every Back, the stutter at the start of the slide
+  // (trace, 2026-12-29).
+  // eslint-disable-next-line react-hooks/refs -- read to bridge the one drawing before the effect runs
+  const leaving = !wide && !hasActive && (moving || wasActive.current);
 
+  const open = hasActive && children ? <BackUnreadContext.Provider value={backUnread}>{children(backUnread)}</BackUnreadContext.Provider> : null;
+  // The chat on its way out sits exactly where it sat while open, so React
+  // keeps it as it is. It used to be the whole pane, one box deeper: React
+  // took the chat apart and built a new one for the slide out, drawn for a
+  // frame before it was laid out (the messages jumped up on every back
+  // swipe), and the rebuild was a hitch of its own (video, 2026-12-29).
+  // eslint-disable-next-line react-hooks/refs -- the chat on screen, kept for its slide out
+  if (open && !wide) lastChat.current = open;
   const pane = (
     <View style={{ flex: 1, minWidth: 0, backgroundColor: cw.bg }}>
-      {leaving ? lastChat.current : hasActive && children ? <BackUnreadContext.Provider value={backUnread}>{children(backUnread)}</BackUnreadContext.Provider> : (
+      {leaving ? lastChat.current : open ?? (
         <View style={s.emptyPane}>
           <View style={s.emptyIcon}><MessageCircle size={32} color={cw.accent} strokeWidth={1.8} /></View>
           <Text style={{ fontSize: 17, fontWeight: '600', color: cw.text, textAlign: 'center' }}>{t('Pick a chat to reply')}</Text>
@@ -618,8 +636,6 @@ export function ChatWorkspace({
   // Hidden once a chat has finished sliding over it (seen while it moves).
   const listHidden = !listShown && !moving;
   const listEl = listShown ? list : kept.current;
-  // eslint-disable-next-line react-hooks/refs -- the chat on screen, kept for its slide out
-  if (hasActive && children && !wide) lastChat.current = pane;
   // What taking the list apart used to do on the way into a chat: the search
   // box lets go of the keyboard, and a notice under the list goes.
   useEffect(() => {

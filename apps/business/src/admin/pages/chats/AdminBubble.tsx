@@ -39,9 +39,10 @@ const R_TIGHT = 6;
 /** My own bubbles: the GiokX blue, a touch deeper at the corner. */
 function MineFill({ first }: { first: boolean }) {
   return (
-    <LinearGradient colors={['#1f80ff', '#1f80ff', '#1f80ff']} locations={[0, 0.55, 1]}
-      start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-      style={[StyleSheet.absoluteFill, styles.mineFill, first && { borderTopRightRadius: R_TIGHT }]} />
+    // A plain fill: it was a LinearGradient whose three stops were the same
+    // blue, which Android draws far slower than a colour — dozens per chat
+    // made scrolling stutter on the Galaxy A07 (2026-12-29).
+    <View style={[StyleSheet.absoluteFill, styles.mineFill, { backgroundColor: '#1f80ff' }, first && { borderTopRightRadius: R_TIGHT }]} />
   );
 }
 
@@ -286,11 +287,16 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, group
  *  arrow fades in behind it; past 56 px, letting go answers the message. */
 function SwipeRow({ onSwipe, flash, style, children }: { onSwipe?: () => void; flash?: boolean; style: object; children: ReactNode }) {
   const [x] = useState(() => new Animated.Value(0));
+  // The reply arrow is only built once a swipe starts: kept on every row it
+  // was a drawn (SVG) icon per message, built for each bubble scrolled into
+  // view — the main cost of the chat's 60 ms hitches (trace, 2026-12-29).
+  const [armed, setArmed] = useState(false);
   const swipe = useRef(onSwipe);
   useEffect(() => { swipe.current = onSwipe; }, [onSwipe]);
   // eslint-disable-next-line react-hooks/refs -- the handlers read the ref only when a finger moves, never while drawing
   const [pan] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => !!swipe.current && g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderGrant: () => setArmed(true),
     onPanResponderMove: (_, g) => x.setValue(Math.max(0, Math.min(80, g.dx))),
     onPanResponderRelease: (_, g) => {
       if (g.dx > 56) swipe.current?.();
@@ -304,7 +310,7 @@ function SwipeRow({ onSwipe, flash, style, children }: { onSwipe?: () => void; f
     // copy: a tap beside it reaches the dimmed screen and closes the menu).
     <View {...(onSwipe ? pan.panHandlers : {})} pointerEvents={onSwipe ? 'auto' : 'box-none'}>
       {flash ? <View pointerEvents="none" style={styles.flash} /> : null}
-      {onSwipe ? (
+      {onSwipe && armed ? (
         <Animated.View pointerEvents="none" style={[styles.swipeIcon, { opacity: x.interpolate({ inputRange: [0, 56], outputRange: [0, 1], extrapolate: 'clamp' }) }]}>
           <CornerUpLeft size={16} color={cw.sub} strokeWidth={2.4} />
         </Animated.View>

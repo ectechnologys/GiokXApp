@@ -30,7 +30,6 @@ import {
 import { setChatsView, supportThreadsQuery, useAdminTeamChat, useBookingPings, waAccountQuery, type AdminTeamChat } from '../chatGlobal';
 import { useAssignments } from '../web/assignments';
 import { listText } from '../web/chatPreview';
-import { useFullFrameRate } from '../rotationGate';
 import { useSettings, useUpdateSettings } from '../web/data';
 import {
   TEAM_GROUP_KEY, deleteTeamGroup, groupKey, officeKey, saveTeamGroup, saveTeamGroupMembers, teamMentionables,
@@ -90,7 +89,6 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   // shared layer counts the app in the background as not reading. A page
   // kept built but hidden behind another one is not on screen.
   const open = usePageActive();
-  useFullFrameRate(open);
   useEffect(() => { setChatsView({ open }); }, [open]);
   useEffect(() => () => setChatsView({ open: false, activeId: null, activeThreadId: null, activeTeamKey: null }), []);
   const asgStart = isoDay(Date.now() - 2 * 86_400_000);

@@ -240,6 +240,12 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
     setPinned(next);
   }, []);
   const openedAt = useRef(Date.now());
+  // While the chat slides in, only its first screenful is built: the list
+  // used to go on building more bubbles mid-slide, and those batches were
+  // the 35–57 ms hitches of opening a chat (trace, 2026-12-29). The rest is
+  // built once it has arrived (the slide waits a frame or two, then 400 ms).
+  const [arrived, setArrived] = useState(false);
+  useEffect(() => { const tm = setTimeout(() => setArrived(true), 800); return () => clearTimeout(tm); }, []);
   const pinLater = useRef('');
   const pinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (pinTimer.current) clearTimeout(pinTimer.current); }, []);
@@ -486,8 +492,12 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
               // About a screen and a half first, then a little more at a time
               // (the default built many screens of bubbles as the chat opened).
               initialNumToRender={14}
-              maxToRenderPerBatch={8}
-              windowSize={9}
+              // A few bubbles per step while scrolling, spaced out, so a burst
+              // of new rows never holds up one frame (2026-12-29: 8 at once
+              // showed as 30–70 ms hitches on the Galaxy A07).
+              maxToRenderPerBatch={4}
+              updateCellsBatchingPeriod={40}
+              windowSize={arrived ? 9 : 1}
               // Flipped: this top padding is the gap above the composer.
               contentContainerStyle={{ paddingTop: 12, flexGrow: 1 }}
               keyboardShouldPersistTaps="handled"

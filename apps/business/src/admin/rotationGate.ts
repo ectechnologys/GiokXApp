@@ -33,7 +33,11 @@ export function holdForCalendar() { Gate?.holdForCalendar?.(); }
 // app at a steady 60 (MainActivity.setFullRate). Each screen that wants it
 // holds it while on screen; any one holding it is enough.
 let fullRateHolders = 0;
-/** Hold the full frame rate while `on` (a chat list or chat on screen). */
+/** Hold the full frame rate while `on`. Unused since 2026-12-29: the chats
+ *  ran at 90 Hz from 23 Dec, but on the Galaxy A07 a chat frame takes about
+ *  15 ms (90 Hz allows 11), so scrolling stuttered — at 60 Hz the worst
+ *  hitches halved (150 → 69 ms) and missed frames fell from 1.4% to 0.4%.
+ *  The whole app now stays at a steady 60. */
 export function useFullFrameRate(on: boolean) {
   useEffect(() => {
     if (!on) return;
