@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { useSession } from '@/lib/session';
+import { unregisterAdminPush } from '@/lib/push';
 import { installOffline, OfflineBanner } from './offline';
 import { setSignedOutReason } from './signedOutReason';
 import { supabase } from './supabase';
@@ -41,13 +42,24 @@ export function AdminData({ children, fallback }: { children: ReactNode; fallbac
   useEffect(() => {
     if (!admin) return;
     let alive = true;
+    // Signed out by the server (device limit, a refused renewal): this phone
+    // stops getting the office's alerts too. The app's own Sign Out does this
+    // itself (app/admin.tsx).
+    let dropped = false;
+    const endSignIn = () => {
+      if (dropped) return;
+      dropped = true;
+      // At most 3 s: the sign-in page doesn't wait on a slow connection.
+      void Promise.race([unregisterAdminPush(admin.tenantId, admin.accessToken), new Promise(r => setTimeout(r, 3000))])
+        .finally(() => { void dropAdmin(); });
+    };
     supabase.auth.setSession({ access_token: admin.accessToken, refresh_token: admin.refreshToken })
       .then(({ data, error }) => {
         if (!alive) return;
         if (error || !data.session) {
           const status = (error as { status?: number } | null)?.status ?? 0;
           // The sign-in was ended elsewhere: the sign-in page says why (web).
-          if (status >= 400 && status < 500) { setSignedOutReason('device'); setState('ended'); void dropAdmin(); }
+          if (status >= 400 && status < 500) { setSignedOutReason('device'); setState('ended'); endSignIn(); }
           else setState('offline');
           return;
         }
@@ -60,7 +72,7 @@ export function AdminData({ children, fallback }: { children: ReactNode; fallbac
       }
       // Web: SIGNED_OUT (a renewal refused, the session gone) returns to the
       // sign-in page. The app's own Sign Out never signs this client out.
-      if (event === 'SIGNED_OUT' && alive) void dropAdmin();
+      if (event === 'SIGNED_OUT' && alive) endSignIn();
     });
     // Device limit (Lite 1 / Pro 2 / Max 5): a newer sign-in elsewhere deletes
     // this phone's session on the server, but the access token in hand keeps
@@ -74,7 +86,7 @@ export function AdminData({ children, fallback }: { children: ReactNode; fallbac
       if (!data?.user && error?.name === 'AuthSessionMissingError') {
         setSignedOutReason('device');
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-        void dropAdmin();
+        endSignIn();
       }
     };
     const deviceTimer = setInterval(() => { void checkDevice(); }, 60_000);

@@ -170,9 +170,12 @@ async function register(session: string) {
 
 /** Logging out: this phone stops getting that person's messages. */
 export async function unregisterPush(session: string) {
-  if (!lastToken) return;
-  const t = lastToken;
+  let t = lastToken;
   lastToken = null;
+  if (!t) {
+    try { const d = await Notifications.getDevicePushTokenAsync(); t = typeof d.data === 'string' ? d.data : null; } catch { /* none */ }
+  }
+  if (!t) return;
   await call('staff-push', { action: 'unregister', token: t }, session).catch(() => {});
 }
 
@@ -315,10 +318,19 @@ export async function disableAdminPush(tenantId: string, accessToken: string): P
 /** Signing out of the admin: the phone stops getting its alerts (the switch
  *  is left as it was, so the next admin sign-in turns them back on). */
 export async function unregisterAdminPush(tenantId: string, accessToken: string): Promise<void> {
-  const token = adminToken;
+  let token = adminToken;
   adminToken = null;
+  // Not switched on since the app last started (it was on from before): the
+  // phone's own token, or the server kept sending alerts after signing out.
+  if (!token) {
+    try { const t = await Notifications.getDevicePushTokenAsync(); token = typeof t.data === 'string' ? t.data : null; } catch { /* none */ }
+  }
   if (!token) return;
-  await postAdminPush({ action: 'unregister', tenantId, token }, accessToken).catch(() => {});
+  const body = { action: 'unregister', tenantId, token };
+  const res = await postAdminPush(body, accessToken).catch(() => null);
+  // Signed out by the server, the sign-in no longer opens the door: the
+  // public key does (admin-push unregisters by the phone's token alone).
+  if (res && !res.ok) await postAdminPush(body, SUPABASE_ANON_KEY).catch(() => {});
 }
 
 /** An admin notification's address → the Chats page's conversation id
