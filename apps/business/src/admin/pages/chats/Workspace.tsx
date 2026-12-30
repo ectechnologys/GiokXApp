@@ -229,7 +229,7 @@ export const BackUnreadContext = createContext(0);
 // ── Workspace ──────────────────────────────────────────────────────────────
 export function ChatWorkspace({
   conversations: listed, draftKeyFor, activeId, onSelect, timeFormat = '12h', title, leading, loading, children, topInset = 0, bottomInset = 0,
-  pinned = [], onPinnedChange, onMarkUnread, headerActions, overlay, menuExtras, onSearchChange, searchMatches, theme = 'light', onToggleTheme,
+  pinned = [], onPinnedChange, onMarkUnread, headerActions, overlay, menuExtras, onSearchChange, searchMatches, theme = 'light', onToggleTheme, onEndReached, loadingMore,
 }: {
   /** The dashboard's light / dark mode (web ChatWorkspace theme). */
   theme?: 'light' | 'dark'
@@ -257,6 +257,11 @@ export function ChatWorkspace({
   headerActions?: ReactNode
   overlay?: ReactNode
   menuExtras?: (id: string) => WsMenuItem[]
+  /** Scrolled near the bottom with every row drawn: load older chats
+   *  (Messenger-style paging; the first load holds only the newest). */
+  onEndReached?: () => void
+  /** Older chats on their way: a line under the last row. */
+  loadingMore?: boolean
 }) {
   const wide = useWideChats();
   const { width, height } = useWindowDimensions();
@@ -534,6 +539,7 @@ export function ChatWorkspace({
           if (!listShownRef.current) return;
           if (!restoreRef.current) noteAnchor(activeId);
           drawAhead(contentOffset.y, layoutMeasurement.height, contentSize.height);
+          if (onEndReached && !q && drawCount >= shown.length && contentOffset.y + layoutMeasurement.height * 2 >= contentSize.height) onEndReached();
         }}>
         {shown.length === 0 ? (
           <Text style={s.empty}>
@@ -547,6 +553,7 @@ export function ChatWorkspace({
               onRowLayout={rowLayout} onRowPress={rowPress} onRowLongPress={rowLongPress} />
           );
         })}
+        {loadingMore && shown.length > 0 && !q && <Text style={s.more}>{t('Loading older chats…')}</Text>}
       </ScrollView>
       {notice && <View style={s.notice}><Text style={{ fontSize: 13, color: cw.text }}>{notice}</Text></View>}
     </View>
@@ -707,6 +714,7 @@ const s = StyleSheet.create({
   searchInput: { flex: 1, minWidth: 0, fontSize: 14, color: cw.text, paddingVertical: 0 },
   pillsWrap: { paddingBottom: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: cw.line },
   pill: { borderRadius: 999, paddingHorizontal: 12, height: 28, justifyContent: 'center', borderWidth: 1 },
+  more: { textAlign: 'center', color: cw.sub, fontSize: 13, paddingVertical: 16 },
   empty: { paddingHorizontal: 24, paddingVertical: 56, textAlign: 'center', fontSize: 13, color: cw.sub },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8 },

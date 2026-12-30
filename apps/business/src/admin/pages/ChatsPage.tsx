@@ -40,7 +40,7 @@ import { AdminGroupEditor } from './chats/AdminGroupEditor';
 import { BookingChat, fetchAdminChat } from './chats/BookingChat';
 import {
   SUPPORT_THREAD_COLS, THREAD_CACHE_MAX, dayMonth, durationMinOf, fmtDateTime, normPhone, prettyPhone, threadCacheKey, toThreadCache, type ThreadCache,
-  inboxSeedKey, loadInboxBookings, loadInboxConvos, loadSupportPreviews, type InboxBookingSeed,
+  inboxSeedKey, loadInboxBookings, loadInboxConvos, loadOlderConvos, loadOlderThreads, loadSupportPreviews, type InboxBookingSeed, type InboxConvos, type ThreadPreviews,
   useCustByPhone, useStaffByPhone, waIdent,
 } from './chats/chatData';
 import { SupportThread } from './chats/SupportThread';
@@ -117,14 +117,29 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   const waConnected = !waKnown || !!waAccount;
 
   // The shared layer polls this list every 10 s while the page is on screen.
-  const { data: allThreads = NO_THREADS, isSuccess: threadsLoaded, refetch: refetchThreads } = useQuery(supportThreadsQuery(tenantId));
-  const { data: threadPreview = NO_PREVIEWS, isFetched: previewsFetched, refetch: refetchPreviews } = useQuery({
+  const { data: baseThreads = NO_THREADS, isSuccess: threadsLoaded, refetch: refetchThreads } = useQuery(supportThreadsQuery(tenantId));
+  const { data: basePreview = NO_PREVIEWS, isFetched: previewsFetched, refetch: refetchPreviews } = useQuery({
     queryKey: ['support-previews', tenantId],
     queryFn: () => loadSupportPreviews(tenantId, qc),
     gcTime: Infinity,
     enabled: !!tenantId && open,
     refetchInterval: open ? 10_000 : false,
   });
+  // Older chats, a page at a time as the list is scrolled to the bottom
+  // (Messenger-style): the first load holds only the newest 200 WhatsApp /
+  // website chats and the booking chats of the newest 500 booking messages.
+  const [older, setOlder] = useState<OlderState>(NO_OLDER);
+  const olderBusy = useRef(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const allThreads = useMemo(() => {
+    if (!older.threads.length) return baseThreads;
+    const have = new Set(baseThreads.map((t: any) => String(t.id)));
+    return [...baseThreads, ...older.threads.filter((t: any) => !have.has(String(t.id)))];
+  }, [baseThreads, older.threads]);
+  const threadPreview = useMemo(
+    () => (Object.keys(older.previews).length ? { ...older.previews, ...basePreview } : basePreview),
+    [basePreview, older.previews],
+  );
   const threads = useMemo(
     () => (waConnected ? allThreads : allThreads.filter(t => t.channel !== 'whatsapp')),
     [allThreads, waConnected],
@@ -153,7 +168,7 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   const supportUnreadSet = useMemo(() => new Set(supportUnreadIds), [supportUnreadIds]);
   const [hidden] = useState<Set<string>>(new Set());
 
-  const { data: convoData, isFetched: convoFetched } = useQuery({
+  const { data: baseConvos, isFetched: convoFetched } = useQuery({
     queryKey: ['admin-inbox-convos', tenantId],
     queryFn: () => loadInboxConvos(tenantId),
     gcTime: Infinity,
@@ -161,6 +176,51 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
     staleTime: 10_000,
     refetchInterval: open ? 10_000 : false,
   });
+  const convoData = useMemo(() => {
+    if (!older.convos.ids.length) return baseConvos;
+    const have = new Set(baseConvos?.ids ?? []);
+    return {
+      ids: [...(baseConvos?.ids ?? []), ...older.convos.ids.filter(id => !have.has(id))],
+      last: { ...older.convos.last, ...(baseConvos?.last ?? {}) },
+    };
+  }, [baseConvos, older.convos]);
+  const loadOlder = useCallback(async () => {
+    if (olderBusy.current || !tenantId || !threadsLoaded) return;
+    const ms = (v: unknown) => Date.parse(String(v ?? '')) || 0;
+    const o = olderRef.current;
+    // Where each kind's list ends now (the first load, then each page).
+    const tBefore = o.tBefore ?? (baseThreads.length >= 200 ? baseThreads[baseThreads.length - 1]?.last_message_at ?? null : null);
+    const tDone = o.tDone || !tBefore;
+    let cBefore = o.cBefore;
+    if (!cBefore && chatEnabled && baseConvos) {
+      let min = 0;
+      for (const v of Object.values(baseConvos.last)) { const t = ms(v.at); if (t && (!min || t < min)) min = t; }
+      cBefore = min ? new Date(min).toISOString() : null;
+    }
+    const cDone = o.cDone || !chatEnabled || !cBefore;
+    if (tDone && cDone) return;
+    olderBusy.current = true;
+    setLoadingOlder(true);
+    try {
+      const [tp, cp] = await Promise.all([
+        tDone ? null : loadOlderThreads(tenantId, tBefore!),
+        cDone ? null : loadOlderConvos(tenantId, cBefore!, new Set([...(baseConvos?.ids ?? []), ...o.convos.ids])),
+      ]);
+      setOlder(prev => ({
+        threads: tp ? [...prev.threads, ...tp.threads] : prev.threads,
+        previews: tp ? { ...prev.previews, ...tp.previews } : prev.previews,
+        convos: cp ? { ids: [...prev.convos.ids, ...cp.ids], last: { ...prev.convos.last, ...cp.last } } : prev.convos,
+        tBefore: tp ? tp.before : tBefore, tDone: tp ? tp.done : tDone,
+        cBefore: cp ? cp.before : cBefore, cDone: cp ? cp.done : cDone,
+      }));
+    } catch { /* the next scroll to the bottom tries again */ } finally {
+      olderBusy.current = false;
+      setLoadingOlder(false);
+    }
+  }, [tenantId, threadsLoaded, baseThreads, baseConvos, chatEnabled]);
+  const olderRef = useRef(older);
+  olderRef.current = older;
+  const olderLeft = !(older.tDone || (older.tBefore == null && baseThreads.length < 200)) || (chatEnabled && !older.cDone);
   type Last = { text: string; at: string; from: string; name: string };
   const pinged = useBookingPings();
   const { convoIds, convoLast } = useMemo(() => {
@@ -725,6 +785,8 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
   return (
     <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: menu.isMobile ? insets.top : 0 }}>
       <ChatWorkspace
+        onEndReached={olderLeft ? () => { void loadOlder(); } : undefined}
+        loadingMore={loadingOlder}
         draftKeyFor={draftKeyFor}
         conversations={listReady.current ? listed : NO_ROWS}
         onSearchChange={setSearchQ}
@@ -798,6 +860,12 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
  *  (web ChatWorkspace theme={dark ? 'dark' : 'light'}). */
 /** Nothing to list yet (the first view waits for its details: listReady). */
 const NO_ROWS: WsConversation[] = [];
+
+type OlderState = {
+  threads: any[]; previews: ThreadPreviews; convos: InboxConvos
+  tBefore: string | null; tDone: boolean; cBefore: string | null; cDone: boolean
+};
+const NO_OLDER: OlderState = { threads: [], previews: {}, convos: { ids: [], last: {} }, tBefore: null, tDone: false, cBefore: null, cDone: false };
 
 export function ChatsPage(props: Parameters<typeof ChatsPageInner>[0]) {
   return <DarkChat><ChatsPageInner {...props} /></DarkChat>;

@@ -231,6 +231,65 @@ export async function loadSupportPreviews(tenantId: string, qc: QueryClient): Pr
   return out;
 }
 
+/** One page of older WhatsApp / website chats, below `before` (the list's
+ *  first load holds only the newest 200), with each one's last message. */
+export const OLDER_THREADS_PAGE = 50;
+export async function loadOlderThreads(tenantId: string, before: string): Promise<{ threads: any[]; previews: ThreadPreviews; done: boolean; before: string }> {
+  const { data, error } = await supabase.from('support_threads').select(SUPPORT_THREAD_COLS)
+    .eq('tenant_id', tenantId).lt('last_message_at', before)
+    .order('last_message_at', { ascending: false }).order('id', { ascending: false }).limit(OLDER_THREADS_PAGE);
+  if (error) throw error;
+  const threads = (data ?? []) as any[];
+  const previews: ThreadPreviews = {};
+  const ids = threads.map(t => String(t.id));
+  const cols = 'thread_id, body, image_url, file_name, file_mime, created_at, sender_type, delivery_status';
+  const put = (m: any) => {
+    const id = String(m.thread_id);
+    if (!previews[id]) previews[id] = { text: listText(m), at: m.created_at, from: m.sender_type, st: m.delivery_status ?? null };
+  };
+  if (ids.length) {
+    const { data: msgs } = await supabase.from('chat_messages').select(cols)
+      .eq('tenant_id', tenantId).in('thread_id', ids).order('created_at', { ascending: false }).limit(1500);
+    for (const m of (msgs ?? []) as any[]) put(m);
+    // A long chat can fill that read by itself: the rest one by one.
+    await Promise.all(ids.filter(id => !previews[id]).map(async id => {
+      const { data: one } = await supabase.from('chat_messages').select(cols)
+        .eq('tenant_id', tenantId).eq('thread_id', id).order('created_at', { ascending: false }).limit(1);
+      if (one?.[0]) put(one[0]);
+    }));
+  }
+  const last = threads[threads.length - 1]?.last_message_at;
+  return { threads, previews, done: threads.length < OLDER_THREADS_PAGE, before: last ?? before };
+}
+
+/** Older booking chats, below `before` (the first load reads only the
+ *  newest 500 booking messages): ids not in `have`, newest first. */
+export async function loadOlderConvos(tenantId: string, before: string, have: Set<string>): Promise<InboxConvos & { done: boolean; before: string }> {
+  const ids: string[] = [];
+  const last: InboxConvos['last'] = {};
+  let cursor = before;
+  let done = false;
+  // Pages of messages can belong to chats already listed: read on until
+  // something new turns up (or three pages).
+  for (let i = 0; i < 3 && !ids.length && !done; i++) {
+    const { data, error } = await supabase.from('chat_messages')
+      .select('appointment_id, created_at, body, image_url, file_name, file_mime, sender_type, sender_name')
+      .eq('tenant_id', tenantId).not('appointment_id', 'is', null).lt('created_at', cursor)
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(500);
+    if (error) throw error;
+    const rows = (data ?? []) as any[];
+    done = rows.length < 500;
+    for (const r of rows) {
+      const id = String(r.appointment_id);
+      if (have.has(id) || last[id]) continue;
+      ids.push(id);
+      last[id] = { text: listText(r), at: r.created_at, from: r.sender_type, name: String(r.sender_name ?? '') };
+    }
+    cursor = rows[rows.length - 1]?.created_at ?? cursor;
+  }
+  return { ids, last, done, before: cursor };
+}
+
 export type InboxConvos = { ids: string[]; last: Record<string, { text: string; at: string; from: string; name: string }> };
 /** Booking chats with messages, newest first, and the last message of each. */
 export async function loadInboxConvos(tenantId: string): Promise<InboxConvos> {
