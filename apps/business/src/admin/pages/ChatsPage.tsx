@@ -32,13 +32,14 @@ import { useAssignments } from '../web/assignments';
 import { listText } from '../web/chatPreview';
 import { useSettings, useUpdateSettings } from '../web/data';
 import {
-  TEAM_GROUP_KEY, deleteTeamGroup, groupKey, officeKey, saveTeamGroup, saveTeamGroupMembers, teamMentionables,
+  TEAM_GROUP_KEY, deleteTeamGroup, fetchTeamMsgs, groupKey, officeKey, saveTeamGroup, saveTeamGroupMembers, teamMentionables, teamMsgsKey,
   type TeamCaller, type TeamGroup,
 } from '../web/teamChat';
+import { readSavedTeam } from '../web/teamSaved';
 import { AdminGroupEditor } from './chats/AdminGroupEditor';
-import { BookingChat } from './chats/BookingChat';
+import { BookingChat, fetchAdminChat } from './chats/BookingChat';
 import {
-  SUPPORT_THREAD_COLS, THREAD_CACHE_MAX, dayMonth, durationMinOf, fmtDateTime, normPhone, prettyPhone, threadCacheKey, toThreadCache,
+  SUPPORT_THREAD_COLS, THREAD_CACHE_MAX, dayMonth, durationMinOf, fmtDateTime, normPhone, prettyPhone, threadCacheKey, toThreadCache, type ThreadCache,
   inboxSeedKey, loadInboxBookings, loadInboxConvos, loadSupportPreviews, type InboxBookingSeed,
   useCustByPhone, useStaffByPhone, waIdent,
 } from './chats/chatData';
@@ -128,25 +129,6 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
     () => (waConnected ? allThreads : allThreads.filter(t => t.channel !== 'whatsapp')),
     [allThreads, waConnected],
   );
-  const preloadedRef = useRef(false);
-  useEffect(() => {
-    if (preloadedRef.current || !threadsLoaded || !tenantId) return;
-    preloadedRef.current = true;
-    const top = threads.slice(0, 5).map(t => String(t.id))
-      .filter(id => !qc.getQueryData(threadCacheKey(tenantId, id)));
-    void (async () => {
-      for (const id of top) {
-        const { data, error } = await supabase.from('chat_messages')
-          .select('id, sender_type, sender_id, sender_role, sender_name, body, image_url, file_url, file_name, file_mime, created_at, delivery_status, delivery_error, reply_to_id, ad_referral, wa_order, edited_at, deleted_at, pinned_at, pinned_until')
-          .eq('tenant_id', tenantId).eq('thread_id', id)
-          .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(THREAD_CACHE_MAX);
-        if (error || !data?.length || qc.getQueryData(threadCacheKey(tenantId, id))) continue;
-        const rows = [...data].reverse();
-        qc.setQueryData(threadCacheKey(tenantId, id), toThreadCache(rows, (rows[0] as any)?.created_at ?? null, rows.length >= THREAD_CACHE_MAX));
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [threadsLoaded, threads, tenantId]);
   const activeMissing = !!activeThreadId && !threads.some(t => t.id === activeThreadId);
   const { data: activeOne, isFetched: activeOneFetched } = useQuery({
     queryKey: ['support-thread-one', tenantId, activeThreadId],
@@ -600,6 +582,53 @@ function ChatsPageInner({ openChat: initialChatId, openChatNonce }: { openChat?:
     const hit = c.id.startsWith('t:') ? hits.msgThread[c.id.slice(2)] : c.id.startsWith('b:') ? hits.msgBooking[c.id.slice(2)] : undefined;
     return hit ? { ...c, preview: hit, previewMine: false, previewStatus: null } : c;
   }) : wsConversations), [hits, wsConversations]);
+
+  // Messenger-style: every chat near the top of the list that has something
+  // newer than this phone holds is fetched in the background (and again
+  // whenever the list moves on), so it opens already up to date instead of
+  // showing what the phone saved last time and then catching up.
+  const warmRef = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!tenantId || !open) return;
+    const ms = (v: unknown) => Date.parse(String(v ?? '')) || 0;
+    const newestOf = (list?: readonly any[] | null) => {
+      let n = 0;
+      for (const m of list ?? []) if (m && !m.pending && !m.failed && !String(m.id ?? '').startsWith('temp-')) n = Math.max(n, ms(m.created_at));
+      return n;
+    };
+    const top = wsConversations.filter(c => ms(c.at)).sort((x, y) => ms(y.at) - ms(x.at)).slice(0, 8);
+    for (const c of top) {
+      const at = ms(c.at);
+      if ((warmRef.current.get(c.id) ?? 0) >= at) continue;
+      const id = c.id.slice(2);
+      let job: (() => Promise<unknown>) | null = null;
+      if (c.id.startsWith('g:') && team.data) {
+        const key = teamMsgsKey(teamCaller, id);
+        if (newestOf(qc.getQueryData<any[]>(key) ?? readSavedTeam(key.join(':'))) < at) {
+          job = () => qc.prefetchQuery({ queryKey: key, queryFn: () => fetchTeamMsgs(qc, teamCaller, id), staleTime: 0 });
+        }
+      } else if (c.id.startsWith('b:')) {
+        if (newestOf(qc.getQueryData<any[]>(['admin-chat', id])) < at) {
+          job = () => qc.prefetchQuery({ queryKey: ['admin-chat', id], queryFn: () => fetchAdminChat(tenantId, id, qc), staleTime: 0 });
+        }
+      } else if (c.id.startsWith('t:') && id !== activeThreadId) {
+        if (newestOf(qc.getQueryData<ThreadCache>(threadCacheKey(tenantId, id))?.messages) < at) {
+          job = async () => {
+            const { data, error } = await supabase.from('chat_messages')
+              .select('id, sender_type, sender_id, sender_role, sender_name, body, image_url, file_url, file_name, file_mime, created_at, delivery_status, delivery_error, reply_to_id, ad_referral, wa_order, edited_at, deleted_at, pinned_at, pinned_until')
+              .eq('tenant_id', tenantId).eq('thread_id', id)
+              .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(THREAD_CACHE_MAX);
+            if (error) throw error;
+            if (!data?.length) return;
+            const rows = [...data].reverse();
+            qc.setQueryData(threadCacheKey(tenantId, id), toThreadCache(rows, (rows[0] as any)?.created_at ?? null, rows.length >= THREAD_CACHE_MAX));
+          };
+        }
+      }
+      warmRef.current.set(c.id, at);
+      if (job) void job().catch(() => { warmRef.current.delete(c.id); });
+    }
+  }, [wsConversations, tenantId, open, team.data, teamCaller, activeThreadId, qc]);
 
   // Phone: the open chat fills the screen under the status bar. Wide: the
   // header of each pane sits under the page's own top padding.

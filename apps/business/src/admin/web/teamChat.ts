@@ -13,7 +13,7 @@ import { AppState } from 'react-native'
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../supabase'
 import { subscribeBroadcast } from './liveChannel'
 import { chimeThen } from './chatSound'
-import { upsertChatByTime } from './chatMerge'
+import { reconcileChat, upsertChatByTime } from './chatMerge'
 import { isStreamReply, readEarlyJson } from './earlyReply'
 import { applyEditedMessage } from './chatEdit'
 import type { Mentionable } from '@/lib/mentions'
@@ -143,6 +143,27 @@ export function teamMentionables(d: TeamThreadsResponse | undefined, caller: Tea
 const callerId = (c: TeamCaller) => (c.side === 'admin' ? `admin:${c.tenantId}` : `staff:${c.staffId}`)
 export const teamThreadsKey = (c: TeamCaller) => ['team-chat-threads', callerId(c)]
 export const teamMsgsKey = (c: TeamCaller, threadKey: string) => ['team-chat-msgs', callerId(c), threadKey]
+
+export const teamMoreKey = (c: TeamCaller, threadKey: string) => ['team-chat-more', callerId(c), threadKey]
+
+/**
+ * The newest page of one team conversation, merged into what is already held
+ * (older pages kept). Used by the open chat and by the list's background
+ * warm-up, so a chat with something new is up to date before it opens.
+ */
+export async function fetchTeamMsgs(qc: QueryClient, caller: TeamCaller, threadKey: string): Promise<TeamChatMessage[]> {
+  const key = teamMsgsKey(caller, threadKey)
+  const showKey = key.join(':')
+  const r = await teamChatCall<{ messages: TeamChatMessage[]; more?: boolean }>(caller, { action: 'list', thread_key: threadKey })
+  const fresh = r.messages ?? []
+  qc.setQueryData(teamMoreKey(caller, threadKey), !!r.more)
+  const prev = qc.getQueryData<TeamChatMessage[]>(key) ?? []
+  if (!r.more || !fresh.length) return reconcileChat(showKey, prev, fresh, { byTime: true })
+  const cut = Date.parse(String(fresh[0].created_at)) || 0
+  const older = prev.filter(m => !m.pending && !m.failed && (Date.parse(String(m.created_at)) || 0) < cut)
+  const olderIds = new Set(older.map(m => m.id))
+  return [...older, ...reconcileChat(showKey, prev.filter(m => !olderIds.has(m.id)), fresh, { byTime: true })]
+}
 
 async function errorText(res: Response | undefined, fallback: string) {
   try { const j = await res?.json(); return j?.error || fallback } catch { return fallback }

@@ -10,13 +10,13 @@ import { AppState } from 'react-native';
 import type { PickedPhoto } from '@/components/chat/pickPhotos';
 import type { Recording } from '@/components/chat/Voice';
 import { tell } from '../../dialogs';
-import { reconcileChat, sendFailReason, showingChat, upsertChatMessage } from '../../web/chatMerge';
+import { sendFailReason, showingChat, upsertChatMessage } from '../../web/chatMerge';
 import { rememberPreview } from '../../web/chatPreview';
 import { queueSend, sendDone, sendFailed, type OutboxEntry } from '../../web/chatOutbox';
 import { startAdminOutbox } from '../../web/chatOutboxSend';
 import { chatStampNow, syncServerClock } from '../../web/serverClock';
 import {
-  applyTeamEdit, applyTeamMessage, teamChatCall, teamChatSendFile, teamMsgsKey, type PickedFile, type TeamCaller, type TeamChatMessage,
+  applyTeamEdit, applyTeamMessage, fetchTeamMsgs, teamChatCall, teamMoreKey, teamChatSendFile, teamMsgsKey, type PickedFile, type TeamCaller, type TeamChatMessage,
 } from '../../web/teamChat';
 import { AdminThread } from './AdminThread';
 import { readSavedTeam, saveTeam } from '../../web/teamSaved';
@@ -48,22 +48,17 @@ export function TeamThread({ caller, threadKey, conv, subtitle, onBack, timeForm
   const qc = useQueryClient();
   const key = teamMsgsKey(caller, threadKey);
   const showKey = key.join(':');
-  const [hasEarlier, setHasEarlier] = useState(false);
+  const moreKey = teamMoreKey(caller, threadKey);
+  const [hasEarlier, setHasEarlier] = useState(() => !!qc.getQueryData<boolean>(moreKey));
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const pagedBack = useRef(false);
-  useEffect(() => { pagedBack.current = false; setHasEarlier(false); }, [showKey]);
+  useEffect(() => { pagedBack.current = false; setHasEarlier(!!qc.getQueryData<boolean>(moreKey)); }, [showKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data, isLoading, error } = useQuery<TeamChatMessage[]>({
     queryKey: key,
     queryFn: async () => {
-      const r = await teamChatCall<{ messages: TeamChatMessage[]; more?: boolean }>(caller, { action: 'list', thread_key: threadKey });
-      const fresh = r.messages ?? [];
-      if (!pagedBack.current) setHasEarlier(!!r.more);
-      const prev = qc.getQueryData<TeamChatMessage[]>(key) ?? [];
-      if (!r.more || !fresh.length) return reconcileChat(showKey, prev, fresh, { byTime: true });
-      const cut = Date.parse(String(fresh[0].created_at)) || 0;
-      const older = prev.filter(m => !m.pending && !m.failed && (Date.parse(String(m.created_at)) || 0) < cut);
-      const olderIds = new Set(older.map(m => m.id));
-      return [...older, ...reconcileChat(showKey, prev.filter(m => !olderIds.has(m.id)), fresh, { byTime: true })];
+      const list = await fetchTeamMsgs(qc, caller, threadKey);
+      if (!pagedBack.current) setHasEarlier(!!qc.getQueryData<boolean>(moreKey));
+      return list;
     },
     staleTime: 15_000,
     refetchInterval: 8_000,
