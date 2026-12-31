@@ -36,6 +36,9 @@ import type { ChatMessage } from '@/lib/chat';
 import { useT } from '@/lib/chatText';
 import { mentionPattern, myFirstNames, withFirstNames, type Mentionable } from '@/lib/mentions';
 
+/** Holds the bubbles on screen still while rows off screen are built. */
+const KEEP_IN_VIEW = { minIndexForVisible: 0 };
+
 // As WhatsApp (and the web): edit within 15 minutes, delete within 2 days.
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 const DELETE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
@@ -523,6 +526,12 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
               scrollEventThrottle={100}
               onViewableItemsChanged={onViewable}
               onScrollToIndexFailed={msgJump.onFailed}
+              // Scrolled up from the newest (after a jump, or reading back):
+              // rows below the screen that get built or re-measured later, or a
+              // new message arriving, no longer nudge the bubbles in view
+              // (2026-12-31: after a jump to a pin they kept shifting for a
+              // second while the rows between were built).
+              maintainVisibleContentPosition={showJump ? KEEP_IN_VIEW : undefined}
               // The far (oldest) end gets the lifted height, so the first
               // messages can still be scrolled clear of the header.
               ListFooterComponent={<>
