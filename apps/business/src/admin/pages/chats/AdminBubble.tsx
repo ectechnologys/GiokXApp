@@ -233,9 +233,12 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, group
             <Pressable onPress={() => (isPdfFile(m) && onOpenFile ? onOpenFile(m) : openUrl(m.file_url!))} onLongPress={menu} delayLongPress={400}
               style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {isPdf(m) ? <FileText size={16} color={fg} strokeWidth={2.2} /> : <Paperclip size={16} color={fg} strokeWidth={2.2} />}
-              <Text style={[styles.fileName, { color: fg }]} numberOfLines={1}>{fileLabel}</Text>
+              <Text style={[styles.fileName, { color: fg }]}>{fileLabel}</Text>
             </Pressable>
-            <SaveBtn url={m.file_url!} name={m.file_name || undefined} mime={(m as any).file_mime} color={fg} />
+            {/* A PDF opens in the lightbox wherever the card is tapped, with Save
+                in there: the download icon beside the name was too easy to hit
+                and brought up the share sheet instead (2026-12-31). */}
+            {isPdfFile(m) && onOpenFile ? null : <SaveBtn url={m.file_url!} name={m.file_name || undefined} mime={(m as any).file_mime} color={fg} />}
           </View>
         ) : null}
         {ad ? <AdReferralCard ad={ad} mine={mine && !failed} color={fg} /> : null}
@@ -400,7 +403,8 @@ const styles = StyleSheet.create({
   quoteName: { fontSize: 14, fontWeight: '600' },
   quoteText: { fontSize: 14, opacity: 0.85 },
   file: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4, paddingLeft: 10, paddingRight: 6, paddingVertical: 6, borderRadius: 8 },
-  fileName: { fontSize: 14.5, fontWeight: '600', maxWidth: 180, flexShrink: 1 },
+  // The whole name, over as many lines as it takes (2026-12-31: cut to one).
+  fileName: { fontSize: 14.5, fontWeight: '600', maxWidth: 220, flexShrink: 1 },
   video: { width: 240, height: 180, borderRadius: 8, marginVertical: 4, backgroundColor: '#000' },
   fileOpen: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.05)', alignItems: 'center', justifyContent: 'center' },
   failNote: { marginTop: 6, borderRadius: 6, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 4, fontSize: 13, lineHeight: 17, fontWeight: '500', backgroundColor: '#fff', color: FAILED },

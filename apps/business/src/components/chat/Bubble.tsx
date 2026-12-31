@@ -162,8 +162,9 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
         {hasFile && !audio ? (
           <Pressable onPress={() => (isPdf(m) && onOpenFile ? onOpenFile(m) : openUrl(m.file_url!))} onLongPress={menu} delayLongPress={400} style={[styles.file, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field }]}>
             {video ? <Play size={16} color={fg} strokeWidth={2.2} /> : isPdf(m) ? <FileText size={16} color={fg} strokeWidth={2.2} /> : <Paperclip size={16} color={fg} strokeWidth={2.2} />}
-            <Text style={[styles.fileName, { color: fg }]} numberOfLines={1}>{fileLabel}</Text>
-            <View style={styles.fileOpen}><ExternalLink size={15} color={fg} strokeWidth={2.2} /></View>
+            <Text style={[styles.fileName, { color: fg }]}>{fileLabel}</Text>
+            {/* A PDF opens in the chat's own lightbox, not outside the app. */}
+            {isPdf(m) && onOpenFile ? null : <View style={styles.fileOpen}><ExternalLink size={15} color={fg} strokeWidth={2.2} /></View>}
           </Pressable>
         ) : null}
         {m.deleted_at ? (
@@ -308,7 +309,8 @@ const styles = StyleSheet.create({
   quoteName: { fontSize: 14, fontWeight: '600' },
   quoteText: { fontSize: 14, opacity: 0.85 },
   file: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4, paddingLeft: 10, paddingRight: 6, paddingVertical: 6, borderRadius: 8 },
-  fileName: { fontSize: 14.5, fontWeight: '600', maxWidth: 180, flexShrink: 1 },
+  // The whole name, over as many lines as it takes (2026-12-31: cut to one).
+  fileName: { fontSize: 14.5, fontWeight: '600', maxWidth: 220, flexShrink: 1 },
   fileOpen: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.05)', alignItems: 'center', justifyContent: 'center' },
   failNote: { marginTop: 6, borderRadius: 6, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 4, fontSize: 13, lineHeight: 17, fontWeight: '500', backgroundColor: '#fff', color: FAILED },
   retry: { fontWeight: '700', textDecorationLine: 'underline' },

@@ -135,9 +135,12 @@ export const ClassicBubble = memo(function ClassicBubble({ m, slots, byId, timeT
             <Pressable onPress={() => (isPdfFile(m) && onOpenFile ? onOpenFile(m) : openUrl(m.file_url!))} onLongPress={menu} delayLongPress={480}
               style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {isPdf(m) ? <FileText size={14} color={fg} strokeWidth={2.2} /> : <Paperclip size={14} color={fg} strokeWidth={2.2} />}
-              <Text style={[s.fileName, { color: fg }]} numberOfLines={1}>{fileShown}</Text>
+              <Text style={[s.fileName, { color: fg }]}>{fileShown}</Text>
             </Pressable>
-            <SaveBtn url={m.file_url!} name={m.file_name || undefined} mime={(m as any).file_mime} color={fg} />
+            {/* A PDF opens in the lightbox wherever the card is tapped, with Save
+                in there: the download icon beside the name was too easy to hit
+                and brought up the share sheet instead (2026-12-31). */}
+            {isPdfFile(m) && onOpenFile ? null : <SaveBtn url={m.file_url!} name={m.file_name || undefined} mime={(m as any).file_mime} color={fg} />}
           </View>
         ) : null}
         {ad ? <AdReferralCard ad={ad} mine={mine} color={fg} look="classic" /> : null}
@@ -174,7 +177,8 @@ const s = StyleSheet.create({
   quote: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 4, borderLeftWidth: 3 },
   quoteText: { fontSize: 11 },
   file: { flexDirection: 'row', alignItems: 'center', gap: 6, marginVertical: 4, paddingLeft: 8, paddingRight: 4, paddingVertical: 4, borderRadius: 12 },
-  fileName: { fontSize: 12, fontWeight: '600', maxWidth: 140, flexShrink: 1 },
+  // The whole name, over as many lines as it takes (2026-12-31: cut to one).
+  fileName: { fontSize: 12, fontWeight: '600', maxWidth: 180, flexShrink: 1 },
   body: { fontSize: 13, lineHeight: 17.5 },
   metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
   meta: { fontSize: 9 },
