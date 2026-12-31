@@ -497,7 +497,6 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
             </View>
           ) : (
             <MentionContext.Provider value={mention}>
-            <Animated.View style={{ flex: 1, opacity: msgJump.fade }}>
             <FlatList
               ref={list}
               data={shownRows}
@@ -512,9 +511,10 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
               // A few bubbles per step while scrolling, spaced out, so a burst
               // of new rows never holds up one frame (2026-12-29: 8 at once
               // showed as 30–70 ms hitches on the Galaxy A07).
-              maxToRenderPerBatch={msgJump.active ? 10 : 4}
-              updateCellsBatchingPeriod={msgJump.active ? 16 : 40}
-              windowSize={arrived ? 9 : 1}
+              maxToRenderPerBatch={msgJump.build?.maxToRenderPerBatch ?? 4}
+              updateCellsBatchingPeriod={msgJump.build?.updateCellsBatchingPeriod ?? 40}
+              // A jump to a message far up builds every row up to it first.
+              windowSize={msgJump.build?.windowSize ?? (arrived ? 9 : 1)}
               // Flipped: this top padding is the gap above the composer.
               contentContainerStyle={{ paddingTop: 12, flexGrow: 1 }}
               keyboardShouldPersistTaps="handled"
@@ -575,7 +575,6 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
                       onMenu={hasMenu(r.m) ? openMenu : undefined} onSwipeReply={canReplyMsg(r.m) ? startReply : undefined}
                       onJump={jumpTo} flash={flashId === String(r.m.id)} />)}
             />
-            </Animated.View>
             </MentionContext.Provider>
           )}
           {!loading && pinned && !classic ? (
