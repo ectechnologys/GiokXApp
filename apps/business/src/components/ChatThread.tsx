@@ -359,8 +359,8 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
               // A few bubbles per step while scrolling, spaced out, so a burst
               // of new rows never holds up one frame (2026-12-29: 8 at once
               // showed as 30–70 ms hitches on the Galaxy A07).
-              maxToRenderPerBatch={4}
-              updateCellsBatchingPeriod={40}
+              maxToRenderPerBatch={msgJump.active ? 10 : 4}
+              updateCellsBatchingPeriod={msgJump.active ? 16 : 40}
               windowSize={arrived ? 9 : 1}
               // Flipped: this top padding is the gap above the composer.
               contentContainerStyle={{ paddingTop: 12, flexGrow: 1 }}
@@ -373,6 +373,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
               scrollEventThrottle={100}
               onViewableItemsChanged={onViewable}
               onScrollToIndexFailed={msgJump.onFailed}
+              onScrollBeginDrag={msgJump.cancel}
               // Scrolled up from the newest (after a jump, or reading back):
               // rows below the screen that get built or re-measured later, or a
               // new message arriving, no longer nudge the bubbles in view
