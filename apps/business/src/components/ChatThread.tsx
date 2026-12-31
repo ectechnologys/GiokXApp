@@ -345,7 +345,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
           ) : (
             <MentionContext.Provider value={mention}>
             <FlatList
-              ref={list}
+              ref={msgJump.setRef}
               data={shownRows}
               inverted
               // No scroll bar (WhatsApp has none): it flashed down the right

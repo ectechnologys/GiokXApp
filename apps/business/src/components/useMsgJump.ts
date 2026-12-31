@@ -8,11 +8,14 @@
 // both, so frames were dropped on the Galaxy A07 and the aim wandered. Now:
 //   1. build: the list is told to build every row from here to the message
 //      (a short pause, nothing moves), so its exact place is known;
-//   2. glide: Android's own smooth scroll to its exact place, on the UI
-//      thread like a browser's, with nothing left to build on the way.
+//   2. glide: Reanimated moves the list on the UI thread, as a browser's
+//      smooth scroll does, taking a little longer for a longer trip, with
+//      nothing left to build on the way. (Android's own smooth scroll is a
+//      fixed quarter second, which over a long chat looked like a jump.)
 // The blue wash comes once it has arrived. A finger on the chat stops it.
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { FlatList } from 'react-native';
+import { cancelAnimation, Easing, runOnJS, scrollTo, useAnimatedRef, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 
 type Failed = { index: number; averageItemLength: number; highestMeasuredFrameIndex: number };
 /** The list's own props while rows are being built for a jump. */
@@ -21,6 +24,18 @@ export type BuildProps = { windowSize: number; maxToRenderPerBatch: number; upda
 const BUILD_MAX_MS = 2500;
 
 export function useMsgJump(list: RefObject<FlatList<any> | null>, setFlash: (id: string | null) => void) {
+  const aref = useAnimatedRef<any>();
+  // The chat's FlatList ref: the chat's own `list` and Reanimated's both.
+  const setRef = useCallback((r: FlatList<any> | null) => {
+    (list as { current: FlatList<any> | null }).current = r;
+    (aref as any)(r);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const y = useSharedValue(0);
+  const on = useSharedValue(0);
+  useDerivedValue(() => {
+    if (on.value) scrollTo(aref, 0, y.value, false);
+  });
   const [build, setBuild] = useState<BuildProps | null>(null);
   const job = useRef<{ id: number; mid: string; index: number } | null>(null);
   const seq = useRef(0);
@@ -52,22 +67,26 @@ export function useMsgJump(list: RefObject<FlatList<any> | null>, setFlash: (id:
     if (job.current?.id !== id) return;
     const { mid } = job.current;
     job.current = null;
+    on.value = 0;
     setFlash(mid);
     // Back to the usual light building once it has settled.
     later(() => setBuild(null), 600);
   };
-  // Everything on the way is built and its place exact, so Android's own
-  // smooth scroll does the glide: it runs on the UI thread, like a
-  // browser's, with nothing else in the way. (A glide stepped from JS drew
-  // only about 30 frames a second; Reanimated's scrollTo ran but Android
-  // ignored it for this list.)
-  const glide = (id: number, to: number) => {
-    list.current?.scrollToOffset({ offset: to, animated: true });
-    later(() => arrived(id), 300);
+  const glide = (id: number, from: number, to: number) => {
+    // A browser's smooth scroll: a little longer for a longer trip.
+    const ms = Math.round(Math.min(800, Math.max(350, 300 + Math.abs(to - from) * 0.06)));
+    cancelAnimation(y);
+    y.value = from;
+    on.value = 1;
+    y.value = withTiming(to, { duration: ms, easing: Easing.inOut(Easing.cubic) }, (done) => {
+      if (done) runOnJS(arrived)(id);
+    });
   };
 
   const jump = (mid: string, index: number) => {
     clear();
+    cancelAnimation(y);
+    on.value = 0;
     setFlash(null);
     const id = ++seq.current;
     job.current = { id, mid, index };
@@ -96,7 +115,7 @@ export function useMsgJump(list: RefObject<FlatList<any> | null>, setFlash: (id:
       const highest = v?._listMetrics?.getHighestMeasuredCellIndex?.() ?? -1;
       const rows = v?.props?.data?.length ?? 0;
       const ready = !!b && b.measured && (highest >= index + 3 || highest >= rows - 1);
-      if (b && (ready || Date.now() - t0 > BUILD_MAX_MS)) { glide(id, b.to); return; }
+      if (b && (ready || Date.now() - t0 > BUILD_MAX_MS)) { glide(id, b.now, b.to); return; }
       if (b) grow(Math.abs(b.to - b.now), b.visible);
       raf.current = requestAnimationFrame(wait);
     };
@@ -108,9 +127,11 @@ export function useMsgJump(list: RefObject<FlatList<any> | null>, setFlash: (id:
     if (!job.current) return;
     job.current = null;
     clear();
+    cancelAnimation(y);
+    on.value = 0;
     later(() => setBuild(null), 600);
   };
   // Only the fallback uses scrollToIndex; a miss there needs nothing more.
   const onFailed = (_info: Failed) => {};
-  return { jump, onFailed, cancel, build };
+  return { jump, onFailed, cancel, build, setRef };
 }

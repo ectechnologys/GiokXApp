@@ -498,7 +498,7 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
           ) : (
             <MentionContext.Provider value={mention}>
             <FlatList
-              ref={list}
+              ref={msgJump.setRef}
               data={shownRows}
               inverted
               // No scroll bar (WhatsApp has none): it flashed down the right
