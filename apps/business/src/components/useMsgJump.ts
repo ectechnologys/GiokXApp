@@ -68,7 +68,7 @@ export function useMsgJump(list: RefObject<FlatList<any> | null>, setFlash: (id:
     const { mid } = job.current;
     job.current = null;
     on.value = 0;
-    setFlash(mid);
+    if (mid) setFlash(mid);
     // Back to the usual light building once it has settled.
     later(() => setBuild(null), 600);
   };
@@ -122,6 +122,37 @@ export function useMsgJump(list: RefObject<FlatList<any> | null>, setFlash: (id:
     raf.current = requestAnimationFrame(wait);
   };
 
+  // The jump-to-latest arrow (and after sending). Android's own quick
+  // scroll to the bottom stopped half way after a jump (2026-12-31): rows put
+  // away after the jump were built again on the way down, the list nudged the
+  // scroll to keep the bubbles still, and that nudge ended the scroll. Now
+  // the same as a jump: build every row down to the newest, then one glide.
+  // Close to the bottom already, Android's own scroll is enough.
+  const toLatest = () => {
+    clear();
+    cancelAnimation(y);
+    on.value = 0;
+    const v = vl();
+    const sm = v?._scrollMetrics;
+    if (!sm?.visibleLength || sm.offset < sm.visibleLength * 1.5) {
+      job.current = null;
+      list.current?.scrollToOffset({ offset: 0, animated: true });
+      return;
+    }
+    const id = ++seq.current;
+    job.current = { id, mid: '', index: 0 };
+    setBuild({ windowSize: Math.min(401, Math.ceil((sm.offset / sm.visibleLength) * 2) + 7), maxToRenderPerBatch: 1000, updateCellsBatchingPeriod: 0 });
+    const t0 = Date.now();
+    const wait = () => {
+      if (job.current?.id !== id) return;
+      const w = vl();
+      const built = (w?.state?.cellsAroundViewport?.first ?? 1) === 0;
+      if (built || Date.now() - t0 > BUILD_MAX_MS) { glide(id, w?._scrollMetrics?.offset ?? sm.offset, 0); return; }
+      raf.current = requestAnimationFrame(wait);
+    };
+    raf.current = requestAnimationFrame(wait);
+  };
+
   // A finger on the chat takes over (the list's onScrollBeginDrag).
   const cancel = () => {
     if (!job.current) return;
@@ -133,5 +164,5 @@ export function useMsgJump(list: RefObject<FlatList<any> | null>, setFlash: (id:
   };
   // Only the fallback uses scrollToIndex; a miss there needs nothing more.
   const onFailed = (_info: Failed) => {};
-  return { jump, onFailed, cancel, build, setRef };
+  return { jump, toLatest, onFailed, cancel, build, setRef };
 }

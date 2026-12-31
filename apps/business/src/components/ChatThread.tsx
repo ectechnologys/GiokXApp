@@ -156,7 +156,6 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
   const pinLater = useRef('');
   const pinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (pinTimer.current) clearTimeout(pinTimer.current); }, []);
-  const toEnd = (animated: boolean) => list.current?.scrollToOffset({ offset: 0, animated });
   const openPhoto = useCallback((urls: string[], index: number) => setPhoto({ urls, index }), []);
   const retry = useCallback((m: Msg) => onRetry?.(m), [onRetry]);
 
@@ -251,6 +250,8 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
 
   // Go to a message (a quote, the pin bar) and wash it blue for a moment.
   const msgJump = useMsgJump(list, setFlashId);
+  // To the newest message: smoothly (the arrow, after sending) or at once.
+  const toEnd = (animated: boolean) => (animated ? msgJump.toLatest() : list.current?.scrollToOffset({ offset: 0, animated: false }));
   const jumpTo = useCallback((mid: string) => {
     const index = shownRows.findIndex(r => (r.kind === 'msg' && String(r.m.id) === mid) || (r.kind === 'album' && r.items.some(a => String(a.id) === mid)));
     if (index >= 0) msgJump.jump(mid, index);
@@ -379,7 +380,9 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
               // new message arriving, no longer nudge the bubbles in view
               // (2026-12-31: after a jump to a pin they kept shifting for a
               // second while the rows between were built).
-              maintainVisibleContentPosition={showJump ? KEEP_IN_VIEW : undefined}
+              // Not while a jump or the glide down builds and moves the list:
+              // its nudges ended the glide half way.
+              maintainVisibleContentPosition={showJump && !msgJump.build ? KEEP_IN_VIEW : undefined}
               // The far (oldest) end gets the lifted height, so the first
               // messages can still be scrolled clear of the header.
               ListFooterComponent={<Reanimated.View style={padStyle} />}
