@@ -108,9 +108,11 @@ function Quote({ m, mine, byId, onJump }: { m: Msg; mine: boolean; byId: Map<str
   );
 }
 
-export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots, byId, timeText, onOpenPhoto, onRetry, onMenu, onSwipeReply, onJump, flash }: {
+export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots, byId, timeText, onOpenPhoto, onOpenFile, onRetry, onMenu, onSwipeReply, onJump, flash }: {
   m: Msg; mine: boolean; first: boolean; slots: Map<string, number>; byId: Map<string, Msg>; timeText: string;
   onOpenPhoto: (urls: string[], index: number) => void;
+  /** Tap a PDF: open it in the chat's own lightbox (not a download). */
+  onOpenFile?: (m: Msg) => void;
   onRetry?: (m: Msg) => void;
   /** Long-press: the message's menu (Reply, Copy, Edit, Pin, Delete), with
    *  where the bubble is, so the menu can drop down under it. */
@@ -158,7 +160,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, slots
         ) : null}
         {audio ? <VoicePlayer src={m.file_url!} mine={mine} meta={mine ? MINE_META : cw.muted} /> : null}
         {hasFile && !audio ? (
-          <Pressable onPress={() => openUrl(m.file_url!)} onLongPress={menu} delayLongPress={400} style={[styles.file, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field }]}>
+          <Pressable onPress={() => (isPdf(m) && onOpenFile ? onOpenFile(m) : openUrl(m.file_url!))} onLongPress={menu} delayLongPress={400} style={[styles.file, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field }]}>
             {video ? <Play size={16} color={fg} strokeWidth={2.2} /> : isPdf(m) ? <FileText size={16} color={fg} strokeWidth={2.2} /> : <Paperclip size={16} color={fg} strokeWidth={2.2} />}
             <Text style={[styles.fileName, { color: fg }]} numberOfLines={1}>{fileLabel}</Text>
             <View style={styles.fileOpen}><ExternalLink size={15} color={fg} strokeWidth={2.2} /></View>

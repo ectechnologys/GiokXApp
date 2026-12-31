@@ -24,6 +24,7 @@ import { ChatAvatar, cw } from '@/components/chatUi';
 import type { ChatMessage } from '@/lib/chat';
 import { useT } from '@/lib/chatText';
 import { mentionPattern, myFirstNames, withFirstNames, type Mentionable } from '@/lib/mentions';
+import { FileViewer } from '@/admin/pages/chats/FileViewer';
 
 /** Holds the bubbles on screen still while rows off screen are built. */
 const KEEP_IN_VIEW = { minIndexForVisible: 0 };
@@ -156,6 +157,9 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
   const pinLater = useRef('');
   const pinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (pinTimer.current) clearTimeout(pinTimer.current); }, []);
+  // A PDF open in the chat's own lightbox (admin chats' FileViewer).
+  const [fileView, setFileView] = useState<{ url: string; name: string } | null>(null);
+  const openFile = useCallback((m: Msg) => { if (m.file_url) setFileView({ url: m.file_url, name: m.file_name || t('Attachment') }); }, [t]);
   const openPhoto = useCallback((urls: string[], index: number) => setPhoto({ urls, index }), []);
   const retry = useCallback((m: Msg) => onRetry?.(m), [onRetry]);
 
@@ -396,7 +400,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
                 : r.kind === 'album'
                   ? <AlbumBubble items={r.items} mine={r.mine} first={r.first} slots={slots} onOpenPhoto={openPhoto} onMenu={openMenu}
                       timeText={fmtMsgTime(r.items[r.items.length - 1].created_at, timeFormat)} />
-                  : <MessageBubble m={r.m} mine={r.mine} first={r.first} slots={slots} byId={byId} onOpenPhoto={openPhoto}
+                  : <MessageBubble m={r.m} mine={r.mine} first={r.first} slots={slots} byId={byId} onOpenPhoto={openPhoto} onOpenFile={openFile}
                       onRetry={onRetry ? retry : undefined} timeText={fmtMsgTime(r.m.created_at, timeFormat)}
                       onMenu={hasMenu(r.m) ? openMenu : undefined} onSwipeReply={canReplyMsg(r.m) ? startReply : undefined}
                       onJump={jumpTo} flash={flashId === String(r.m.id)} />)}
@@ -467,7 +471,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
             <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: rect.y - rowGap, transform: [{ translateY: lift }] }}>
               <MentionContext.Provider value={mention}>
                 {row.kind === 'msg' ? (
-                  <MessageBubble m={row.m} mine={row.mine} first={row.first} slots={slots} byId={byId} onOpenPhoto={openPhoto}
+                  <MessageBubble m={row.m} mine={row.mine} first={row.first} slots={slots} byId={byId} onOpenPhoto={openPhoto} onOpenFile={openFile}
                     timeText={fmtMsgTime(row.m.created_at, timeFormat)} />
                 ) : row.kind === 'album' ? (
                   <AlbumBubble items={row.items} mine={row.mine} first={row.first} slots={slots} onOpenPhoto={openPhoto}
@@ -495,6 +499,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
         );
       })() : null}
       <Lightbox key={photo ? `${photo.index}:${photo.urls.join('|')}` : 'none'} urls={photo?.urls ?? null} index={photo?.index ?? 0} onClose={() => setPhoto(null)} />
+      <FileViewer file={fileView} onClose={() => setFileView(null)} />
     </View>
   );
 }

@@ -1,17 +1,17 @@
 // A PDF sent in a chat, opened in the chat's own viewer instead of leaving
-// the app — the web ChatPanel's pdfView window: the file's name, "Open"
-// (web: open in a new tab → the phone's own app for it), "Save" (Save to
-// Files / Drive …) and close, over the file itself. Shown in a web view:
+// the app (or downloading) — a lightbox like the web's PdfScreen on phones
+// (2026-12-31): dark backdrop, the file's name, "Save" (Save to Files /
+// Drive …) and close as round buttons, the pages fitted to the width with
+// pinch zoom. Admin and staff chats alike. Shown in a web view:
 // on Android drawn with pdf.js (the phone's web view has no PDF reader of its
 // own) — the same pdf.js the website and the staff documents use, from
 // jsDelivr; on iPhone the web view shows a PDF by itself.
-import { Download, ExternalLink, FileText, Loader2, X } from 'lucide-react-native';
+import { Download, Loader2, X } from 'lucide-react-native';
 import { useState, type ComponentType } from 'react';
-import { Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView as RNWebView, type WebViewProps } from 'react-native-webview';
 
-import { cw } from '@/components/chatUi';
 import { saveFile } from '../../web/chatSave';
 import { useChatT } from './chatT';
 
@@ -21,9 +21,11 @@ const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build';
 const pdfPage = (url: string, loading: string, failed: string) => `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=6, user-scalable=yes">
 <style>
-  html, body { margin: 0; background: #f3f4f6; }
-  canvas { display: block; margin: 8px auto; width: calc(100% - 16px); height: auto; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
-  #msg { color: #6b7280; font: 15px -apple-system, Roboto, sans-serif; text-align: center; padding: 40vh 24px 0; }
+  html, body { margin: 0; background: transparent; }
+  /* A short PDF sits in the middle of the screen, as in the web's viewer. */
+  body { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+  canvas { display: block; margin: 8px auto; width: calc(100% - 16px); height: auto; background: #fff; border-radius: 2px; }
+  #msg { color: rgba(255,255,255,0.75); font: 15px -apple-system, Roboto, sans-serif; text-align: center; padding: 0 24px; }
 </style>
 <script src="${PDFJS}/pdf.min.js"></script></head>
 <body><div id="msg">${loading}</div><script>
@@ -99,24 +101,20 @@ export function FileViewer({ file, onClose }: { file: { url: string; name: strin
       ? { html: pdfPage(file.url, t('Loading…'), t('Could not open this file.')), baseUrl: 'https://localhost/' }
       : { uri: file.url };
   return (
-    <Modal visible={!!file} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={!!file} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[s.back, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={s.bar}>
-          <FileText size={18} color={cw.sub} strokeWidth={2} />
           <Text style={s.title} numberOfLines={1}>{file?.name ?? ''}</Text>
-          <Pressable onPress={() => { if (file) void Linking.openURL(file.url).catch(() => {}); }} hitSlop={6} style={s.btn}
-            accessibilityLabel={t('Open in a new tab')}>
-            <ExternalLink size={16} color={cw.sub} strokeWidth={2.2} />
-          </Pressable>
           <Pressable onPress={() => { void save(); }} hitSlop={6} style={s.btn} accessibilityLabel={t('Save')}>
-            {saving ? <Loader2 size={16} color={cw.sub} strokeWidth={2.2} /> : <Download size={16} color={cw.sub} strokeWidth={2.2} />}
+            {saving ? <Loader2 size={20} color="#fff" strokeWidth={2.2} /> : <Download size={20} color="#fff" strokeWidth={2.2} />}
           </Pressable>
           <Pressable onPress={onClose} hitSlop={6} style={s.btn} accessibilityLabel={t('Close')}>
-            <X size={18} color={cw.sub} strokeWidth={2.4} />
+            <X size={20} color="#fff" strokeWidth={2.5} />
           </Pressable>
         </View>
         {source ? (
-          <WebView source={source} originWhitelist={['*']} style={s.web} setBuiltInZoomControls setDisplayZoomControls={false} />
+          <WebView source={source} originWhitelist={['*']} style={s.web} containerStyle={s.web}
+            setBuiltInZoomControls setDisplayZoomControls={false} />
         ) : null}
       </View>
     </Modal>
@@ -124,9 +122,9 @@ export function FileViewer({ file, onClose }: { file: { url: string; name: strin
 }
 
 const s = StyleSheet.create({
-  back: { flex: 1, backgroundColor: '#fff' },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
-  title: { flex: 1, minWidth: 0, fontSize: 14, fontWeight: '600', color: '#1f2937' },
-  btn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  web: { flex: 1, backgroundColor: '#f3f4f6' },
+  back: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 12, paddingVertical: 10 },
+  title: { flex: 1, minWidth: 0, fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.9)' },
+  btn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
+  web: { flex: 1, backgroundColor: 'transparent' },
 });
