@@ -7,6 +7,7 @@ import * as Clipboard from 'expo-clipboard';
 import { ChevronDown, ChevronLeft, Clock, Copy, Crown, CornerUpLeft, Pencil, Pin, PinOff, Trash2, X, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, BackHandler, Easing, FlatList, Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { useMsgJump } from '@/components/useMsgJump';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -246,34 +247,11 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
   };
 
   // Go to a message (a quote, the pin bar) and wash it blue for a moment.
-  // A message that is far up isn't drawn yet, so the list can't go straight
-  // to it: one smooth glide to where it should be (from the average bubble
-  // height) draws it on the way, then a short glide puts it in the middle.
-  // The blue wash waits until the message is there (2026-12-31: it used to
-  // jump instantly to the guess, then scroll, and flash before arriving).
-  const jumpTries = useRef(0);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flashSoon = (mid: string, ms: number) => {
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    setFlashId(null);
-    flashTimer.current = setTimeout(() => { flashTimer.current = null; setFlashId(mid); }, ms);
-  };
-  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
-  const jumpMid = useRef<string | null>(null);
+  const msgJump = useMsgJump(list, setFlashId);
   const jumpTo = useCallback((mid: string) => {
     const index = shownRows.findIndex(r => (r.kind === 'msg' && String(r.m.id) === mid) || (r.kind === 'album' && r.items.some(a => String(a.id) === mid)));
-    if (index < 0) return;
-    jumpTries.current = 0;
-    jumpMid.current = mid;
-    list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-    flashSoon(mid, 250);
+    if (index >= 0) msgJump.jump(mid, index);
   }, [shownRows]);
-  const onJumpFailed = (info: { index: number; averageItemLength: number }) => {
-    if (jumpTries.current++ > 3) return;
-    list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
-    setTimeout(() => list.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 450);
-    if (jumpMid.current) flashSoon(jumpMid.current, 750);
-  };
   useEffect(() => {
     if (!flashId) return;
     const tm = setTimeout(() => setFlashId(null), 1400);
@@ -363,6 +341,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
             </View>
           ) : (
             <MentionContext.Provider value={mention}>
+            <Animated.View style={{ flex: 1, opacity: msgJump.fade }}>
             <FlatList
               ref={list}
               data={shownRows}
@@ -390,7 +369,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
               }}
               scrollEventThrottle={100}
               onViewableItemsChanged={onViewable}
-              onScrollToIndexFailed={onJumpFailed}
+              onScrollToIndexFailed={msgJump.onFailed}
               // The far (oldest) end gets the lifted height, so the first
               // messages can still be scrolled clear of the header.
               ListFooterComponent={<Reanimated.View style={padStyle} />}
@@ -409,6 +388,7 @@ export function ChatThread({ id, name, backUnread = 0, subtitle, channel, avatar
                       onMenu={hasMenu(r.m) ? openMenu : undefined} onSwipeReply={canReplyMsg(r.m) ? startReply : undefined}
                       onJump={jumpTo} flash={flashId === String(r.m.id)} />)}
             />
+            </Animated.View>
             </MentionContext.Provider>
           )}
           {!loading && pinned ? (
