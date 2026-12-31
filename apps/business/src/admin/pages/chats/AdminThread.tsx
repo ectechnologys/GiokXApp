@@ -379,12 +379,34 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
   };
 
   // Go to a message (a quote, the pin bar) and wash it blue for a moment.
+  // A message that is far up isn't drawn yet, so the list can't go straight
+  // to it: one smooth glide to where it should be (from the average bubble
+  // height) draws it on the way, then a short glide puts it in the middle.
+  // The blue wash waits until the message is there (2026-12-31: it used to
+  // jump instantly to the guess, then scroll, and flash before arriving).
+  const jumpTries = useRef(0);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashSoon = (mid: string, ms: number) => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    setFlashId(null);
+    flashTimer.current = setTimeout(() => { flashTimer.current = null; setFlashId(mid); }, ms);
+  };
+  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
+  const jumpMid = useRef<string | null>(null);
   const jumpTo = useLatest((mid: string) => {
     const index = shownRows.findIndex(r => (r.kind === 'msg' && String(r.m.id) === mid) || (r.kind === 'album' && r.items.some(a => String(a.id) === mid)));
     if (index < 0) return;
+    jumpTries.current = 0;
+    jumpMid.current = mid;
     list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-    setFlashId(mid);
+    flashSoon(mid, 250);
   });
+  const onJumpFailed = (info: { index: number; averageItemLength: number }) => {
+    if (jumpTries.current++ > 3) return;
+    list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+    setTimeout(() => list.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 450);
+    if (jumpMid.current) flashSoon(jumpMid.current, 750);
+  };
   useEffect(() => {
     if (!flashId) return;
     const tm = setTimeout(() => setFlashId(null), 1400);
@@ -521,10 +543,7 @@ export function AdminThread({ noBody = false, draftKey, msgActions, bubbleExtra,
               }}
               scrollEventThrottle={100}
               onViewableItemsChanged={onViewable}
-              onScrollToIndexFailed={info => {
-                list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-                setTimeout(() => list.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 120);
-              }}
+              onScrollToIndexFailed={onJumpFailed}
               // The far (oldest) end gets the lifted height, so the first
               // messages can still be scrolled clear of the header.
               ListFooterComponent={<>
