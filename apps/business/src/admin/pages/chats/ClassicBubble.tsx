@@ -133,7 +133,7 @@ export const ClassicBubble = memo(function ClassicBubble({ m, slots, byId, timeT
         {hasFile && !audio && !video ? (
           <View style={[s.file, { backgroundColor: mine ? 'rgba(255,255,255,0.18)' : '#e5e7eb' }]}>
             <Pressable onPress={() => (isPdfFile(m) && onOpenFile ? onOpenFile(m) : openUrl(m.file_url!))} onLongPress={menu} delayLongPress={480}
-              style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 4 }}>
               {isPdf(m) ? <FileText size={14} color={fg} strokeWidth={2.2} /> : <Paperclip size={14} color={fg} strokeWidth={2.2} />}
               <Text style={[s.fileName, { color: fg }]}>{fileShown}</Text>
             </Pressable>

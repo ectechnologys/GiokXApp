@@ -231,7 +231,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, first, group
         {hasFile && !audio && !video ? (
           <View style={[styles.file, { backgroundColor: mine ? 'rgba(245,242,234,0.1)' : cw.field }]}>
             <Pressable onPress={() => (isPdfFile(m) && onOpenFile ? onOpenFile(m) : openUrl(m.file_url!))} onLongPress={menu} delayLongPress={400}
-              style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 4 }}>
               {isPdf(m) ? <FileText size={16} color={fg} strokeWidth={2.2} /> : <Paperclip size={16} color={fg} strokeWidth={2.2} />}
               <Text style={[styles.fileName, { color: fg }]}>{fileLabel}</Text>
             </Pressable>
